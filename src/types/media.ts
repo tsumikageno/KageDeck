@@ -11,6 +11,8 @@ export type CloudProvider = 'dropbox' | 'r2' | 's3' | 'cloud';
 
 export type VisualizerStyle = 'horizon' | 'orbital' | 'grid' | 'starfield' | 'off';
 
+export type StageColorFilter = 'kage' | 'noir' | 'raw';
+
 export type LoopMode = 'all' | 'one' | 'off';
 
 export interface AudioTrack {

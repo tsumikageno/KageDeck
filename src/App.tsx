@@ -10,6 +10,7 @@ import type {
   AudioTrack,
   LoopMode,
   SavedGitHubRepo,
+  StageColorFilter,
   VideoLoopItem,
   VisualizerStyle,
 } from './types/media';
@@ -60,6 +61,7 @@ const STORAGE_KEYS = {
 interface StoredPrefs {
   activeVisualId?: string;
   visualizerStyle?: VisualizerStyle;
+  colorFilter?: StageColorFilter;
   visualizerOpacity?: number;
   lowPowerFps?: boolean;
   videoSpeed?: number;
@@ -160,6 +162,9 @@ export default function App() {
   const [visualizerStyle, setVisualizerStyle] = useState<VisualizerStyle>(
     initialPrefs.visualizerStyle || 'horizon'
   );
+  const [colorFilter, setColorFilter] = useState<StageColorFilter>(
+    initialPrefs.colorFilter || 'kage'
+  );
   const [visualizerOpacity, setVisualizerOpacity] = useState<number>(
     initialPrefs.visualizerOpacity ?? 0.85
   );
@@ -246,6 +251,7 @@ export default function App() {
       const prefs: StoredPrefs = {
         activeVisualId,
         visualizerStyle,
+        colorFilter,
         visualizerOpacity,
         lowPowerFps,
         videoSpeed,
@@ -261,6 +267,7 @@ export default function App() {
   }, [
     activeVisualId,
     visualizerStyle,
+    colorFilter,
     visualizerOpacity,
     lowPowerFps,
     videoSpeed,
@@ -1072,6 +1079,8 @@ export default function App() {
               onDeleteCustomVisual={handleDeleteCustomVisual}
               visualizerStyle={visualizerStyle}
               onChangeVisualizerStyle={setVisualizerStyle}
+              colorFilter={colorFilter}
+              onChangeColorFilter={setColorFilter}
               visualizerOpacity={visualizerOpacity}
               onChangeVisualizerOpacity={setVisualizerOpacity}
               lowPowerFps={lowPowerFps}
