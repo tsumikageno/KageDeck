@@ -2,18 +2,24 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
+  /* Shared Kage brand tokens (matched to kagenotsumi) */
   --bg: #000000;
-  --card: #141414;
-  --border: #2a2a2a;
-  --text: #f5f2f0;
-  --pink: #ffeaf2;
-  --rose: #e8b8c4;
-  --muted: #8a8a8a;
+  --surface: #0a0a0b;
+  --surface-2: #121214;
+  --card: #0a0a0b;
+  --border: rgba(255, 255, 255, 0.12);
+  --text: #f4f1ef;
+  --muted: #a8a3a1;
+  --faint: #6f6b69;
+  --pink: #f2c6d4;
+  --pink-soft: rgba(242, 198, 212, 0.28);
+  --rose: #f2c6d4;
+  --line: rgba(255, 255, 255, 0.12);
 }
 
 @theme {
-  --font-display: "Outfit", system-ui, sans-serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Manrope", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -30,8 +36,12 @@
   a,
   input,
   select {
-    outline-color: var(--rose);
+    outline-color: var(--pink);
   }
+}
+
+.font-display {
+  font-family: var(--font-display);
 }
 
 .tabular-nums {
@@ -45,16 +55,16 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #0a0a0b;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: var(--border);
+  background: rgba(242, 198, 212, 0.3);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #404040;
+  background: rgba(242, 198, 212, 0.5);
 }
 
 /* Smooth ambient drift for static cinema backdrops */
