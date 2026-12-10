@@ -1,0 +1,953 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { GitHubModal } from './components/GitHubModal';
+import { LibraryPanel } from './components/LibraryPanel';
+import { ShortcutsModal } from './components/ShortcutsModal';
+import { StagePanel } from './components/StagePanel';
+import { TopBar } from './components/TopBar';
+import { TransportBar } from './components/TransportBar';
+import { BUILTIN_SYNTH_TRACKS, PRESET_BACKDROPS } from './data/presets';
+import type {
+  AudioTrack,
+  LoopMode,
+  SavedGitHubRepo,
+  VideoLoopItem,
+  VisualizerStyle,
+} from './types/media';
+import { audioEngine } from './utils/audioEngine';
+import {
+  fetchGitHubRepoMedia,
+  formatTrackTitle,
+  getExtension,
+  isAudioExtension,
+  isVideoExtension,
+  parseGitHubInput,
+} from './utils/githubLoader';
+import {
+  deleteLocalVideoLoop,
+  loadAllLocalVideoLoops,
+  saveLocalVideoLoop,
+} from './utils/videoDb';
+import {
+  getDirectoryAudioTracks,
+  getDirectoryVideoLoops,
+} from './utils/localFolderMedia';
+
+const STORAGE_KEYS = {
+  REPOS: 'kurodeck_saved_repos_v1',
+  TOKEN: 'kurodeck_github_token_v1',
+  FAVORITES: 'kurodeck_favorites_v1',
+  CUSTOM_VIDEOS: 'kurodeck_custom_videos_v1',
+  DIRECT_TRACKS: 'kurodeck_direct_tracks_v1',
+  PREFS: 'kurodeck_prefs_v1',
+};
+
+interface StoredPrefs {
+  activeVisualId?: string;
+  visualizerStyle?: VisualizerStyle;
+  visualizerOpacity?: number;
+  lowPowerFps?: boolean;
+  videoSpeed?: number;
+  volume?: number;
+  shuffle?: boolean;
+  loopMode?: LoopMode;
+  bassBoost?: boolean;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export default function App() {
+  const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
+
+  const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() =>
+    readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, [])
+  );
+  const [githubToken, setGithubToken] = useState<string>(
+    () => localStorage.getItem(STORAGE_KEYS.TOKEN) || ''
+  );
+
+  const [githubTracks, setGithubTracks] = useState<AudioTrack[]>([]);
+  const [githubVideos, setGithubVideos] = useState<VideoLoopItem[]>([]);
+  const [directTracks, setDirectTracks] = useState<AudioTrack[]>(() =>
+    readJson<AudioTrack[]>(STORAGE_KEYS.DIRECT_TRACKS, [])
+  );
+  const [localSessionTracks, setLocalSessionTracks] = useState<AudioTrack[]>([]);
+
+  const [customUrlVideos, setCustomUrlVideos] = useState<VideoLoopItem[]>(() =>
+    readJson<VideoLoopItem[]>(STORAGE_KEYS.CUSTOM_VIDEOS, [])
+  );
+  const [localDbVideos, setLocalDbVideos] = useState<VideoLoopItem[]>([]);
+
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(
+    () => new Set(readJson<string[]>(STORAGE_KEYS.FAVORITES, []))
+  );
+
+  const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
+  const directoryVideos = useMemo(() => getDirectoryVideoLoops(), []);
+
+  const [currentTrackId, setCurrentTrackId] = useState<string | null>(
+    () => getDirectoryAudioTracks()[0]?.id || BUILTIN_SYNTH_TRACKS[0].id
+  );
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const [activeVisualId, setActiveVisualId] = useState<string>(
+    initialPrefs.activeVisualId ||
+      getDirectoryVideoLoops()[0]?.id ||
+      PRESET_BACKDROPS[0].id
+  );
+  const [visualizerStyle, setVisualizerStyle] = useState<VisualizerStyle>(
+    initialPrefs.visualizerStyle || 'horizon'
+  );
+  const [visualizerOpacity, setVisualizerOpacity] = useState<number>(
+    initialPrefs.visualizerOpacity ?? 0.85
+  );
+  const [lowPowerFps, setLowPowerFps] = useState<boolean>(
+    initialPrefs.lowPowerFps ?? false
+  );
+  const [videoSpeed, setVideoSpeed] = useState<number>(initialPrefs.videoSpeed ?? 1);
+
+  const [volume, setVolume] = useState<number>(initialPrefs.volume ?? 0.78);
+  const [muted, setMuted] = useState(false);
+  const [shuffle, setShuffle] = useState<boolean>(initialPrefs.shuffle ?? false);
+  const [loopMode, setLoopMode] = useState<LoopMode>(initialPrefs.loopMode ?? 'all');
+  const [bassBoost, setBassBoost] = useState<boolean>(initialPrefs.bassBoost ?? false);
+  const [sleepMinutesLeft, setSleepMinutesLeft] = useState<number | null>(null);
+
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState<string | null>(null);
+
+  const [isConnectOpen, setIsConnectOpen] = useState(false);
+  const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
+
+  const loopsSectionRef = useRef<HTMLDivElement | null>(null);
+  const libraryRef = useRef<HTMLDivElement | null>(null);
+
+  const allTracks = useMemo(
+    () => [
+      ...githubTracks,
+      ...directoryTracks,
+      ...directTracks,
+      ...localSessionTracks,
+      ...BUILTIN_SYNTH_TRACKS,
+    ],
+    [githubTracks, directoryTracks, directTracks, localSessionTracks]
+  );
+
+  const allVisualLoops = useMemo(
+    () => [
+      ...githubVideos,
+      ...directoryVideos,
+      ...localDbVideos,
+      ...customUrlVideos,
+      ...PRESET_BACKDROPS,
+    ],
+    [githubVideos, directoryVideos, localDbVideos, customUrlVideos]
+  );
+
+  const activeVisual = useMemo(
+    () => allVisualLoops.find((v) => v.id === activeVisualId) || PRESET_BACKDROPS[0],
+    [allVisualLoops, activeVisualId]
+  );
+
+  const currentTrack = useMemo(
+    () => allTracks.find((t) => t.id === currentTrackId) || allTracks[0] || null,
+    [allTracks, currentTrackId]
+  );
+
+  // Persist user preferences
+  useEffect(() => {
+    try {
+      const prefs: StoredPrefs = {
+        activeVisualId,
+        visualizerStyle,
+        visualizerOpacity,
+        lowPowerFps,
+        videoSpeed,
+        volume,
+        shuffle,
+        loopMode,
+        bassBoost,
+      };
+      localStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(prefs));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [
+    activeVisualId,
+    visualizerStyle,
+    visualizerOpacity,
+    lowPowerFps,
+    videoSpeed,
+    volume,
+    shuffle,
+    loopMode,
+    bassBoost,
+  ]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.REPOS, JSON.stringify(savedRepos));
+    } catch {
+      // Ignore
+    }
+  }, [savedRepos]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.FAVORITES, JSON.stringify(Array.from(favoriteIds)));
+    } catch {
+      // Ignore
+    }
+  }, [favoriteIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CUSTOM_VIDEOS, JSON.stringify(customUrlVideos));
+    } catch {
+      // Ignore
+    }
+  }, [customUrlVideos]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DIRECT_TRACKS, JSON.stringify(directTracks));
+    } catch {
+      // Ignore
+    }
+  }, [directTracks]);
+
+  // Load persisted local video loops from IndexedDB on mount
+  useEffect(() => {
+    loadAllLocalVideoLoops().then((items) => {
+      setLocalDbVideos(
+        items.map((item) => ({
+          id: item.id,
+          title: item.title,
+          kind: 'video',
+          url: item.url,
+          source: 'local',
+          format: item.format,
+          localDbKey: item.id,
+        }))
+      );
+    });
+  }, []);
+
+  // Sync saved GitHub repositories on mount
+  const syncSingleRepo = useCallback(
+    async (
+      owner: string,
+      repo: string,
+      branch: string,
+      folder: string,
+      token: string
+    ) => {
+      const result = await fetchGitHubRepoMedia({ owner, repo, branch, folder, token });
+      const repoId = `${owner}/${repo}@${result.resolvedBranch}:${folder}`;
+
+      setGithubTracks((prev) => [
+        ...prev.filter((t) => t.repoId !== repoId),
+        ...result.tracks,
+      ]);
+
+      setGithubVideos((prev) => {
+        const slug = `${owner}/${repo}`;
+        return [
+          ...prev.filter((v) => v.repoSlug !== slug),
+          ...result.videos,
+        ];
+      });
+
+      return { result, repoId };
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (savedRepos.length === 0) return;
+    let active = true;
+    setIsSyncing(true);
+
+    Promise.allSettled(
+      savedRepos.map((repo) =>
+        syncSingleRepo(repo.owner, repo.repo, repo.branch, repo.folder, githubToken)
+      )
+    )
+      .then((outcomes) => {
+        if (!active) return;
+        const firstSuccess = outcomes.find(
+          (o): o is PromiseFulfilledResult<Awaited<ReturnType<typeof syncSingleRepo>>> =>
+            o.status === 'fulfilled'
+        );
+        if (firstSuccess && firstSuccess.value.result.tracks.length > 0) {
+          setCurrentTrackId((prev) =>
+            prev && !prev.startsWith('synth:') ? prev : firstSuccess.value.result.tracks[0].id
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsSyncing(false);
+      });
+
+    return () => {
+      active = false;
+    };
+    // Run only once on initial mount for saved repos
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Audio playback actions
+  const playSpecificTrack = useCallback(
+    async (track: AudioTrack) => {
+      setAudioError(null);
+      setCurrentTrackId(track.id);
+      setCurrentTime(0);
+      setDuration(track.durationSec || 0);
+      try {
+        await audioEngine.playTrack(track, githubToken);
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Unable to play this track.';
+        setAudioError(msg);
+      }
+    },
+    [githubToken]
+  );
+
+  const handleNext = useCallback(() => {
+    if (allTracks.length === 0) return;
+    const currentIndex = allTracks.findIndex((t) => t.id === currentTrack?.id);
+
+    if (shuffle && allTracks.length > 1) {
+      let nextIdx = currentIndex;
+      while (nextIdx === currentIndex) {
+        nextIdx = Math.floor(Math.random() * allTracks.length);
+      }
+      void playSpecificTrack(allTracks[nextIdx]);
+      return;
+    }
+
+    const nextIdx = currentIndex + 1;
+    if (nextIdx < allTracks.length) {
+      void playSpecificTrack(allTracks[nextIdx]);
+    } else if (loopMode === 'all') {
+      void playSpecificTrack(allTracks[0]);
+    }
+  }, [allTracks, currentTrack, shuffle, loopMode, playSpecificTrack]);
+
+  const handlePrev = useCallback(() => {
+    if (allTracks.length === 0) return;
+    if (currentTime > 4) {
+      audioEngine.seek(0);
+      return;
+    }
+    const currentIndex = allTracks.findIndex((t) => t.id === currentTrack?.id);
+    const prevIdx = currentIndex <= 0 ? allTracks.length - 1 : currentIndex - 1;
+    void playSpecificTrack(allTracks[prevIdx]);
+  }, [allTracks, currentTrack, currentTime, playSpecificTrack]);
+
+  const handleTogglePlay = useCallback(async () => {
+    setAudioError(null);
+    if (!currentTrack) return;
+
+    // If audio engine hasn't loaded the active track yet, start playing it
+    if (currentTime === 0 && !isPlaying && duration === 0) {
+      await playSpecificTrack(currentTrack);
+      return;
+    }
+
+    try {
+      const playing = await audioEngine.togglePlayPause();
+      if (!playing && currentTime === 0 && currentTrack.source === 'synth') {
+        await playSpecificTrack(currentTrack);
+      }
+    } catch {
+      await playSpecificTrack(currentTrack);
+    }
+  }, [currentTrack, currentTime, duration, isPlaying, playSpecificTrack]);
+
+  // Wire audio engine listeners
+  useEffect(() => {
+    audioEngine.setListeners({
+      onTimeUpdate: (t, d) => {
+        setCurrentTime(t);
+        setDuration(d);
+      },
+      onPlayStateChange: (playing) => {
+        setIsPlaying(playing);
+      },
+      onError: (msg) => {
+        setAudioError(msg);
+      },
+      onEnded: () => {
+        if (loopMode === 'one' && currentTrack) {
+          void playSpecificTrack(currentTrack);
+        } else if (loopMode === 'all' || shuffle) {
+          handleNext();
+        } else {
+          const idx = allTracks.findIndex((t) => t.id === currentTrack?.id);
+          if (idx >= 0 && idx + 1 < allTracks.length) {
+            void playSpecificTrack(allTracks[idx + 1]);
+          }
+        }
+      },
+    });
+  }, [allTracks, currentTrack, handleNext, loopMode, playSpecificTrack, shuffle]);
+
+  // Sync audio volume, mute, bass boost
+  useEffect(() => {
+    audioEngine.setVolume(volume);
+  }, [volume]);
+
+  useEffect(() => {
+    audioEngine.setMuted(muted);
+  }, [muted]);
+
+  useEffect(() => {
+    audioEngine.setBassBoost(bassBoost);
+  }, [bassBoost]);
+
+  // Sleep timer countdown
+  useEffect(() => {
+    if (sleepMinutesLeft === null) return;
+    const id = window.setInterval(() => {
+      setSleepMinutesLeft((prev) => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          audioEngine.pause();
+          return null;
+        }
+        return prev - 1;
+      });
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, [sleepMinutesLeft]);
+
+  // Global keyboard shortcuts for gaming sessions
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        void handleTogglePlay();
+      } else if (e.key === 'n' || e.key === 'N' || e.code === 'ArrowRight') {
+        e.preventDefault();
+        handleNext();
+      } else if (e.key === 'p' || e.key === 'P' || e.code === 'ArrowLeft') {
+        e.preventDefault();
+        handlePrev();
+      } else if (e.key === 'm' || e.key === 'M') {
+        setMuted((m) => !m);
+      } else if (e.key === 's' || e.key === 'S') {
+        setShuffle((s) => !s);
+      } else if (e.key === 'l' || e.key === 'L') {
+        setLoopMode((m) => (m === 'all' ? 'one' : m === 'one' ? 'off' : 'all'));
+      } else if (e.key === 'b' || e.key === 'B') {
+        setBassBoost((b) => !b);
+      } else if (e.key === 'f' || e.key === 'F') {
+        const stageEl = document.querySelector('#stage > div');
+        if (stageEl) {
+          if (document.fullscreenElement) {
+            void document.exitFullscreen();
+          } else {
+            void stageEl.requestFullscreen().catch(() => {});
+          }
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleNext, handlePrev, handleTogglePlay]);
+
+  // Connect GitHub repository handler
+  const handleConnectRepo = async ({
+    repoInput,
+    branch,
+    folder,
+    token,
+  }: {
+    repoInput: string;
+    branch: string;
+    folder: string;
+    token: string;
+  }) => {
+    setSyncError(null);
+    const parsed = parseGitHubInput(repoInput);
+    if (!parsed) {
+      setSyncError('Enter a valid GitHub repo (e.g. username/my-music) or GitHub URL.');
+      return;
+    }
+
+    if (token !== githubToken) {
+      setGithubToken(token);
+      try {
+        if (token) localStorage.setItem(STORAGE_KEYS.TOKEN, token);
+        else localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      } catch {
+        // ignore
+      }
+    }
+
+    // Direct raw single file pasted into repo box
+    if (parsed.kind === 'raw-file' && parsed.rawUrl && parsed.filePath) {
+      const ext = getExtension(parsed.filePath);
+      const filename = parsed.filePath.split('/').pop() || parsed.filePath;
+      if (isVideoExtension(ext)) {
+        const vid: VideoLoopItem = {
+          id: `url-vid:${Date.now()}`,
+          title: formatTrackTitle(filename),
+          kind: 'video',
+          url: parsed.rawUrl,
+          source: 'url',
+          format: ext.toUpperCase(),
+        };
+        setCustomUrlVideos((prev) => [vid, ...prev]);
+        setActiveVisualId(vid.id);
+        setIsConnectOpen(false);
+        return;
+      }
+
+      const singleTrack: AudioTrack = {
+        id: `url:${parsed.rawUrl}`,
+        title: formatTrackTitle(filename),
+        artist: parsed.owner,
+        album: parsed.repo,
+        path: parsed.filePath,
+        url: parsed.rawUrl,
+        source: 'github',
+        format: ext.toUpperCase() || 'AUDIO',
+        repoSlug: `${parsed.owner}/${parsed.repo}`,
+        branch: parsed.branch,
+      };
+      setDirectTracks((prev) => [
+        singleTrack,
+        ...prev.filter((t) => t.id !== singleTrack.id),
+      ]);
+      void playSpecificTrack(singleTrack);
+      setIsConnectOpen(false);
+      return;
+    }
+
+    setIsSyncing(true);
+    try {
+      const effectiveBranch = branch || parsed.branch || '';
+      const effectiveFolder = folder || parsed.folder || '';
+      const { result, repoId } = await syncSingleRepo(
+        parsed.owner,
+        parsed.repo,
+        effectiveBranch,
+        effectiveFolder,
+        token
+      );
+
+      if (result.tracks.length === 0 && result.videos.length === 0) {
+        setSyncError(
+          `Connected to ${parsed.owner}/${parsed.repo} (${result.resolvedBranch}), but no audio (.mp3, .flac, .ogg, .wav) or video (.mp4, .webm) files were found${
+            effectiveFolder ? ` inside "${effectiveFolder}"` : ''
+          }.`
+        );
+        return;
+      }
+
+      const savedRecord: SavedGitHubRepo = {
+        id: repoId,
+        owner: parsed.owner,
+        repo: parsed.repo,
+        branch: result.resolvedBranch,
+        folder: effectiveFolder,
+        label: `${parsed.owner}/${parsed.repo}`,
+        isPrivate: result.isPrivate,
+        lastSyncedAt: new Date().toISOString(),
+        trackCount: result.tracks.length,
+        videoCount: result.videos.length,
+      };
+
+      setSavedRepos((prev) => [
+        savedRecord,
+        ...prev.filter((r) => r.id !== repoId),
+      ]);
+
+      if (result.videos.length > 0 && activeVisual.source === 'preset') {
+        setActiveVisualId(result.videos[0].id);
+      }
+
+      if (result.tracks.length > 0) {
+        void playSpecificTrack(result.tracks[0]);
+      }
+
+      setIsConnectOpen(false);
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to load GitHub repository.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleRefreshRepo = async (repo: SavedGitHubRepo) => {
+    setSyncError(null);
+    setIsSyncing(true);
+    try {
+      const { result } = await syncSingleRepo(
+        repo.owner,
+        repo.repo,
+        repo.branch,
+        repo.folder,
+        githubToken
+      );
+      setSavedRepos((prev) =>
+        prev.map((r) =>
+          r.id === repo.id
+            ? {
+                ...r,
+                trackCount: result.tracks.length,
+                videoCount: result.videos.length,
+                lastSyncedAt: new Date().toISOString(),
+              }
+            : r
+        )
+      );
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Failed to refresh repository.');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleRefreshAllRepos = async () => {
+    for (const repo of savedRepos) {
+      await handleRefreshRepo(repo);
+    }
+  };
+
+  const handleRemoveRepo = (repoId: string) => {
+    const target = savedRepos.find((r) => r.id === repoId);
+    setSavedRepos((prev) => prev.filter((r) => r.id !== repoId));
+    setGithubTracks((prev) => prev.filter((t) => t.repoId !== repoId));
+    if (target) {
+      const slug = `${target.owner}/${target.repo}`;
+      setGithubVideos((prev) => prev.filter((v) => v.repoSlug !== slug));
+    }
+  };
+
+  const handleAddDirectAudioUrl = (rawInput: string, title?: string) => {
+    const parsed = parseGitHubInput(rawInput);
+    const resolvedUrl = parsed?.rawUrl || rawInput;
+    const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Custom Track';
+    const ext = getExtension(filename);
+
+    const newTrack: AudioTrack = {
+      id: `direct:${resolvedUrl}`,
+      title: title || formatTrackTitle(filename),
+      artist: parsed ? parsed.owner : 'Direct Stream',
+      album: parsed ? parsed.repo : 'Custom URL',
+      url: resolvedUrl,
+      source: parsed ? 'github' : 'url',
+      format: ext ? ext.toUpperCase() : 'STREAM',
+    };
+
+    setDirectTracks((prev) => [newTrack, ...prev.filter((t) => t.id !== newTrack.id)]);
+    void playSpecificTrack(newTrack);
+  };
+
+  const handleUploadLocalFiles = async (files: FileList) => {
+    const addedTracks: AudioTrack[] = [];
+    for (const file of Array.from(files)) {
+      const ext = getExtension(file.name);
+      if (isVideoExtension(ext) || file.type.startsWith('video/')) {
+        await handleUploadLocalVideo(file);
+      } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
+        const objectUrl = URL.createObjectURL(file);
+        addedTracks.push({
+          id: `local:${file.name}:${file.size}:${Date.now()}`,
+          title: formatTrackTitle(file.name),
+          artist: 'Local File',
+          album: 'Dropped Audio',
+          url: objectUrl,
+          source: 'local',
+          format: ext ? ext.toUpperCase() : 'AUDIO',
+          sizeBytes: file.size,
+        });
+      }
+    }
+    if (addedTracks.length > 0) {
+      setLocalSessionTracks((prev) => [...addedTracks, ...prev]);
+      void playSpecificTrack(addedTracks[0]);
+    }
+  };
+
+  const handleAddVideoUrl = (urlInput: string, title?: string) => {
+    const parsed = parseGitHubInput(urlInput);
+    const resolvedUrl = parsed?.rawUrl || urlInput;
+    const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Looping Video';
+    const ext = getExtension(filename);
+
+    const item: VideoLoopItem = {
+      id: `url-vid:${Date.now()}`,
+      title: title || formatTrackTitle(filename),
+      kind: 'video',
+      url: resolvedUrl,
+      source: 'url',
+      format: ext ? ext.toUpperCase() : 'VIDEO',
+    };
+
+    setCustomUrlVideos((prev) => [item, ...prev]);
+    setActiveVisualId(item.id);
+  };
+
+  const handleUploadLocalVideo = async (file: File) => {
+    const id = `local-vid:${Date.now()}:${file.name}`;
+    const ext = getExtension(file.name) || 'MP4';
+    const title = formatTrackTitle(file.name);
+    const blobUrl = URL.createObjectURL(file);
+
+    const item: VideoLoopItem = {
+      id,
+      title,
+      kind: 'video',
+      url: blobUrl,
+      source: 'local',
+      format: ext.toUpperCase(),
+      localDbKey: id,
+    };
+
+    setLocalDbVideos((prev) => [item, ...prev]);
+    setActiveVisualId(id);
+
+    try {
+      await saveLocalVideoLoop(id, title, ext.toUpperCase(), file);
+    } catch {
+      // Keep in-memory session playback even if IndexedDB quota is full
+    }
+  };
+
+  const handleDeleteCustomVisual = (id: string) => {
+    setCustomUrlVideos((prev) => prev.filter((v) => v.id !== id));
+    setLocalDbVideos((prev) => prev.filter((v) => v.id !== id));
+    void deleteLocalVideoLoop(id);
+    if (activeVisualId === id) {
+      setActiveVisualId(PRESET_BACKDROPS[0].id);
+    }
+  };
+
+  const handleToggleFavorite = (trackId: string) => {
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(trackId)) next.delete(trackId);
+      else next.add(trackId);
+      return next;
+    });
+  };
+
+  const handleNavigate = (target: 'stage' | 'library' | 'loops' | 'shortcuts') => {
+    if (target === 'shortcuts') {
+      setIsShortcutsOpen(true);
+      return;
+    }
+    if (target === 'stage') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (target === 'loops') {
+      setMobilePanel('loops');
+      window.requestAnimationFrame(() => {
+        loopsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      return;
+    }
+    if (target === 'library') {
+      setMobilePanel('queue');
+      window.requestAnimationFrame(() => {
+        libraryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  };
+
+  return (
+    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
+      <TopBar
+        onNavigate={handleNavigate}
+        onOpenConnect={() => {
+          setSyncError(null);
+          setIsConnectOpen(true);
+        }}
+      />
+
+      {audioError && (
+        <div className="mx-auto mt-3 w-full max-w-[1440px] px-4 sm:px-6">
+          <div className="flex items-center justify-between gap-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+            <span>{audioError}</span>
+            <button
+              type="button"
+              onClick={() => setAudioError(null)}
+              className="font-medium text-red-300 hover:text-white cursor-pointer"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 pt-0 pb-5 sm:px-6 sm:py-5 lg:py-6">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-12">
+          <div className="lg:col-span-8">
+            <StagePanel
+              currentTrack={currentTrack}
+              isPlaying={isPlaying}
+              onTogglePlay={() => void handleTogglePlay()}
+              visualLoops={allVisualLoops}
+              activeVisual={activeVisual}
+              onSelectVisual={(item) => setActiveVisualId(item.id)}
+              onAddVideoUrl={handleAddVideoUrl}
+              onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
+              onDeleteCustomVisual={handleDeleteCustomVisual}
+              visualizerStyle={visualizerStyle}
+              onChangeVisualizerStyle={setVisualizerStyle}
+              visualizerOpacity={visualizerOpacity}
+              onChangeVisualizerOpacity={setVisualizerOpacity}
+              lowPowerFps={lowPowerFps}
+              onToggleLowPowerFps={() => setLowPowerFps((v) => !v)}
+              videoSpeed={videoSpeed}
+              onChangeVideoSpeed={setVideoSpeed}
+              githubToken={githubToken}
+              loopsSectionRef={loopsSectionRef}
+              hideLoopsOnMobile={mobilePanel !== 'loops'}
+            />
+
+            {/* Mobile Panel Switcher beneath the Video Stage */}
+            <div className="mt-3 flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card)] p-1 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobilePanel('queue')}
+                className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  mobilePanel === 'queue'
+                    ? 'bg-[var(--bg)] text-[var(--pink)]'
+                    : 'text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                Queue &amp; GitHub ({allTracks.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobilePanel('loops')}
+                className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                  mobilePanel === 'loops'
+                    ? 'bg-[var(--bg)] text-[var(--pink)]'
+                    : 'text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                Visual Loops ({allVisualLoops.length})
+              </button>
+            </div>
+          </div>
+
+          <div className={`lg:col-span-4 ${mobilePanel !== 'queue' ? 'hidden lg:block' : 'block'}`}>
+            <LibraryPanel
+              tracks={allTracks}
+              currentTrackId={currentTrack?.id || null}
+              isPlaying={isPlaying}
+              favoriteIds={favoriteIds}
+              onSelectTrack={(track) => {
+                if (track.id === currentTrack?.id) {
+                  void handleTogglePlay();
+                } else {
+                  void playSpecificTrack(track);
+                }
+              }}
+              onToggleFavorite={handleToggleFavorite}
+              savedRepos={savedRepos}
+              onQuickConnectRepo={(input) =>
+                handleConnectRepo({
+                  repoInput: input,
+                  branch: '',
+                  folder: '',
+                  token: githubToken,
+                })
+              }
+              onRefreshAllRepos={handleRefreshAllRepos}
+              onOpenConnectModal={() => {
+                setSyncError(null);
+                setIsConnectOpen(true);
+              }}
+              onDropFiles={(files) => void handleUploadLocalFiles(files)}
+              isSyncing={isSyncing}
+              syncError={syncError}
+              libraryRef={libraryRef}
+            />
+          </div>
+        </div>
+      </main>
+
+      <TransportBar
+        currentTrack={currentTrack}
+        isPlaying={isPlaying}
+        currentTime={currentTime}
+        duration={duration}
+        volume={volume}
+        muted={muted}
+        shuffle={shuffle}
+        loopMode={loopMode}
+        bassBoost={bassBoost}
+        sleepMinutesLeft={sleepMinutesLeft}
+        onTogglePlay={() => void handleTogglePlay()}
+        onPrev={handlePrev}
+        onNext={handleNext}
+        onSeek={(sec) => audioEngine.seek(sec)}
+        onChangeVolume={(val) => {
+          setMuted(false);
+          setVolume(val);
+        }}
+        onToggleMute={() => setMuted((m) => !m)}
+        onToggleShuffle={() => setShuffle((s) => !s)}
+        onCycleLoopMode={() =>
+          setLoopMode((m) => (m === 'all' ? 'one' : m === 'one' ? 'off' : 'all'))
+        }
+        onToggleBassBoost={() => setBassBoost((b) => !b)}
+        onCycleSleepTimer={() =>
+          setSleepMinutesLeft((m) =>
+            m === null ? 30 : m === 30 ? 60 : m === 60 ? 90 : null
+          )
+        }
+      />
+
+      <GitHubModal
+        isOpen={isConnectOpen}
+        onClose={() => setIsConnectOpen(false)}
+        onConnectRepo={handleConnectRepo}
+        onAddDirectAudioUrl={handleAddDirectAudioUrl}
+        onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
+        savedRepos={savedRepos}
+        onRefreshRepo={handleRefreshRepo}
+        onRemoveRepo={handleRemoveRepo}
+        initialToken={githubToken}
+        isSyncing={isSyncing}
+        errorMessage={syncError}
+      />
+
+      <ShortcutsModal
+        isOpen={isShortcutsOpen}
+        onClose={() => setIsShortcutsOpen(false)}
+      />
+    </div>
+  );
+}

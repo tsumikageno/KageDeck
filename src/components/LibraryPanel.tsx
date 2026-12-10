@@ -1,0 +1,358 @@
+import { useMemo, useState } from 'react';
+import {
+  FolderGit2,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  Star,
+  Upload,
+} from 'lucide-react';
+import type { AudioTrack, SavedGitHubRepo } from '../types/media';
+
+export type LibraryTab = 'all' | 'github' | 'favorites' | 'synth';
+
+interface LibraryPanelProps {
+  tracks: AudioTrack[];
+  currentTrackId: string | null;
+  isPlaying: boolean;
+  favoriteIds: Set<string>;
+  onSelectTrack: (track: AudioTrack) => void;
+  onToggleFavorite: (trackId: string) => void;
+  savedRepos: SavedGitHubRepo[];
+  onQuickConnectRepo: (repoInput: string) => Promise<void>;
+  onRefreshAllRepos: () => Promise<void>;
+  onOpenConnectModal: () => void;
+  onDropFiles: (files: FileList) => void;
+  isSyncing: boolean;
+  syncError: string | null;
+  libraryRef: React.RefObject<HTMLDivElement | null>;
+}
+
+function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export function LibraryPanel({
+  tracks,
+  currentTrackId,
+  isPlaying,
+  favoriteIds,
+  onSelectTrack,
+  onToggleFavorite,
+  savedRepos,
+  onQuickConnectRepo,
+  onRefreshAllRepos,
+  onOpenConnectModal,
+  onDropFiles,
+  isSyncing,
+  syncError,
+  libraryRef,
+}: LibraryPanelProps) {
+  const [activeTab, setActiveTab] = useState<LibraryTab>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedFolder, setSelectedFolder] = useState<string>('all');
+  const [quickRepoInput, setQuickRepoInput] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+
+  const folders = useMemo(() => {
+    const set = new Set<string>();
+    for (const t of tracks) {
+      if (t.album) set.add(t.album);
+    }
+    return Array.from(set).sort();
+  }, [tracks]);
+
+  const filteredTracks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return tracks.filter((track) => {
+      if (activeTab === 'github' && track.source !== 'github') return false;
+      if (activeTab === 'favorites' && !favoriteIds.has(track.id)) return false;
+      if (activeTab === 'synth' && track.source !== 'synth') return false;
+      if (selectedFolder !== 'all' && track.album !== selectedFolder) return false;
+      if (!q) return true;
+      return (
+        track.title.toLowerCase().includes(q) ||
+        track.artist.toLowerCase().includes(q) ||
+        track.album.toLowerCase().includes(q) ||
+        (track.path || '').toLowerCase().includes(q)
+      );
+    });
+  }, [tracks, activeTab, searchQuery, selectedFolder, favoriteIds]);
+
+  const handleQuickSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const val = quickRepoInput.trim();
+    if (!val) return;
+    await onQuickConnectRepo(val);
+    setQuickRepoInput('');
+    setActiveTab('github');
+  };
+
+  return (
+    <aside
+      ref={libraryRef}
+      id="library"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDragging(true);
+      }}
+      onDragLeave={() => setIsDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDragging(false);
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          onDropFiles(e.dataTransfer.files);
+        }
+      }}
+      className={`relative flex flex-col rounded-xl border bg-[var(--card)] transition-colors ${
+        isDragging ? 'border-[var(--pink)] bg-[var(--rose)]/10' : 'border-[var(--border)]'
+      }`}
+    >
+      {/* Quick GitHub Connect Bar */}
+      <div className="border-b border-[var(--border)] p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-sm font-semibold text-[var(--text)]">
+            Track Queue &amp; GitHub Library
+          </h2>
+          <div className="flex items-center gap-1.5">
+            {savedRepos.length > 0 && (
+              <button
+                type="button"
+                onClick={onRefreshAllRepos}
+                disabled={isSyncing}
+                title="Refresh connected GitHub repositories"
+                className="rounded-md border border-[var(--border)] bg-[var(--bg)] p-1.5 text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onOpenConnectModal}
+              className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
+            >
+              Options
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={handleQuickSubmit} className="mt-3 flex gap-2">
+          <div className="relative flex-1">
+            <FolderGit2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+            <input
+              type="text"
+              value={quickRepoInput}
+              onChange={(e) => setQuickRepoInput(e.target.value)}
+              placeholder="owner/repo or github.com/user/music-repo"
+              aria-label="GitHub repository path"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isSyncing || !quickRepoInput.trim()}
+            className="rounded-lg bg-[var(--pink)] px-3 py-2 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {isSyncing ? 'Loading' : 'Load'}
+          </button>
+        </form>
+
+        {syncError && (
+          <p className="mt-2 text-xs text-red-400">{syncError}</p>
+        )}
+
+        {savedRepos.length > 0 && (
+          <p className="mt-2 truncate font-mono text-[11px] text-[var(--muted)]">
+            Synced: {savedRepos.map((r) => `${r.owner}/${r.repo}`).join(' · ')}
+          </p>
+        )}
+      </div>
+
+      {/* Filter Tabs & Search */}
+      <div className="space-y-2.5 border-b border-[var(--border)] px-4 py-3">
+        <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
+          {(
+            [
+              { id: 'all', label: `All (${tracks.length})` },
+              {
+                id: 'github',
+                label: `GitHub (${tracks.filter((t) => t.source === 'github').length})`,
+              },
+              { id: 'favorites', label: `Saved (${favoriteIds.size})` },
+              { id: 'synth', label: 'Synth' },
+            ] as Array<{ id: LibraryTab; label: string }>
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === tab.id
+                  ? 'bg-[var(--card)] text-[var(--pink)]'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter tracks..."
+              aria-label="Filter tracks"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+            />
+          </div>
+
+          {folders.length > 1 && (
+            <select
+              value={selectedFolder}
+              onChange={(e) => setSelectedFolder(e.target.value)}
+              aria-label="Filter by folder or album"
+              className="max-w-[140px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+            >
+              <option value="all">All Folders</option>
+              {folders.map((folderName) => (
+                <option key={folderName} value={folderName}>
+                  {folderName}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+      </div>
+
+      {/* Track List */}
+      <div className="flex-1 overflow-y-auto px-2 py-2 lg:max-h-[540px]">
+        {isSyncing && tracks.length === 0 ? (
+          <div className="space-y-2 p-2">
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div
+                key={row}
+                className="h-12 animate-pulse rounded-lg border border-[var(--border)] bg-[var(--bg)]/60"
+              />
+            ))}
+          </div>
+        ) : filteredTracks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+            <p className="text-sm font-medium text-[var(--text)]">
+              {activeTab === 'github'
+                ? 'No GitHub tracks loaded yet'
+                : activeTab === 'favorites'
+                ? 'No saved tracks yet'
+                : 'No matching tracks'}
+            </p>
+            <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">
+              {activeTab === 'github'
+                ? 'Paste your GitHub repository above (e.g. username/my-gaming-ost) to stream your uploaded audio files.'
+                : activeTab === 'favorites'
+                ? 'Click the star icon on any track to pin it to your quick favorites.'
+                : 'Clear your search filter or drop local audio files here.'}
+            </p>
+            {activeTab === 'github' && (
+              <button
+                type="button"
+                onClick={onOpenConnectModal}
+                className="mt-4 rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
+              >
+                Connect Repository
+              </button>
+            )}
+          </div>
+        ) : (
+          <ul className="space-y-0.5">
+            {filteredTracks.map((track, idx) => {
+              const isCurrent = track.id === currentTrackId;
+              const isFav = favoriteIds.has(track.id);
+              const sizeLabel = formatBytes(track.sizeBytes);
+
+              return (
+                <li
+                  key={track.id}
+                  className={`group flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 transition-colors ${
+                    isCurrent
+                      ? 'bg-[var(--bg)] text-[var(--text)]'
+                      : 'text-[var(--text)]/85 hover:bg-black/50 hover:text-[var(--text)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => onSelectTrack(track)}
+                    className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
+                  >
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-black/70 font-mono text-[11px] tabular-nums text-[var(--muted)]">
+                      {isCurrent && isPlaying ? (
+                        <Pause className="h-3.5 w-3.5 text-[var(--pink)]" />
+                      ) : isCurrent ? (
+                        <Play className="h-3.5 w-3.5 translate-x-[1px] text-[var(--pink)]" />
+                      ) : (
+                        <>
+                          <span className="group-hover:hidden">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <Play className="hidden h-3.5 w-3.5 translate-x-[1px] text-[var(--text)] group-hover:block" />
+                        </>
+                      )}
+                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`truncate text-xs font-medium ${
+                          isCurrent ? 'text-[var(--pink)]' : 'text-[var(--text)]'
+                        }`}
+                      >
+                        {track.title}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
+                        {track.album}
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-mono">{track.format}</span>
+                        {sizeLabel && (
+                          <>
+                            <span aria-hidden="true"> · </span>
+                            <span className="font-mono tabular-nums">{sizeLabel}</span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onToggleFavorite(track.id)}
+                    aria-label={isFav ? `Remove ${track.title} from saved` : `Save ${track.title}`}
+                    className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+                      isFav
+                        ? 'text-[var(--rose)] hover:text-[var(--pink)]'
+                        : 'text-[var(--muted)] opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Drop Hint Footer */}
+      <div className="flex items-center justify-between border-t border-[var(--border)] px-4 py-2.5 text-[11px] text-[var(--muted)]">
+        <span className="flex items-center gap-1.5">
+          <Upload className="h-3 w-3 text-[var(--muted)]" />
+          <span>Drag &amp; drop audio or MP4 loops anywhere here</span>
+        </span>
+        <span className="font-mono tabular-nums">{filteredTracks.length} listed</span>
+      </div>
+    </aside>
+  );
+}

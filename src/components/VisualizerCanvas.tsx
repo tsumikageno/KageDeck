@@ -1,0 +1,318 @@
+import { useEffect, useRef } from 'react';
+import type { VisualizerStyle } from '../types/media';
+import { audioEngine } from '../utils/audioEngine';
+
+interface VisualizerCanvasProps {
+  styleMode: VisualizerStyle;
+  isPlaying: boolean;
+  opacity: number;
+  lowPowerFps?: boolean;
+}
+
+interface StarParticle {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  warm: boolean;
+}
+
+export function VisualizerCanvas({
+  styleMode,
+  isPlaying,
+  opacity,
+  lowPowerFps = false,
+}: VisualizerCanvasProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || styleMode === 'off') return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let rafId = 0;
+    let lastFrameTime = 0;
+    const minFrameMs = prefersReduced ? 120 : lowPowerFps ? 33 : 16;
+
+    const binCount = 128;
+    const freqBuffer = new Uint8Array(new ArrayBuffer(binCount));
+    const timeBuffer = new Uint8Array(new ArrayBuffer(binCount));
+    const smoothedBars = new Float32Array(64);
+    const peakHold = new Float32Array(64);
+
+    // Pre-seed particles for starfield
+    const stars: StarParticle[] = Array.from({ length: 85 }, (_, i) => ({
+      x: (Math.random() - 0.5) * 2,
+      y: (Math.random() - 0.5) * 2,
+      z: Math.random() * 0.9 + 0.1,
+      size: Math.random() * 1.6 + 0.6,
+      warm: i % 3 === 0,
+    }));
+
+    let gridOffset = 0;
+
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.floor(rect.width * dpr));
+      const targetH = Math.max(1, Math.floor(rect.height * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+    };
+
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
+    const draw = (now: number) => {
+      rafId = window.requestAnimationFrame(draw);
+
+      if (now - lastFrameTime < minFrameMs) return;
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
+      lastFrameTime = now;
+
+      const w = canvas.width;
+      const h = canvas.height;
+      if (w === 0 || h === 0) return;
+
+      ctx.clearRect(0, 0, w, h);
+
+      if (isPlaying) {
+        audioEngine.getFrequencyData(freqBuffer);
+        audioEngine.getTimeDomainData(timeBuffer);
+      } else {
+        freqBuffer.fill(0);
+        timeBuffer.fill(128);
+      }
+
+      // Calculate bass/mid energy
+      let bassSum = 0;
+      for (let i = 0; i < 8; i++) bassSum += freqBuffer[i];
+      const bassEnergy = bassSum / (8 * 255);
+
+      let midSum = 0;
+      for (let i = 8; i < 36; i++) midSum += freqBuffer[i];
+      const midEnergy = midSum / (28 * 255);
+
+      ctx.save();
+      ctx.globalAlpha = opacity;
+
+      if (styleMode === 'horizon') {
+        const barCount = 64;
+        const horizontalPad = w * 0.06;
+        const usableW = w - horizontalPad * 2;
+        const step = usableW / barCount;
+        const barW = Math.max(2, step * 0.56);
+        const baselineY = h * 0.82;
+        const maxBarH = h * 0.42;
+
+        for (let i = 0; i < barCount; i++) {
+          const binIdx = Math.min(binCount - 1, Math.floor(i * 1.35));
+          const raw = freqBuffer[binIdx] / 255;
+          const idleRipple = isPlaying ? 0 : 0.02 + Math.sin(now * 0.0014 + i * 0.25) * 0.01;
+          const target = Math.max(idleRipple, raw);
+
+          smoothedBars[i] += (target - smoothedBars[i]) * (target > smoothedBars[i] ? 0.42 : 0.16);
+          if (smoothedBars[i] > peakHold[i]) {
+            peakHold[i] = smoothedBars[i];
+          } else {
+            peakHold[i] = Math.max(0, peakHold[i] - dt * 0.28);
+          }
+
+          const barH = Math.max(2, smoothedBars[i] * maxBarH);
+          const x = horizontalPad + i * step + (step - barW) * 0.5;
+          const y = baselineY - barH;
+
+          const grad = ctx.createLinearGradient(x, y, x, baselineY);
+          grad.addColorStop(0, 'rgba(255, 234, 242, 0.96)');
+          grad.addColorStop(0.55, 'rgba(232, 184, 196, 0.65)');
+          grad.addColorStop(1, 'rgba(245, 242, 240, 0.16)');
+          ctx.fillStyle = grad;
+          ctx.fillRect(x, y, barW, barH);
+
+          // Mirror reflection below horizon
+          const reflH = barH * 0.28;
+          const reflGrad = ctx.createLinearGradient(x, baselineY, x, baselineY + reflH);
+          reflGrad.addColorStop(0, 'rgba(232, 184, 196, 0.24)');
+          reflGrad.addColorStop(1, 'rgba(232, 184, 196, 0)');
+          ctx.fillStyle = reflGrad;
+          ctx.fillRect(x, baselineY + 2, barW, reflH);
+
+          // Peak cap
+          const capY = baselineY - peakHold[i] * maxBarH - 3;
+          ctx.fillStyle = 'rgba(255, 234, 242, 0.92)';
+          ctx.fillRect(x, capY, barW, 2);
+        }
+
+        // Subtle baseline hairline
+        ctx.strokeStyle = 'rgba(245, 242, 240, 0.16)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(horizontalPad, baselineY + 0.5);
+        ctx.lineTo(w - horizontalPad, baselineY + 0.5);
+        ctx.stroke();
+      } else if (styleMode === 'orbital') {
+        const cx = w * 0.5;
+        const cy = h * 0.46;
+        const baseR = Math.min(w, h) * 0.19;
+        const pulseR = baseR * (1 + bassEnergy * 0.22);
+
+        // Ambient outer glow ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulseR * 1.24, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(232, 184, 196, ${0.16 + bassEnergy * 0.38})`;
+        ctx.lineWidth = Math.max(1.5, w * 0.0018);
+        ctx.stroke();
+
+        // Radial frequency spokes
+        const spokes = 72;
+        for (let i = 0; i < spokes; i++) {
+          const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
+          const bin = Math.floor((i / spokes) * 76);
+          const raw = freqBuffer[bin] / 255;
+          smoothedBars[i % 64] += (raw - smoothedBars[i % 64]) * 0.28;
+          const amp = smoothedBars[i % 64] * baseR * 0.72;
+
+          const x1 = cx + Math.cos(angle) * (pulseR + 4);
+          const y1 = cy + Math.sin(angle) * (pulseR + 4);
+          const x2 = cx + Math.cos(angle) * (pulseR + 6 + amp);
+          const y2 = cy + Math.sin(angle) * (pulseR + 6 + amp);
+
+          ctx.strokeStyle =
+            raw > 0.52 ? 'rgba(255, 234, 242, 0.94)' : 'rgba(232, 184, 196, 0.52)';
+          ctx.lineWidth = Math.max(2, w * 0.0022);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+        }
+
+        // Inner time-domain waveform circle
+        ctx.beginPath();
+        for (let i = 0; i <= 96; i++) {
+          const tIdx = Math.floor((i / 96) * (binCount - 1));
+          const v = (timeBuffer[tIdx] - 128) / 128;
+          const angle = (i / 96) * Math.PI * 2;
+          const r = pulseR * 0.76 + v * baseR * 0.24;
+          const px = cx + Math.cos(angle) * r;
+          const py = cy + Math.sin(angle) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.strokeStyle = 'rgba(255, 234, 242, 0.78)';
+        ctx.lineWidth = Math.max(1.5, w * 0.0015);
+        ctx.stroke();
+      } else if (styleMode === 'grid') {
+        const horizonY = h * 0.48;
+        const bottomY = h;
+        const speed = prefersReduced ? 0.2 : 0.65 + bassEnergy * 2.1;
+        gridOffset = (gridOffset + dt * speed) % 1;
+
+        ctx.strokeStyle = `rgba(232, 184, 196, ${0.22 + bassEnergy * 0.35})`;
+        ctx.lineWidth = Math.max(1, w * 0.0012);
+
+        // Perspective radiating lines
+        const cols = 18;
+        for (let c = -cols; c <= cols; c++) {
+          const topX = w * 0.5 + c * (w * 0.024);
+          const botX = w * 0.5 + c * (w * 0.125);
+          ctx.beginPath();
+          ctx.moveTo(topX, horizonY);
+          ctx.lineTo(botX, bottomY);
+          ctx.stroke();
+        }
+
+        // Horizontal audio-modulated terrain waves
+        const rows = 14;
+        for (let r = 0; r < rows; r++) {
+          const progress = ((r + gridOffset) / rows) ** 1.75;
+          const baseRowY = horizonY + progress * (bottomY - horizonY);
+          const bin = Math.min(60, r * 3);
+          const rowAmp = (freqBuffer[bin] / 255) * (h * 0.08) * (0.3 + progress);
+
+          ctx.strokeStyle =
+            r > rows - 4
+              ? `rgba(255, 234, 242, ${0.38 + midEnergy * 0.48})`
+              : `rgba(245, 242, 240, ${0.14 + progress * 0.32})`;
+          ctx.beginPath();
+          const segments = 32;
+          for (let s = 0; s <= segments; s++) {
+            const sx = (s / segments) * w;
+            const normCenter = Math.abs(s / segments - 0.5) * 2;
+            const wave =
+              Math.sin(s * 0.45 + now * 0.003 + r * 0.6) *
+              rowAmp *
+              (0.35 + normCenter * 0.8);
+            const sy = baseRowY - wave;
+            if (s === 0) ctx.moveTo(sx, sy);
+            else ctx.lineTo(sx, sy);
+          }
+          ctx.stroke();
+        }
+
+        // Horizon glow line
+        ctx.strokeStyle = `rgba(232, 184, 196, ${0.48 + bassEnergy * 0.5})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, horizonY);
+        ctx.lineTo(w, horizonY);
+        ctx.stroke();
+      } else if (styleMode === 'starfield') {
+        const cx = w * 0.5;
+        const cy = h * 0.48;
+        const travelSpeed = prefersReduced ? 0.06 : 0.16 + bassEnergy * 1.45 + midEnergy * 0.65;
+
+        for (const star of stars) {
+          star.z -= dt * travelSpeed;
+          if (star.z <= 0.04) {
+            star.x = (Math.random() - 0.5) * 2;
+            star.y = (Math.random() - 0.5) * 2;
+            star.z = 1;
+          }
+
+          const px = cx + (star.x / star.z) * (w * 0.42);
+          const py = cy + (star.y / star.z) * (h * 0.42);
+          if (px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
+
+          const depthAlpha = Math.min(1, (1 - star.z) * 1.25);
+          const radius = star.size * (1.8 - star.z) * (1 + bassEnergy * 0.65);
+
+          ctx.fillStyle = star.warm
+            ? `rgba(232, 184, 196, ${depthAlpha * 0.92})`
+            : `rgba(255, 234, 242, ${depthAlpha * 0.78})`;
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(0.8, radius), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    };
+
+    rafId = window.requestAnimationFrame(draw);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      ro.disconnect();
+    };
+  }, [styleMode, isPlaying, opacity, lowPowerFps]);
+
+  if (styleMode === 'off') return null;
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 h-full w-full"
+    />
+  );
+}

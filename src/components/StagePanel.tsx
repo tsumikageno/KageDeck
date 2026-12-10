@@ -1,0 +1,713 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Film,
+  Maximize2,
+  Minimize2,
+  Pause,
+  Play,
+  Plus,
+  Sparkles,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+import type { AudioTrack, VideoLoopItem, VisualizerStyle } from '../types/media';
+import { fetchPrivateMediaBlobUrl, parseGitHubInput } from '../utils/githubLoader';
+import { VisualizerCanvas } from './VisualizerCanvas';
+
+interface StagePanelProps {
+  currentTrack: AudioTrack | null;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  visualLoops: VideoLoopItem[];
+  activeVisual: VideoLoopItem;
+  onSelectVisual: (item: VideoLoopItem) => void;
+  onAddVideoUrl: (url: string, title?: string) => void;
+  onUploadLocalVideo: (file: File) => void;
+  onDeleteCustomVisual: (id: string) => void;
+  visualizerStyle: VisualizerStyle;
+  onChangeVisualizerStyle: (style: VisualizerStyle) => void;
+  visualizerOpacity: number;
+  onChangeVisualizerOpacity: (opacity: number) => void;
+  lowPowerFps: boolean;
+  onToggleLowPowerFps: () => void;
+  videoSpeed: number;
+  onChangeVideoSpeed: (rate: number) => void;
+  githubToken: string;
+  loopsSectionRef: React.RefObject<HTMLDivElement | null>;
+  hideLoopsOnMobile?: boolean;
+}
+
+const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
+  { id: 'horizon', label: 'Horizon' },
+  { id: 'orbital', label: 'Orbital' },
+  { id: 'grid', label: 'Grid' },
+  { id: 'starfield', label: 'Particles' },
+  { id: 'off', label: 'Clean' },
+];
+
+type MobileAspectMode = 'tall' | 'portrait' | 'wide';
+
+const MOBILE_ASPECT_CLASSES: Record<MobileAspectMode, string> = {
+  tall: 'aspect-[4/5]',
+  portrait: 'aspect-[9/16] max-h-[70dvh]',
+  wide: 'aspect-video',
+};
+
+const MOBILE_ASPECT_LABELS: Record<MobileAspectMode, string> = {
+  tall: '4:5',
+  portrait: '9:16',
+  wide: '16:9',
+};
+
+export function StagePanel({
+  currentTrack,
+  isPlaying,
+  onTogglePlay,
+  visualLoops,
+  activeVisual,
+  onSelectVisual,
+  onAddVideoUrl,
+  onUploadLocalVideo,
+  onDeleteCustomVisual,
+  visualizerStyle,
+  onChangeVisualizerStyle,
+  visualizerOpacity,
+  onChangeVisualizerOpacity,
+  lowPowerFps,
+  onToggleLowPowerFps,
+  videoSpeed,
+  onChangeVideoSpeed,
+  githubToken,
+  loopsSectionRef,
+  hideLoopsOnMobile = false,
+}: StagePanelProps) {
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isTheaterFallback, setIsTheaterFallback] = useState(false);
+  const [mobileAspect, setMobileAspect] = useState<MobileAspectMode>('tall');
+  const [idleHidden, setIdleHidden] = useState(false);
+  const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
+  const [videoError, setVideoError] = useState<string | null>(null);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const [showUrlForm, setShowUrlForm] = useState(false);
+  const [videoUrlInput, setVideoUrlInput] = useState('');
+  const [videoTitleInput, setVideoTitleInput] = useState('');
+
+  const inExpandedTheater = isFullscreen || isTheaterFallback;
+
+  // Resolve private GitHub video URLs if needed
+  useEffect(() => {
+    let cancelled = false;
+    setVideoError(null);
+    setImgFailed(false);
+
+    if (
+      activeVisual.kind === 'video' &&
+      activeVisual.isPrivateRepo &&
+      githubToken &&
+      activeVisual.repoSlug
+    ) {
+      const parsed = parseGitHubInput(activeVisual.repoSlug);
+      if (parsed) {
+        const match = activeVisual.url.match(
+          /raw\.githubusercontent\.com\/[^/]+\/[^/]+\/[^/]+\/(.+)$/
+        );
+        const filePath = match ? decodeURIComponent(match[1]) : '';
+        if (filePath) {
+          fetchPrivateMediaBlobUrl(
+            parsed.owner,
+            parsed.repo,
+            activeVisual.branch || 'main',
+            filePath,
+            githubToken
+          )
+            .then((blobUrl) => {
+              if (!cancelled) setResolvedVideoUrl(blobUrl);
+            })
+            .catch(() => {
+              if (!cancelled) setVideoError('Unable to stream private repository video.');
+            });
+          return () => {
+            cancelled = true;
+          };
+        }
+      }
+    }
+
+    setResolvedVideoUrl(activeVisual.url);
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVisual, githubToken]);
+
+  // Apply playback speed to looping video
+  useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.playbackRate = videoSpeed;
+      videoRef.current.play().catch(() => {
+        // Autoplay policy handled gracefully
+      });
+    }
+  }, [resolvedVideoUrl, videoSpeed]);
+
+  // Track browser fullscreen state
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = document.fullscreenElement === stageRef.current;
+      setIsFullscreen(active);
+      if (!active) setIdleHidden(false);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  // Auto-hide controls in fullscreen / theater mode after idle
+  useEffect(() => {
+    if (!inExpandedTheater) {
+      setIdleHidden(false);
+      return;
+    }
+    let timer = window.setTimeout(() => setIdleHidden(true), 2800);
+    const wake = () => {
+      setIdleHidden(false);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdleHidden(true), 2800);
+    };
+    window.addEventListener('mousemove', wake);
+    window.addEventListener('touchstart', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('mousemove', wake);
+      window.removeEventListener('touchstart', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, [inExpandedTheater]);
+
+  // Allow Escape to exit mobile/CSS theater fallback
+  useEffect(() => {
+    if (!isTheaterFallback) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsTheaterFallback(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isTheaterFallback]);
+
+  const toggleFullscreen = async () => {
+    if (isTheaterFallback) {
+      setIsTheaterFallback(false);
+      return;
+    }
+    if (document.fullscreenElement === stageRef.current) {
+      await document.exitFullscreen();
+      return;
+    }
+    if (stageRef.current?.requestFullscreen) {
+      try {
+        await stageRef.current.requestFullscreen();
+        return;
+      } catch {
+        // Fall back to fixed viewport theater mode (common on iOS Safari)
+      }
+    }
+    setIsTheaterFallback(true);
+  };
+
+  const cycleMobileAspect = () => {
+    setMobileAspect((prev) =>
+      prev === 'tall' ? 'portrait' : prev === 'portrait' ? 'wide' : 'tall'
+    );
+  };
+
+  const handleUrlSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = videoUrlInput.trim();
+    if (!trimmed) return;
+    onAddVideoUrl(trimmed, videoTitleInput.trim() || undefined);
+    setVideoUrlInput('');
+    setVideoTitleInput('');
+    setShowUrlForm(false);
+  };
+
+  return (
+    <section id="stage" className="flex flex-col gap-3 sm:gap-5">
+      {/* Looping Visual & Visualizer Stage (edge-to-edge on mobile, 16:9 card on tablet/desktop) */}
+      <div
+        ref={stageRef}
+        onClick={(e) => {
+          // On mobile/touch or theater mode, tapping the backdrop toggles HUD visibility
+          if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.stageSurface) {
+            setIdleHidden((prev) => !prev);
+          }
+        }}
+        className={`group relative overflow-hidden bg-[var(--bg)] ${
+          inExpandedTheater
+            ? 'fixed inset-0 z-50 flex h-[100dvh] w-screen items-center justify-center rounded-none border-none'
+            : `-mx-3 border-y border-[var(--border)] sm:mx-0 sm:aspect-video sm:w-full sm:rounded-xl sm:border ${MOBILE_ASPECT_CLASSES[mobileAspect]}`
+        }`}
+      >
+        {/* Background Layer: Looping Video OR Animated Backdrop */}
+        {activeVisual.kind === 'video' ? (
+          videoError ? (
+            <div
+              data-stage-surface="true"
+              className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
+            >
+              <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
+              <p className="text-sm font-medium text-[var(--text)]">{videoError}</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Try another MP4/WebM loop or switch to a preset scene below.
+              </p>
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              data-stage-surface="true"
+              key={resolvedVideoUrl}
+              src={resolvedVideoUrl}
+              loop
+              muted
+              autoPlay
+              playsInline
+              onError={() =>
+                setVideoError(
+                  'Video stream could not be decoded. Make sure the file is a direct MP4 or WebM link.'
+                )
+              }
+              className="h-full w-full object-cover"
+            />
+          )
+        ) : !imgFailed ? (
+          <img
+            data-stage-surface="true"
+            src={activeVisual.url}
+            alt={activeVisual.title}
+            referrerPolicy="no-referrer"
+            onError={() => setImgFailed(true)}
+            className="animate-backdrop-drift h-full w-full object-cover"
+          />
+        ) : (
+          <div
+            data-stage-surface="true"
+            className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)]"
+          >
+            <Sparkles className="h-8 w-8 text-[var(--rose)]/60" />
+          </div>
+        )}
+
+        {/* Audio-Reactive Canvas Visualizer Overlay */}
+        <VisualizerCanvas
+          styleMode={visualizerStyle}
+          isPlaying={isPlaying}
+          opacity={visualizerOpacity}
+          lowPowerFps={lowPowerFps}
+        />
+
+        {/* Measured Contrast Scrim */}
+        <div
+          className={`pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-black/35 transition-opacity duration-300 ${
+            idleHidden ? 'opacity-0' : 'opacity-100'
+          }`}
+        />
+
+        {/* Top Stage Bar: Visual Source Label, Mobile Aspect Ratio, FPS & Fullscreen */}
+        <div
+          className={`absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 transition-opacity duration-300 sm:gap-4 sm:p-5 ${
+            idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
+          <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--text)]/80">
+            <span className="truncate font-medium text-[var(--text)]">{activeVisual.title}</span>
+            <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
+              ·
+            </span>
+            <span className="hidden font-mono text-[var(--muted)] sm:inline">
+              {activeVisual.kind === 'video' ? `Loop ${videoSpeed}×` : 'Ambient Stage'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {!inExpandedTheater && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  cycleMobileAspect();
+                }}
+                title="Switch mobile video frame ratio"
+                className="rounded-md border border-[var(--border)] bg-black/65 px-2.5 py-1.5 font-mono text-[11px] text-[var(--text)] transition-colors hover:border-[var(--rose)] sm:hidden whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {MOBILE_ASPECT_LABELS[mobileAspect]}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleLowPowerFps();
+              }}
+              title="Cap visualizer canvas at 30 FPS while gaming"
+              className={`rounded-md border px-2.5 py-1.5 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                lowPowerFps
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-black/65 text-[var(--muted)] hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
+              }`}
+            >
+              {lowPowerFps ? '30 FPS' : '60 FPS'}
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void toggleFullscreen();
+              }}
+              aria-label={inExpandedTheater ? 'Exit fullscreen stage' : 'Enter fullscreen stage'}
+              className="flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-black/65 px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {inExpandedTheater ? (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  <span>Exit</span>
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Theater</span>
+                </>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom Stage Info & Desktop Visualizer Switcher */}
+        <div
+          className={`absolute inset-x-0 bottom-0 flex flex-col gap-3 p-3 transition-opacity duration-300 sm:flex-row sm:items-end sm:justify-between sm:p-5 ${
+            idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
+          }`}
+        >
+          {/* Current Track Readout */}
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onTogglePlay();
+              }}
+              aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
+              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
+            >
+              {isPlaying ? (
+                <Pause className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
+              ) : (
+                <Play className="h-4 w-4 sm:h-5 sm:w-5 translate-x-0.5 fill-current" />
+              )}
+            </button>
+
+            <div className="min-w-0">
+              <h1 className="font-display truncate text-base font-semibold tracking-tight text-[var(--text)] sm:text-xl">
+                {currentTrack ? currentTrack.title : 'Select a Track to Begin'}
+              </h1>
+              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text)]/80">
+                <span className="truncate">
+                  {currentTrack ? currentTrack.artist : 'No track loaded'}
+                </span>
+                {currentTrack && (
+                  <>
+                    <span aria-hidden="true" className="text-[var(--muted)]">
+                      ·
+                    </span>
+                    <span className="hidden truncate text-[var(--muted)] sm:inline">
+                      {currentTrack.album}
+                    </span>
+                    <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
+                      ·
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--rose)]">
+                      {currentTrack.format}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Visualizer Engine Switcher & Opacity (Desktop/Tablet overlay; rendered below video on mobile) */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="hidden flex-wrap items-center gap-2.5 sm:flex sm:justify-end"
+          >
+            <div
+              role="group"
+              aria-label="Visualizer style"
+              className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-black/70 p-1 backdrop-blur-sm"
+            >
+              {VISUALIZER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeVisualizerStyle(opt.id)}
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    visualizerStyle === opt.id
+                      ? 'bg-[var(--pink)] text-black'
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {visualizerStyle !== 'off' && (
+              <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-black/70 px-2.5 py-1.5 text-[11px] text-[var(--text)]/85 backdrop-blur-sm">
+                <span className="whitespace-nowrap">Overlay</span>
+                <input
+                  type="range"
+                  min={0.2}
+                  max={1}
+                  step={0.05}
+                  value={visualizerOpacity}
+                  onChange={(e) => onChangeVisualizerOpacity(parseFloat(e.target.value))}
+                  aria-label="Visualizer overlay opacity"
+                  className="kuro-slider w-16"
+                />
+              </label>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Dedicated Mobile Visualizer Controls Strip (keeps mobile video frame unobstructed) */}
+      <div className="flex flex-col gap-2 sm:hidden">
+        <div
+          role="group"
+          aria-label="Mobile visualizer style"
+          className="flex items-center gap-1 overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--card)] p-1"
+        >
+          {VISUALIZER_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => onChangeVisualizerStyle(opt.id)}
+              className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                visualizerStyle === opt.id
+                  ? 'bg-[var(--pink)] text-black'
+                  : 'text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        {visualizerStyle !== 'off' && (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs text-[var(--text)]">
+            <span className="whitespace-nowrap text-[var(--muted)]">Visualizer Overlay</span>
+            <input
+              type="range"
+              min={0.2}
+              max={1}
+              step={0.05}
+              value={visualizerOpacity}
+              onChange={(e) => onChangeVisualizerOpacity(parseFloat(e.target.value))}
+              aria-label="Visualizer overlay opacity"
+              className="kuro-slider flex-1 max-w-[180px]"
+            />
+          </div>
+        )}
+      </div>
+
+      {/* Looping Video & Backdrop Selector Strip */}
+      <div
+        ref={loopsSectionRef}
+        id="loops"
+        className={`rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${
+          hideLoopsOnMobile ? 'hidden lg:block' : 'block'
+        }`}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-display text-sm font-semibold text-[var(--text)]">
+              Looping Visualizer Videos &amp; Scenes
+            </h2>
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Plays continuously in loop behind the audio visualizer. Supports GitHub MP4/WebM files,
+              direct URLs, or local uploads.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {activeVisual.kind === 'video' && (
+              <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5">
+                {[0.5, 0.75, 1, 1.25].map((rate) => (
+                  <button
+                    key={rate}
+                    type="button"
+                    onClick={() => onChangeVideoSpeed(rate)}
+                    className={`rounded-md px-2 py-1 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      videoSpeed === rate
+                        ? 'bg-[var(--card)] text-[var(--pink)]'
+                        : 'text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {rate}×
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowUrlForm((v) => !v)}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Video URL</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Upload MP4 / WebM</span>
+            </button>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="video/mp4,video/webm,video/quicktime,video/*"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) onUploadLocalVideo(file);
+                e.target.value = '';
+              }}
+            />
+          </div>
+        </div>
+
+        {/* Inline Add Video URL Form */}
+        {showUrlForm && (
+          <form
+            onSubmit={handleUrlSubmit}
+            className="mt-3 flex flex-col gap-2.5 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center"
+          >
+            <input
+              type="url"
+              required
+              value={videoUrlInput}
+              onChange={(e) => setVideoUrlInput(e.target.value)}
+              placeholder="https://raw.githubusercontent.com/user/repo/main/loop.mp4"
+              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={videoTitleInput}
+              onChange={(e) => setVideoTitleInput(e.target.value)}
+              placeholder="Optional title"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none sm:w-44"
+            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
+              >
+                Save Loop
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowUrlForm(false)}
+                className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+
+        {/* Loops Grid */}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {visualLoops.map((item) => {
+            const isSelected = item.id === activeVisual.id;
+            const canDelete = Boolean(item.localDbKey) || item.source === 'url';
+
+            return (
+              <div
+                key={item.id}
+                className={`group relative overflow-hidden rounded-lg border transition-colors ${
+                  isSelected
+                    ? 'border-[var(--rose)] bg-black'
+                    : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--rose)]/50'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => onSelectVisual(item)}
+                  className="block w-full text-left cursor-pointer"
+                >
+                  <div className="relative aspect-video w-full overflow-hidden bg-black">
+                    {item.kind === 'backdrop' ? (
+                      <img
+                        src={item.url}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <video
+                        src={item.url}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        className="h-full w-full object-cover"
+                      />
+                    )}
+                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                  </div>
+
+                  <div className="px-2.5 py-2">
+                    <p className={`truncate text-xs font-medium ${isSelected ? 'text-[var(--pink)]' : 'text-[var(--text)]'}`}>
+                      {item.title}
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--muted)]">
+                      {item.format} ·{' '}
+                      {item.source === 'preset'
+                        ? 'Built-in'
+                        : item.source === 'github'
+                        ? item.repoSlug || 'GitHub'
+                        : item.source === 'local'
+                        ? 'Saved Local'
+                        : 'Custom URL'}
+                    </p>
+                  </div>
+                </button>
+
+                {canDelete && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteCustomVisual(item.id);
+                    }}
+                    aria-label={`Remove ${item.title}`}
+                    className="absolute top-1.5 right-1.5 rounded-md bg-black/75 p-1.5 text-[var(--text)] opacity-90 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 hover:bg-red-600 hover:text-white cursor-pointer"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
