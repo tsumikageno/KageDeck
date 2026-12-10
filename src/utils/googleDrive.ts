@@ -12,6 +12,7 @@ import {
   formatTrackTitle,
   getExtension,
   isAudioExtension,
+  isGifExtension,
   isVideoExtension,
 } from './githubLoader';
 
@@ -195,7 +196,7 @@ export async function listDriveFolderMedia(
   folderName = 'Google Drive'
 ): Promise<DriveBrowseResult> {
   const safeParent = (folderId || 'root').replace(/'/g, "\\'");
-  const query = `'${safeParent}' in parents and trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType = 'application/octet-stream')`;
+  const query = `'${safeParent}' in parents and trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType = 'image/gif' or mimeType = 'application/octet-stream')`;
 
   const params = new URLSearchParams({
     q: query,
@@ -228,18 +229,19 @@ export async function listDriveFolderMedia(
     }
 
     const ext = getExtension(file.name);
+    const isGif = file.mimeType === 'image/gif' || isGifExtension(ext);
     const isVideo = file.mimeType.startsWith('video/') || isVideoExtension(ext);
     const isAudio =
-      !isVideo && (file.mimeType.startsWith('audio/') || isAudioExtension(ext));
+      !isVideo && !isGif && (file.mimeType.startsWith('audio/') || isAudioExtension(ext));
 
-    if (isVideo) {
+    if (isVideo || isGif) {
       videos.push({
         id: `gdrive-vid:${file.id}`,
         title: formatTrackTitle(file.name),
-        kind: 'video',
+        kind: isGif ? 'gif' : 'video',
         url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
         source: 'gdrive',
-        format: ext ? ext.toUpperCase() : 'VIDEO',
+        format: ext ? ext.toUpperCase() : isGif ? 'GIF' : 'VIDEO',
         driveFileId: file.id,
       });
     } else if (isAudio) {

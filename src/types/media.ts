@@ -5,16 +5,13 @@ export type TrackSource =
   | 'radio'
   | 'cloud'
   | 'local'
-  | 'url'
-  | 'synth';
+  | 'url';
 
 export type CloudProvider = 'dropbox' | 'r2' | 's3' | 'cloud';
 
 export type VisualizerStyle = 'horizon' | 'orbital' | 'grid' | 'starfield' | 'off';
 
 export type LoopMode = 'all' | 'one' | 'off';
-
-export type SynthPresetId = 'obsidian-citadel' | 'suborbital-drift' | 'safehouse-rain';
 
 export interface AudioTrack {
   id: string;
@@ -34,15 +31,14 @@ export interface AudioTrack {
   driveFileId?: string;
   isLiveStream?: boolean;
   durationSec?: number;
-  synthPreset?: SynthPresetId;
 }
 
 export interface VideoLoopItem {
   id: string;
   title: string;
-  kind: 'video' | 'backdrop';
+  kind: 'video' | 'gif' | 'backdrop';
   url: string;
-  source: 'github' | 'gdrive' | 'folder' | 'cloud' | 'local' | 'url' | 'preset';
+  source: 'github' | 'gdrive' | 'folder' | 'cloud' | 'local' | 'url';
   cloudProvider?: CloudProvider;
   format: string;
   repoSlug?: string;

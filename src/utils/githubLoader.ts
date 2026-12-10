@@ -12,6 +12,7 @@ const AUDIO_EXTENSIONS = new Set([
 ]);
 
 const VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'm4v']);
+const GIF_EXTENSIONS = new Set(['gif']);
 
 export interface ParsedGitHubTarget {
   kind: 'repo' | 'raw-file';
@@ -36,6 +37,10 @@ export function isAudioExtension(ext: string): boolean {
 
 export function isVideoExtension(ext: string): boolean {
   return VIDEO_EXTENSIONS.has(ext.toLowerCase());
+}
+
+export function isGifExtension(ext: string): boolean {
+  return GIF_EXTENSIONS.has(ext.toLowerCase());
 }
 
 export function formatTrackTitle(filename: string): string {
@@ -306,11 +311,11 @@ export async function fetchGitHubRepoMedia(
         branch: resolvedBranch,
         isPrivateRepo: isPrivate,
       });
-    } else if (isVideoExtension(ext)) {
+    } else if (isVideoExtension(ext) || isGifExtension(ext)) {
       videos.push({
         id: `gh-vid:${repoId}:${entry.path}`,
         title: formatTrackTitle(filename),
-        kind: 'video',
+        kind: isGifExtension(ext) ? 'gif' : 'video',
         url: rawUrl,
         source: 'github',
         format: ext.toUpperCase(),

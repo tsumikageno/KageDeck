@@ -11,7 +11,7 @@ const audioModules = import.meta.glob<string>(
 );
 
 const videoModules = import.meta.glob<string>(
-  '/media/video/**/*.{mp4,MP4,webm,WEBM,mov,MOV,m4v,M4V}',
+  '/media/video/**/*.{mp4,MP4,webm,WEBM,mov,MOV,m4v,M4V,gif,GIF}',
   {
     eager: true,
     query: '?url',
@@ -46,7 +46,7 @@ export function getDirectoryVideoLoops(): VideoLoopItem[] {
       return {
         id: `dir-vid:${filePath}`,
         title: formatTrackTitle(filename),
-        kind: 'video' as const,
+        kind: ext === 'gif' ? ('gif' as const) : ('video' as const),
         url,
         source: 'local' as const,
         format: ext.toUpperCase(),

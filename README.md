@@ -6,10 +6,10 @@ A dark gaming background music player and looping video visualizer designed for 
 
 - **GitHub Repository Streaming**: Connect any public or private GitHub repository (`owner/repo`, branch, or subfolder URL) to scan and stream audio tracks and looping MP4/WebM videos via `raw.githubusercontent.com`.
 - **Direct Directory Uploads**: Drop audio and video loop files directly into `media/audio/` and `media/video/` to have them bundled and listed automatically.
-- **Looping Video & Scene Stage**: Play uploaded `.mp4`, `.webm`, or `.mov` video loops continuously behind the visualizer with adjustable loop speed (`0.5×` – `1.25×`), Theater fullscreen mode, and built-in atmospheric scenes.
+- **Looping Video & GIF Stage**: Play `.mp4`, `.webm`, `.mov`, or animated `.gif` loops continuously behind the visualizer with adjustable loop speed (`0.5×` – `1.25×`) and Theater fullscreen mode.
 - **Audio-Reactive Visualizers**: Real-time Web Audio API FFT analysis powering four visualizer modes (`Horizon`, `Orbital`, `Grid`, `Particles`) plus a `Clean` video-only mode, adjustable overlay opacity, and a `30 FPS` eco cap.
 - **Adaptive Mobile & Web Video Stage**: `Auto / Mobile / Web` toggle that detects vertical phone videos vs. widescreen clips and automatically adapts both the stage framing (`9:16` or `16:9`) and visualizer canvas proportions, with tap-to-hide controls.
-- **Built-in Soundscapes & Controls**: Includes three real-time synthesized ambient soundscapes out of the box, drag-and-drop local file support, favorites, shuffle/loop modes, bass boost, and a sleep timer.
+- **Playback Controls & Multi-Source Support**: Supports Google Drive, Local Folder sync, Internet Radio / HLS streams, Dropbox / Cloudflare R2 / S3 links, drag-and-drop local files, favorites, shuffle/loop modes, bass boost, and a sleep timer.
 
 ## Uploading Media Directly to the Directory
 
@@ -18,7 +18,7 @@ Place your files inside the `media/` folders at the project root:
 ```text
 media/
 ├── audio/   # .mp3, .wav, .ogg, .flac, .m4a, .aac, .opus, .weba
-└── video/   # .mp4, .webm, .mov, .m4v
+└── video/   # .mp4, .webm, .mov, .m4v, .gif
 ```
 
 Files added here are automatically discovered in the player queue and visual loop selector when running locally or deploying to GitHub/Vite.

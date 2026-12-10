@@ -130,7 +130,7 @@ export function StagePanel({
     setVideoDims(null);
 
     if (
-      activeVisual.kind === 'video' &&
+      activeVisual.kind !== 'backdrop' &&
       activeVisual.source === 'gdrive' &&
       activeVisual.driveFileId
     ) {
@@ -141,7 +141,7 @@ export function StagePanel({
         .catch((err) => {
           if (!cancelled) {
             setVideoError(
-              err instanceof Error ? err.message : 'Unable to stream Google Drive video.'
+              err instanceof Error ? err.message : 'Unable to stream Google Drive media.'
             );
           }
         });
@@ -151,7 +151,7 @@ export function StagePanel({
     }
 
     if (
-      activeVisual.kind === 'video' &&
+      activeVisual.kind !== 'backdrop' &&
       activeVisual.isPrivateRepo &&
       githubToken &&
       activeVisual.repoSlug
@@ -324,7 +324,7 @@ export function StagePanel({
             />
           ) : (
             <img
-              src={activeVisual.url}
+              src={activeVisual.kind === 'gif' ? resolvedVideoUrl : activeVisual.url}
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
@@ -343,7 +343,7 @@ export function StagePanel({
               : 'h-full w-full'
           }`}
         >
-          {/* Background Layer: Looping Video OR Animated Backdrop */}
+          {/* Background Layer: Looping Video, Animated GIF, OR Ambient Backdrop */}
           {activeVisual.kind === 'video' ? (
             videoError ? (
               <div
@@ -353,7 +353,7 @@ export function StagePanel({
                 <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
                 <p className="text-sm font-medium text-[var(--text)]">{videoError}</p>
                 <p className="mt-1 text-xs text-[var(--muted)]">
-                  Try another MP4/WebM loop or switch to a preset scene below.
+                  Try another MP4/WebM/GIF loop or switch to another visual below.
                 </p>
               </div>
             ) : (
@@ -375,16 +375,27 @@ export function StagePanel({
                 onError={() => {
                   setVideoDims(null);
                   setVideoError(
-                    'Video stream could not be decoded. Make sure the file is a direct MP4 or WebM link.'
+                    'Video stream could not be decoded. Make sure the file is a direct MP4, WebM, or GIF link.'
                   );
                 }}
                 className="h-full w-full object-cover"
               />
             )
+          ) : videoError ? (
+            <div
+              data-stage-surface="true"
+              className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
+            >
+              <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
+              <p className="text-sm font-medium text-[var(--text)]">{videoError}</p>
+              <p className="mt-1 text-xs text-[var(--muted)]">
+                Try another GIF/MP4 loop or switch to another visual below.
+              </p>
+            </div>
           ) : !imgFailed ? (
             <img
               data-stage-surface="true"
-              src={activeVisual.url}
+              src={activeVisual.kind === 'gif' ? resolvedVideoUrl : activeVisual.url}
               alt={activeVisual.title}
               referrerPolicy="no-referrer"
               onLoad={(e) => {
@@ -397,7 +408,11 @@ export function StagePanel({
                 setVideoDims(null);
                 setImgFailed(true);
               }}
-              className="animate-backdrop-drift h-full w-full object-cover"
+              className={
+                activeVisual.kind === 'gif'
+                  ? 'h-full w-full object-cover'
+                  : 'animate-backdrop-drift h-full w-full object-cover'
+              }
             />
           ) : (
             <div
@@ -441,7 +456,11 @@ export function StagePanel({
               ·
             </span>
             <span className="hidden font-mono text-[var(--muted)] sm:inline whitespace-nowrap">
-              {activeVisual.kind === 'video' ? `Loop ${videoSpeed}×` : 'Ambient Stage'}
+              {activeVisual.kind === 'video'
+                ? `Loop ${videoSpeed}×`
+                : activeVisual.kind === 'gif'
+                ? 'GIF Loop'
+                : 'Ambient Stage'}
             </span>
             {videoDims && (
               <>
@@ -694,8 +713,8 @@ export function StagePanel({
               Looping Visualizer Videos &amp; Scenes
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Plays continuously in loop behind the audio visualizer. Supports GitHub, Google Drive,
-              Local Folders, Dropbox / R2 / S3 links, or local uploads.
+              Plays continuously in loop behind the audio visualizer. Supports MP4, WebM, and animated GIFs
+              from GitHub, Google Drive, Local Folders, Dropbox / R2 / S3 links, or uploads.
             </p>
           </div>
 
@@ -725,7 +744,7 @@ export function StagePanel({
               className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add Video URL</span>
+              <span>Add Video / GIF URL</span>
             </button>
 
             <button
@@ -734,13 +753,13 @@ export function StagePanel({
               className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Upload className="h-3.5 w-3.5" />
-              <span>Upload MP4 / WebM</span>
+              <span>Upload Video / GIF</span>
             </button>
 
             <input
               ref={fileInputRef}
               type="file"
-              accept="video/mp4,video/webm,video/quicktime,video/*"
+              accept="video/mp4,video/webm,video/quicktime,video/*,image/gif,.gif"
               className="hidden"
               onChange={(e) => {
                 const file = e.target.files?.[0];
@@ -813,14 +832,7 @@ export function StagePanel({
                   className="block w-full text-left cursor-pointer"
                 >
                   <div className="relative aspect-video w-full overflow-hidden bg-black">
-                    {item.kind === 'backdrop' ? (
-                      <img
-                        src={item.url}
-                        alt={item.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : requiresAuthThumb ? (
+                    {requiresAuthThumb ? (
                       <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[var(--card)] to-black">
                         <SourceIcon
                           source={item.source}
@@ -831,6 +843,13 @@ export function StagePanel({
                           {item.format}
                         </span>
                       </div>
+                    ) : item.kind === 'backdrop' || item.kind === 'gif' ? (
+                      <img
+                        src={item.url}
+                        alt={item.title}
+                        referrerPolicy="no-referrer"
+                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
                     ) : (
                       <video
                         src={item.url}

@@ -3,6 +3,7 @@ import {
   formatTrackTitle,
   getExtension,
   isAudioExtension,
+  isGifExtension,
   isVideoExtension,
 } from './githubLoader';
 
@@ -92,15 +93,16 @@ export async function pickLocalFolderMedia(): Promise<{
         const file = await (entry as FileSystemFileHandleLike).getFile();
         const ext = getExtension(file.name);
         const relPath = prefix ? `${prefix}/${file.name}` : file.name;
-        if (isVideoExtension(ext) || file.type.startsWith('video/')) {
+        const isGif = isGifExtension(ext) || file.type === 'image/gif';
+        if (isVideoExtension(ext) || file.type.startsWith('video/') || isGif) {
           scanned++;
           videos.push({
             id: `folder-vid:${rootHandle.name}:${relPath}:${file.size}`,
             title: formatTrackTitle(file.name),
-            kind: 'video',
+            kind: isGif ? 'gif' : 'video',
             url: URL.createObjectURL(file),
             source: 'folder',
-            format: ext ? ext.toUpperCase() : 'VIDEO',
+            format: ext ? ext.toUpperCase() : isGif ? 'GIF' : 'VIDEO',
           });
         } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
           scanned++;
@@ -146,14 +148,15 @@ export function scanDirectoryFileList(files: FileList): {
     const subAlbum = parts.length > 2 ? parts.slice(1, -1).join('/') : parts[0] || folderName;
     const ext = getExtension(file.name);
 
-    if (isVideoExtension(ext) || file.type.startsWith('video/')) {
+    const isGif = isGifExtension(ext) || file.type === 'image/gif';
+    if (isVideoExtension(ext) || file.type.startsWith('video/') || isGif) {
       videos.push({
         id: `folder-vid:${rel}:${file.size}`,
         title: formatTrackTitle(file.name),
-        kind: 'video',
+        kind: isGif ? 'gif' : 'video',
         url: URL.createObjectURL(file),
         source: 'folder',
-        format: ext ? ext.toUpperCase() : 'VIDEO',
+        format: ext ? ext.toUpperCase() : isGif ? 'GIF' : 'VIDEO',
       });
     } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
       tracks.push({
@@ -228,14 +231,15 @@ export async function loadCloudStorageUrl(
       : 'Cloud Storage';
 
   // Single direct file link (Dropbox file, R2 object, S3 object)
-  if (isVideoExtension(ext)) {
+  if (isVideoExtension(ext) || isGifExtension(ext)) {
+    const isGif = isGifExtension(ext);
     return {
       tracks: [],
       videos: [
         {
           id: `cloud-vid:${normalizedUrl}`,
-          title: customTitle || formatTrackTitle(lastSegment || 'Cloud Video Loop'),
-          kind: 'video',
+          title: customTitle || formatTrackTitle(lastSegment || 'Cloud Visual Loop'),
+          kind: isGif ? 'gif' : 'video',
           url: normalizedUrl,
           source: 'cloud',
           cloudProvider: provider,
@@ -309,11 +313,11 @@ export async function loadCloudStorageUrl(
       .join('/');
     const objectUrl = `${baseOrigin}${encodedKey}`;
 
-    if (isVideoExtension(keyExt)) {
+    if (isVideoExtension(keyExt) || isGifExtension(keyExt)) {
       videos.push({
         id: `cloud-vid:${objectUrl}`,
         title: formatTrackTitle(filename),
-        kind: 'video',
+        kind: isGifExtension(keyExt) ? 'gif' : 'video',
         url: objectUrl,
         source: 'cloud',
         cloudProvider: provider,

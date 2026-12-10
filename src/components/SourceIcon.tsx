@@ -36,10 +36,6 @@ export function getSourceLabel(
       return 'Local File';
     case 'url':
       return 'Direct URL';
-    case 'synth':
-      return 'Built-in Synth';
-    case 'preset':
-      return 'Built-in Scene';
     default:
       return 'Media';
   }

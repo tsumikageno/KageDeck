@@ -6,7 +6,6 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel } from './components/StagePanel';
 import { TopBar } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
-import { BUILTIN_SYNTH_TRACKS, PRESET_BACKDROPS } from './data/presets';
 import type {
   AudioTrack,
   LoopMode,
@@ -20,6 +19,7 @@ import {
   formatTrackTitle,
   getExtension,
   isAudioExtension,
+  isGifExtension,
   isVideoExtension,
   parseGitHubInput,
 } from './utils/githubLoader';
@@ -78,6 +78,15 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
+  id: 'dir-vid:/media/video/zero_two.gif',
+  title: 'Zero Two',
+  kind: 'gif',
+  url: '/media/video/zero_two.gif',
+  source: 'local',
+  format: 'GIF',
+};
+
 export default function App() {
   const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
 
@@ -122,18 +131,32 @@ export default function App() {
   const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
   const directoryVideos = useMemo(() => getDirectoryVideoLoops(), []);
 
+  const defaultVisual = useMemo(
+    () =>
+      directoryVideos.find((v) => v.id.endsWith('/zero_two.gif')) ||
+      directoryVideos[0] ||
+      FALLBACK_DEFAULT_VISUAL,
+    [directoryVideos]
+  );
+
   const [currentTrackId, setCurrentTrackId] = useState<string | null>(
-    () => getDirectoryAudioTracks()[0]?.id || BUILTIN_SYNTH_TRACKS[0].id
+    () => getDirectoryAudioTracks()[0]?.id || null
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  const [activeVisualId, setActiveVisualId] = useState<string>(
-    initialPrefs.activeVisualId ||
-      getDirectoryVideoLoops()[0]?.id ||
-      PRESET_BACKDROPS[0].id
-  );
+  const [activeVisualId, setActiveVisualId] = useState<string>(() => {
+    const dirVideos = getDirectoryVideoLoops();
+    const zeroTwo =
+      dirVideos.find((v) => v.id.endsWith('/zero_two.gif')) ||
+      dirVideos[0] ||
+      FALLBACK_DEFAULT_VISUAL;
+    if (initialPrefs.activeVisualId && !initialPrefs.activeVisualId.startsWith('preset:')) {
+      return initialPrefs.activeVisualId;
+    }
+    return zeroTwo.id;
+  });
   const [visualizerStyle, setVisualizerStyle] = useState<VisualizerStyle>(
     initialPrefs.visualizerStyle || 'horizon'
   );
@@ -173,7 +196,6 @@ export default function App() {
       ...directoryTracks,
       ...directTracks,
       ...localSessionTracks,
-      ...BUILTIN_SYNTH_TRACKS,
     ],
     [
       githubTracks,
@@ -196,7 +218,6 @@ export default function App() {
       ...directoryVideos,
       ...localDbVideos,
       ...customUrlVideos,
-      ...PRESET_BACKDROPS,
     ],
     [
       githubVideos,
@@ -210,8 +231,8 @@ export default function App() {
   );
 
   const activeVisual = useMemo(
-    () => allVisualLoops.find((v) => v.id === activeVisualId) || PRESET_BACKDROPS[0],
-    [allVisualLoops, activeVisualId]
+    () => allVisualLoops.find((v) => v.id === activeVisualId) || defaultVisual,
+    [allVisualLoops, activeVisualId, defaultVisual]
   );
 
   const currentTrack = useMemo(
@@ -325,7 +346,7 @@ export default function App() {
         items.map((item) => ({
           id: item.id,
           title: item.title,
-          kind: 'video',
+          kind: item.format.toUpperCase() === 'GIF' ? 'gif' : 'video',
           url: item.url,
           source: 'local',
           format: item.format,
@@ -382,9 +403,7 @@ export default function App() {
             o.status === 'fulfilled'
         );
         if (firstSuccess && firstSuccess.value.result.tracks.length > 0) {
-          setCurrentTrackId((prev) =>
-            prev && !prev.startsWith('synth:') ? prev : firstSuccess.value.result.tracks[0].id
-          );
+          setCurrentTrackId((prev) => prev || firstSuccess.value.result.tracks[0].id);
         }
       })
       .finally(() => {
@@ -459,10 +478,7 @@ export default function App() {
     }
 
     try {
-      const playing = await audioEngine.togglePlayPause();
-      if (!playing && currentTime === 0 && currentTrack.source === 'synth') {
-        await playSpecificTrack(currentTrack);
-      }
+      await audioEngine.togglePlayPause();
     } catch {
       await playSpecificTrack(currentTrack);
     }
@@ -605,11 +621,11 @@ export default function App() {
     if (parsed.kind === 'raw-file' && parsed.rawUrl && parsed.filePath) {
       const ext = getExtension(parsed.filePath);
       const filename = parsed.filePath.split('/').pop() || parsed.filePath;
-      if (isVideoExtension(ext)) {
+      if (isVideoExtension(ext) || isGifExtension(ext)) {
         const vid: VideoLoopItem = {
           id: `url-vid:${Date.now()}`,
           title: formatTrackTitle(filename),
-          kind: 'video',
+          kind: isGifExtension(ext) ? 'gif' : 'video',
           url: parsed.rawUrl,
           source: 'url',
           format: ext.toUpperCase(),
@@ -680,7 +696,7 @@ export default function App() {
         ...prev.filter((r) => r.id !== repoId),
       ]);
 
-      if (result.videos.length > 0 && activeVisual.source === 'preset') {
+      if (result.videos.length > 0 && activeVisual.id === defaultVisual.id) {
         setActiveVisualId(result.videos[0].id);
       }
 
@@ -766,7 +782,12 @@ export default function App() {
     const addedTracks: AudioTrack[] = [];
     for (const file of Array.from(files)) {
       const ext = getExtension(file.name);
-      if (isVideoExtension(ext) || file.type.startsWith('video/')) {
+      if (
+        isVideoExtension(ext) ||
+        isGifExtension(ext) ||
+        file.type.startsWith('video/') ||
+        file.type === 'image/gif'
+      ) {
         await handleUploadLocalVideo(file);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
         const objectUrl = URL.createObjectURL(file);
@@ -793,13 +814,14 @@ export default function App() {
     const { url: cloudNormalized, provider } = normalizeCloudMediaUrl(urlInput);
     const isCloudHost = provider !== 'cloud';
     const resolvedUrl = parsed?.rawUrl || (isCloudHost ? cloudNormalized : urlInput);
-    const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Looping Video';
+    const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Looping Visual';
     const ext = getExtension(filename);
+    const isGif = isGifExtension(ext);
 
     const item: VideoLoopItem = {
       id: `url-vid:${Date.now()}`,
       title: title || formatTrackTitle(filename),
-      kind: 'video',
+      kind: isGif ? 'gif' : 'video',
       url: resolvedUrl,
       source: isCloudHost ? 'cloud' : 'url',
       cloudProvider: isCloudHost ? provider : undefined,
@@ -941,17 +963,19 @@ export default function App() {
 
   const handleUploadLocalVideo = async (file: File) => {
     const id = `local-vid:${Date.now()}:${file.name}`;
-    const ext = getExtension(file.name) || 'MP4';
+    const ext = getExtension(file.name);
+    const isGif = isGifExtension(ext) || file.type === 'image/gif';
+    const formatLabel = isGif ? 'GIF' : ext ? ext.toUpperCase() : 'MP4';
     const title = formatTrackTitle(file.name);
     const blobUrl = URL.createObjectURL(file);
 
     const item: VideoLoopItem = {
       id,
       title,
-      kind: 'video',
+      kind: isGif ? 'gif' : 'video',
       url: blobUrl,
       source: 'local',
-      format: ext.toUpperCase(),
+      format: formatLabel,
       localDbKey: id,
     };
 
@@ -959,7 +983,7 @@ export default function App() {
     setActiveVisualId(id);
 
     try {
-      await saveLocalVideoLoop(id, title, ext.toUpperCase(), file);
+      await saveLocalVideoLoop(id, title, formatLabel, file);
     } catch {
       // Keep in-memory session playback even if IndexedDB quota is full
     }
@@ -971,7 +995,7 @@ export default function App() {
     setLocalDbVideos((prev) => prev.filter((v) => v.id !== id));
     void deleteLocalVideoLoop(id);
     if (activeVisualId === id) {
-      setActiveVisualId(PRESET_BACKDROPS[0].id);
+      setActiveVisualId(defaultVisual.id);
     }
   };
 

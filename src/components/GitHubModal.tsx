@@ -939,15 +939,15 @@ export function GitHubModal({
               <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg)] px-4 py-6 text-center transition-colors hover:border-[var(--rose)]">
                 <Upload className="mb-2 h-5 w-5 text-[var(--rose)]" />
                 <span className="text-xs font-medium text-[var(--text)]">
-                  Select local audio or video files to add
+                  Select local audio, video, or GIF files to add
                 </span>
                 <span className="mt-1 text-[11px] text-[var(--muted)]">
-                  MP3, WAV, OGG, FLAC, M4A, MP4, WebM supported directly in browser
+                  MP3, WAV, OGG, FLAC, M4A, MP4, WebM, and animated GIF supported directly in browser
                 </span>
                 <input
                   type="file"
                   multiple
-                  accept="audio/*,video/*"
+                  accept="audio/*,video/*,image/gif,.gif"
                   className="hidden"
                   onChange={(e) => {
                     if (e.target.files && e.target.files.length > 0) {
