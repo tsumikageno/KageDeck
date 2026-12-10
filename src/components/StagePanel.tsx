@@ -3,9 +3,11 @@ import {
   Film,
   Maximize2,
   Minimize2,
+  Monitor,
   Pause,
   Play,
   Plus,
+  Smartphone,
   Sparkles,
   Trash2,
   Upload,
@@ -45,19 +47,29 @@ const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
   { id: 'off', label: 'Clean' },
 ];
 
-type MobileAspectMode = 'tall' | 'portrait' | 'wide';
+type StageViewMode = 'auto' | 'mobile' | 'web';
 
-const MOBILE_ASPECT_CLASSES: Record<MobileAspectMode, string> = {
-  tall: 'aspect-[4/5]',
-  portrait: 'aspect-[9/16] max-h-[70dvh]',
-  wide: 'aspect-video',
-};
+const STAGE_VIEW_STORAGE_KEY = 'kurodeck_stage_view_mode_v1';
 
-const MOBILE_ASPECT_LABELS: Record<MobileAspectMode, string> = {
-  tall: '4:5',
-  portrait: '9:16',
-  wide: '16:9',
-};
+function readSavedViewMode(): StageViewMode {
+  try {
+    const saved = window.localStorage.getItem(STAGE_VIEW_STORAGE_KEY);
+    if (saved === 'auto' || saved === 'mobile' || saved === 'web') {
+      return saved;
+    }
+  } catch {
+    // Ignore storage access errors
+  }
+  return 'auto';
+}
+
+function getPortraitAspectClass(dims: { width: number; height: number } | null): string {
+  if (!dims || dims.height <= 0) return 'aspect-[9/16]';
+  const ratio = dims.width / dims.height;
+  if (ratio <= 0.65) return 'aspect-[9/16]';
+  if (ratio <= 0.84) return 'aspect-[4/5]';
+  return 'aspect-[3/4]';
+}
 
 export function StagePanel({
   currentTrack,
@@ -83,11 +95,13 @@ export function StagePanel({
 }: StagePanelProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const backdropVideoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isTheaterFallback, setIsTheaterFallback] = useState(false);
-  const [mobileAspect, setMobileAspect] = useState<MobileAspectMode>('tall');
+  const [stageViewMode, setStageViewMode] = useState<StageViewMode>(readSavedViewMode);
+  const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -98,12 +112,18 @@ export function StagePanel({
   const [videoTitleInput, setVideoTitleInput] = useState('');
 
   const inExpandedTheater = isFullscreen || isTheaterFallback;
+  const isPortraitSource = videoDims ? videoDims.height > videoDims.width : false;
+  const effectivePortrait =
+    stageViewMode === 'mobile' || (stageViewMode === 'auto' && isPortraitSource);
+  const portraitAspectClass =
+    stageViewMode === 'mobile' ? 'aspect-[9/16]' : getPortraitAspectClass(videoDims);
 
   // Resolve private GitHub video URLs if needed
   useEffect(() => {
     let cancelled = false;
     setVideoError(null);
     setImgFailed(false);
+    setVideoDims(null);
 
     if (
       activeVisual.kind === 'video' &&
@@ -144,7 +164,7 @@ export function StagePanel({
     };
   }, [activeVisual, githubToken]);
 
-  // Apply playback speed to looping video
+  // Apply playback speed to primary and ambient looping video
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.playbackRate = videoSpeed;
@@ -152,7 +172,13 @@ export function StagePanel({
         // Autoplay policy handled gracefully
       });
     }
-  }, [resolvedVideoUrl, videoSpeed]);
+    if (backdropVideoRef.current) {
+      backdropVideoRef.current.playbackRate = videoSpeed;
+      backdropVideoRef.current.play().catch(() => {
+        // Autoplay policy handled gracefully
+      });
+    }
+  }, [resolvedVideoUrl, videoSpeed, effectivePortrait]);
 
   // Track browser fullscreen state
   useEffect(() => {
@@ -218,10 +244,13 @@ export function StagePanel({
     setIsTheaterFallback(true);
   };
 
-  const cycleMobileAspect = () => {
-    setMobileAspect((prev) =>
-      prev === 'tall' ? 'portrait' : prev === 'portrait' ? 'wide' : 'tall'
-    );
+  const handleChangeViewMode = (mode: StageViewMode) => {
+    setStageViewMode(mode);
+    try {
+      window.localStorage.setItem(STAGE_VIEW_STORAGE_KEY, mode);
+    } catch {
+      // Ignore storage access errors
+    }
   };
 
   const handleUrlSubmit = (e: React.FormEvent) => {
@@ -236,7 +265,7 @@ export function StagePanel({
 
   return (
     <section id="stage" className="flex flex-col gap-3 sm:gap-5">
-      {/* Looping Visual & Visualizer Stage (edge-to-edge on mobile, 16:9 card on tablet/desktop) */}
+      {/* Looping Visual & Visualizer Stage (adapts to Mobile 9:16 or Web 16:9) */}
       <div
         ref={stageRef}
         onClick={(e) => {
@@ -245,68 +274,123 @@ export function StagePanel({
             setIdleHidden((prev) => !prev);
           }
         }}
-        className={`group relative overflow-hidden bg-[var(--bg)] ${
+        className={`group relative flex items-center justify-center overflow-hidden bg-[var(--bg)] ${
           inExpandedTheater
-            ? 'fixed inset-0 z-50 flex h-[100dvh] w-screen items-center justify-center rounded-none border-none'
-            : `-mx-3 border-y border-[var(--border)] sm:mx-0 sm:aspect-video sm:w-full sm:rounded-xl sm:border ${MOBILE_ASPECT_CLASSES[mobileAspect]}`
+            ? 'fixed inset-0 z-50 h-[100dvh] w-screen rounded-none border-none'
+            : `-mx-3 border-y border-[var(--border)] sm:mx-0 sm:aspect-video sm:w-full sm:rounded-xl sm:border ${
+                effectivePortrait ? `${portraitAspectClass} max-h-[72dvh] sm:max-h-none` : 'aspect-video'
+              }`
         }`}
       >
-        {/* Background Layer: Looping Video OR Animated Backdrop */}
-        {activeVisual.kind === 'video' ? (
-          videoError ? (
-            <div
-              data-stage-surface="true"
-              className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
-            >
-              <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
-              <p className="text-sm font-medium text-[var(--text)]">{videoError}</p>
-              <p className="mt-1 text-xs text-[var(--muted)]">
-                Try another MP4/WebM loop or switch to a preset scene below.
-              </p>
-            </div>
-          ) : (
+        {/* Ambient blurred flanks when rendering a portrait frame inside a widescreen stage */}
+        {effectivePortrait && !videoError && !imgFailed && (
+          activeVisual.kind === 'video' ? (
             <video
-              ref={videoRef}
-              data-stage-surface="true"
-              key={resolvedVideoUrl}
+              ref={backdropVideoRef}
+              key={`ambient-${resolvedVideoUrl}`}
               src={resolvedVideoUrl}
               loop
               muted
               autoPlay
               playsInline
-              onError={() =>
-                setVideoError(
-                  'Video stream could not be decoded. Make sure the file is a direct MP4 or WebM link.'
-                )
-              }
-              className="h-full w-full object-cover"
+              aria-hidden="true"
+              data-stage-surface="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
+            />
+          ) : (
+            <img
+              src={activeVisual.url}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy="no-referrer"
+              data-stage-surface="true"
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
             />
           )
-        ) : !imgFailed ? (
-          <img
-            data-stage-surface="true"
-            src={activeVisual.url}
-            alt={activeVisual.title}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className="animate-backdrop-drift h-full w-full object-cover"
-          />
-        ) : (
-          <div
-            data-stage-surface="true"
-            className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)]"
-          >
-            <Sparkles className="h-8 w-8 text-[var(--rose)]/60" />
-          </div>
         )}
 
-        {/* Audio-Reactive Canvas Visualizer Overlay */}
-        <VisualizerCanvas
-          styleMode={visualizerStyle}
-          isPlaying={isPlaying}
-          opacity={visualizerOpacity}
-          lowPowerFps={lowPowerFps}
-        />
+        {/* Fitted Visual + Audio-Reactive Canvas Frame */}
+        <div
+          data-stage-surface="true"
+          className={`relative overflow-hidden bg-black ${
+            effectivePortrait
+              ? `h-full max-w-full ${portraitAspectClass} shadow-[0_0_40px_rgba(0,0,0,0.85)] sm:border-x sm:border-[var(--border)]/70`
+              : 'h-full w-full'
+          }`}
+        >
+          {/* Background Layer: Looping Video OR Animated Backdrop */}
+          {activeVisual.kind === 'video' ? (
+            videoError ? (
+              <div
+                data-stage-surface="true"
+                className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
+              >
+                <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
+                <p className="text-sm font-medium text-[var(--text)]">{videoError}</p>
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  Try another MP4/WebM loop or switch to a preset scene below.
+                </p>
+              </div>
+            ) : (
+              <video
+                ref={videoRef}
+                data-stage-surface="true"
+                key={resolvedVideoUrl}
+                src={resolvedVideoUrl}
+                loop
+                muted
+                autoPlay
+                playsInline
+                onLoadedMetadata={(e) => {
+                  const el = e.currentTarget;
+                  if (el.videoWidth > 0 && el.videoHeight > 0) {
+                    setVideoDims({ width: el.videoWidth, height: el.videoHeight });
+                  }
+                }}
+                onError={() => {
+                  setVideoDims(null);
+                  setVideoError(
+                    'Video stream could not be decoded. Make sure the file is a direct MP4 or WebM link.'
+                  );
+                }}
+                className="h-full w-full object-cover"
+              />
+            )
+          ) : !imgFailed ? (
+            <img
+              data-stage-surface="true"
+              src={activeVisual.url}
+              alt={activeVisual.title}
+              referrerPolicy="no-referrer"
+              onLoad={(e) => {
+                const el = e.currentTarget;
+                if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                  setVideoDims({ width: el.naturalWidth, height: el.naturalHeight });
+                }
+              }}
+              onError={() => {
+                setVideoDims(null);
+                setImgFailed(true);
+              }}
+              className="animate-backdrop-drift h-full w-full object-cover"
+            />
+          ) : (
+            <div
+              data-stage-surface="true"
+              className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)]"
+            >
+              <Sparkles className="h-8 w-8 text-[var(--rose)]/60" />
+            </div>
+          )}
+
+          {/* Audio-Reactive Canvas Visualizer Overlay (auto-adapts to frame dimensions) */}
+          <VisualizerCanvas
+            styleMode={visualizerStyle}
+            isPlaying={isPlaying}
+            opacity={visualizerOpacity}
+            lowPowerFps={lowPowerFps}
+          />
+        </div>
 
         {/* Measured Contrast Scrim */}
         <div
@@ -315,7 +399,7 @@ export function StagePanel({
           }`}
         />
 
-        {/* Top Stage Bar: Visual Source Label, Mobile Aspect Ratio, FPS & Fullscreen */}
+        {/* Top Stage Bar: Visual Source Label, Auto/Mobile/Web View Toggle, FPS & Fullscreen */}
         <div
           className={`absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 transition-opacity duration-300 sm:gap-4 sm:p-5 ${
             idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
@@ -326,25 +410,61 @@ export function StagePanel({
             <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
               ·
             </span>
-            <span className="hidden font-mono text-[var(--muted)] sm:inline">
+            <span className="hidden font-mono text-[var(--muted)] sm:inline whitespace-nowrap">
               {activeVisual.kind === 'video' ? `Loop ${videoSpeed}×` : 'Ambient Stage'}
             </span>
+            {videoDims && (
+              <>
+                <span aria-hidden="true" className="hidden text-[var(--muted)] md:inline">
+                  ·
+                </span>
+                <span className="hidden font-mono text-[var(--rose)]/90 md:inline whitespace-nowrap">
+                  {isPortraitSource ? '9:16 Portrait' : '16:9 Web'}
+                </span>
+              </>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {!inExpandedTheater && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  cycleMobileAspect();
-                }}
-                title="Switch mobile video frame ratio"
-                className="rounded-md border border-[var(--border)] bg-black/65 px-2.5 py-1.5 font-mono text-[11px] text-[var(--text)] transition-colors hover:border-[var(--rose)] sm:hidden whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                {MOBILE_ASPECT_LABELS[mobileAspect]}
-              </button>
-            )}
+            <div
+              role="group"
+              aria-label="Stage view mode"
+              onClick={(e) => e.stopPropagation()}
+              className="flex items-center rounded-md border border-[var(--border)] bg-black/70 p-0.5 backdrop-blur-sm shrink-0"
+            >
+              {(
+                [
+                  { id: 'auto', label: 'Auto' },
+                  { id: 'mobile', label: 'Mobile' },
+                  { id: 'web', label: 'Web' },
+                ] as const
+              ).map((mode) => {
+                const isActive = stageViewMode === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => handleChangeViewMode(mode.id)}
+                    title={
+                      mode.id === 'auto'
+                        ? 'Auto-adapt frame and visualizer to loaded video size'
+                        : mode.id === 'mobile'
+                        ? 'Force vertical 9:16 mobile view'
+                        : 'Force widescreen 16:9 web view'
+                    }
+                    className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      isActive
+                        ? 'bg-[var(--pink)] text-black'
+                        : 'text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {mode.id === 'mobile' && <Smartphone className="hidden h-3 w-3 sm:inline" />}
+                    {mode.id === 'web' && <Monitor className="hidden h-3 w-3 sm:inline" />}
+                    <span>{mode.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
             <button
               type="button"

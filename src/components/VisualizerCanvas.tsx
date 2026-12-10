@@ -106,16 +106,20 @@ export function VisualizerCanvas({
       ctx.globalAlpha = opacity;
 
       if (styleMode === 'horizon') {
-        const barCount = 64;
+        const isPortraitCanvas = w < h * 0.85;
+        const barCount = isPortraitCanvas ? 32 : 64;
         const horizontalPad = w * 0.06;
         const usableW = w - horizontalPad * 2;
         const step = usableW / barCount;
         const barW = Math.max(2, step * 0.56);
-        const baselineY = h * 0.82;
-        const maxBarH = h * 0.42;
+        const baselineY = isPortraitCanvas ? h * 0.78 : h * 0.82;
+        const maxBarH = isPortraitCanvas ? h * 0.34 : h * 0.42;
 
         for (let i = 0; i < barCount; i++) {
-          const binIdx = Math.min(binCount - 1, Math.floor(i * 1.35));
+          const binIdx = Math.min(
+            binCount - 1,
+            Math.floor((i / barCount) * 86)
+          );
           const raw = freqBuffer[binIdx] / 255;
           const idleRipple = isPlaying ? 0 : 0.02 + Math.sin(now * 0.0014 + i * 0.25) * 0.01;
           const target = Math.max(idleRipple, raw);
@@ -160,20 +164,21 @@ export function VisualizerCanvas({
         ctx.lineTo(w - horizontalPad, baselineY + 0.5);
         ctx.stroke();
       } else if (styleMode === 'orbital') {
+        const isPortraitCanvas = w < h * 0.85;
         const cx = w * 0.5;
-        const cy = h * 0.46;
-        const baseR = Math.min(w, h) * 0.19;
+        const cy = isPortraitCanvas ? h * 0.44 : h * 0.46;
+        const baseR = Math.min(w, h) * (isPortraitCanvas ? 0.24 : 0.19);
         const pulseR = baseR * (1 + bassEnergy * 0.22);
 
         // Ambient outer glow ring
         ctx.beginPath();
         ctx.arc(cx, cy, pulseR * 1.24, 0, Math.PI * 2);
         ctx.strokeStyle = `rgba(232, 184, 196, ${0.16 + bassEnergy * 0.38})`;
-        ctx.lineWidth = Math.max(1.5, w * 0.0018);
+        ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.0024);
         ctx.stroke();
 
         // Radial frequency spokes
-        const spokes = 72;
+        const spokes = isPortraitCanvas ? 56 : 72;
         for (let i = 0; i < spokes; i++) {
           const angle = (i / spokes) * Math.PI * 2 - Math.PI / 2;
           const bin = Math.floor((i / spokes) * 76);
@@ -188,7 +193,7 @@ export function VisualizerCanvas({
 
           ctx.strokeStyle =
             raw > 0.52 ? 'rgba(255, 234, 242, 0.94)' : 'rgba(232, 184, 196, 0.52)';
-          ctx.lineWidth = Math.max(2, w * 0.0022);
+          ctx.lineWidth = Math.max(2, Math.min(w, h) * 0.0028);
           ctx.beginPath();
           ctx.moveTo(x1, y1);
           ctx.lineTo(x2, y2);
@@ -209,7 +214,7 @@ export function VisualizerCanvas({
         }
         ctx.closePath();
         ctx.strokeStyle = 'rgba(255, 234, 242, 0.78)';
-        ctx.lineWidth = Math.max(1.5, w * 0.0015);
+        ctx.lineWidth = Math.max(1.5, Math.min(w, h) * 0.002);
         ctx.stroke();
       } else if (styleMode === 'grid') {
         const horizonY = h * 0.48;
@@ -218,13 +223,13 @@ export function VisualizerCanvas({
         gridOffset = (gridOffset + dt * speed) % 1;
 
         ctx.strokeStyle = `rgba(232, 184, 196, ${0.22 + bassEnergy * 0.35})`;
-        ctx.lineWidth = Math.max(1, w * 0.0012);
+        ctx.lineWidth = Math.max(1, Math.min(w, h) * 0.0016);
 
         // Perspective radiating lines
-        const cols = 18;
+        const cols = w < h ? 12 : 18;
         for (let c = -cols; c <= cols; c++) {
-          const topX = w * 0.5 + c * (w * 0.024);
-          const botX = w * 0.5 + c * (w * 0.125);
+          const topX = w * 0.5 + c * (w * 0.028);
+          const botX = w * 0.5 + c * (w * 0.135);
           ctx.beginPath();
           ctx.moveTo(topX, horizonY);
           ctx.lineTo(botX, bottomY);
@@ -269,6 +274,7 @@ export function VisualizerCanvas({
       } else if (styleMode === 'starfield') {
         const cx = w * 0.5;
         const cy = h * 0.48;
+        const spread = Math.max(w, h) * 0.44;
         const travelSpeed = prefersReduced ? 0.06 : 0.16 + bassEnergy * 1.45 + midEnergy * 0.65;
 
         for (const star of stars) {
@@ -279,8 +285,8 @@ export function VisualizerCanvas({
             star.z = 1;
           }
 
-          const px = cx + (star.x / star.z) * (w * 0.42);
-          const py = cy + (star.y / star.z) * (h * 0.42);
+          const px = cx + (star.x / star.z) * spread;
+          const py = cy + (star.y / star.z) * spread;
           if (px < -10 || px > w + 10 || py < -10 || py > h + 10) continue;
 
           const depthAlpha = Math.min(1, (1 - star.z) * 1.25);
