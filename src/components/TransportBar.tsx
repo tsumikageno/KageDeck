@@ -11,6 +11,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { AudioTrack, LoopMode } from '../types/media';
+import { SourceIcon } from './SourceIcon';
 
 interface TransportBarProps {
   currentTrack: AudioTrack | null;
@@ -71,15 +72,24 @@ export function TransportBar({
     <footer className="sticky bottom-0 z-30 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-1.5 px-3 py-2 sm:px-6 sm:py-2.5 lg:flex-row lg:items-center lg:gap-6">
         {/* Track Info (hidden on very small viewports to respect mobile sticky height cap) */}
-        <div className="hidden min-w-0 lg:flex lg:w-64 lg:flex-col">
-          <p className="truncate text-xs font-semibold text-[var(--text)]">
-            {currentTrack ? currentTrack.title : 'Ready to Play'}
-          </p>
-          <p className="truncate text-[11px] text-[var(--muted)]">
-            {currentTrack
-              ? `${currentTrack.artist} · ${currentTrack.format}`
-              : 'Connect a GitHub repo or pick a soundscape'}
-          </p>
+        <div className="hidden min-w-0 lg:flex lg:w-64 lg:items-center lg:gap-2.5">
+          {currentTrack && (
+            <SourceIcon
+              source={currentTrack.source}
+              cloudProvider={currentTrack.cloudProvider}
+              className="h-4 w-4"
+            />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-semibold text-[var(--text)]">
+              {currentTrack ? currentTrack.title : 'Ready to Play'}
+            </p>
+            <p className="truncate text-[11px] text-[var(--muted)]">
+              {currentTrack
+                ? `${currentTrack.artist} · ${currentTrack.format}`
+                : 'Add GitHub, Google Drive, Radio, or local files'}
+            </p>
+          </div>
         </div>
 
         {/* Center Controls + Seek Bar */}
@@ -156,16 +166,20 @@ export function TransportBar({
             <input
               type="range"
               min={0}
-              max={safeDuration || 100}
+              max={currentTrack?.isLiveStream ? 100 : safeDuration || 100}
               step={0.5}
-              value={Math.min(currentTime, safeDuration || 100)}
-              disabled={safeDuration <= 0}
+              value={currentTrack?.isLiveStream ? 100 : Math.min(currentTime, safeDuration || 100)}
+              disabled={Boolean(currentTrack?.isLiveStream) || safeDuration <= 0}
               onChange={(e) => onSeek(parseFloat(e.target.value))}
               aria-label="Seek audio position"
               className="kuro-slider flex-1 disabled:opacity-40"
             />
             <span className="w-10 font-mono text-[11px] tabular-nums text-[var(--muted)]">
-              {formatTime(safeDuration)}
+              {currentTrack?.isLiveStream ? (
+                <span className="font-semibold text-[var(--pink)]">LIVE</span>
+              ) : (
+                formatTime(safeDuration)
+              )}
             </span>
           </div>
         </div>

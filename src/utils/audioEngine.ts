@@ -1,5 +1,7 @@
+import Hls from 'hls.js';
 import type { AudioTrack, SynthPresetId } from '../types/media';
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from './githubLoader';
+import { fetchDriveMediaBlobUrl } from './googleDrive';
 
 export type EngineListener = {
   onTimeUpdate?: (currentTime: number, duration: number) => void;
@@ -34,8 +36,16 @@ class KuroAudioEngine {
   private bassBoost = false;
   private listeners: EngineListener = {};
   private blobUrlCache = new Map<string, string>();
+  private hlsInstance: Hls | null = null;
   private currentLoadId = 0;
   private corsDisabledForCurrent = false;
+
+  private destroyHls() {
+    if (this.hlsInstance) {
+      this.hlsInstance.destroy();
+      this.hlsInstance = null;
+    }
+  }
 
   public setListeners(listeners: EngineListener) {
     this.listeners = listeners;
@@ -153,9 +163,14 @@ class KuroAudioEngine {
     }
   }
 
-  public async playTrack(track: AudioTrack, githubToken?: string): Promise<void> {
+  public async playTrack(
+    track: AudioTrack,
+    githubToken?: string,
+    driveToken?: string | null
+  ): Promise<void> {
     const loadId = ++this.currentLoadId;
     this.stopSynth();
+    this.destroyHls();
 
     if (track.source === 'synth' && track.synthPreset) {
       if (this.audioEl) {
@@ -187,7 +202,16 @@ class KuroAudioEngine {
 
     let resolvedUrl = track.url;
 
-    if (track.isPrivateRepo && githubToken && track.repoSlug && track.path) {
+    if (track.source === 'gdrive' && track.driveFileId) {
+      const cached = this.blobUrlCache.get(track.id);
+      if (cached) {
+        resolvedUrl = cached;
+      } else {
+        resolvedUrl = await fetchDriveMediaBlobUrl(track.driveFileId, driveToken);
+        if (loadId !== this.currentLoadId) return;
+        this.blobUrlCache.set(track.id, resolvedUrl);
+      }
+    } else if (track.isPrivateRepo && githubToken && track.repoSlug && track.path) {
       const cached = this.blobUrlCache.get(track.id);
       if (cached) {
         resolvedUrl = cached;
@@ -208,6 +232,30 @@ class KuroAudioEngine {
     }
 
     if (loadId !== this.currentLoadId) return;
+
+    const isHls = resolvedUrl.toLowerCase().includes('.m3u8');
+    if (isHls && Hls.isSupported()) {
+      el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;
+      const hls = new Hls({ enableWorker: true });
+      this.hlsInstance = hls;
+      hls.loadSource(resolvedUrl);
+      hls.attachMedia(el);
+      await new Promise<void>((resolve, reject) => {
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          el.play().then(resolve).catch(reject);
+        });
+        hls.on(Hls.Events.ERROR, (_ev, data) => {
+          if (data.fatal) {
+            reject(new Error('Unable to connect to HLS live audio stream.'));
+          }
+        });
+      }).catch((err) => {
+        if (loadId !== this.currentLoadId) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        throw err;
+      });
+      return;
+    }
 
     el.src = resolvedUrl;
     el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;

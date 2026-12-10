@@ -8,9 +8,10 @@ import {
   Star,
   Upload,
 } from 'lucide-react';
-import type { AudioTrack, SavedGitHubRepo } from '../types/media';
+import type { AudioTrack, SavedGitHubRepo, TrackSource } from '../types/media';
+import { getSourceLabel, SourceIcon } from './SourceIcon';
 
-export type LibraryTab = 'all' | 'github' | 'favorites' | 'synth';
+export type LibraryTab = 'all' | 'online' | 'favorites' | 'synth';
 
 interface LibraryPanelProps {
   tracks: AudioTrack[];
@@ -54,6 +55,7 @@ export function LibraryPanel({
   const [activeTab, setActiveTab] = useState<LibraryTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
+  const [selectedSource, setSelectedSource] = useState<'all' | TrackSource>('all');
   const [quickRepoInput, setQuickRepoInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
 
@@ -65,12 +67,27 @@ export function LibraryPanel({
     return Array.from(set).sort();
   }, [tracks]);
 
+  const availableSources = useMemo(() => {
+    const set = new Set<TrackSource>();
+    for (const t of tracks) set.add(t.source);
+    return Array.from(set);
+  }, [tracks]);
+
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((track) => {
-      if (activeTab === 'github' && track.source !== 'github') return false;
+      if (
+        activeTab === 'online' &&
+        track.source !== 'github' &&
+        track.source !== 'gdrive' &&
+        track.source !== 'radio' &&
+        track.source !== 'cloud'
+      ) {
+        return false;
+      }
       if (activeTab === 'favorites' && !favoriteIds.has(track.id)) return false;
       if (activeTab === 'synth' && track.source !== 'synth') return false;
+      if (selectedSource !== 'all' && track.source !== selectedSource) return false;
       if (selectedFolder !== 'all' && track.album !== selectedFolder) return false;
       if (!q) return true;
       return (
@@ -80,7 +97,7 @@ export function LibraryPanel({
         (track.path || '').toLowerCase().includes(q)
       );
     });
-  }, [tracks, activeTab, searchQuery, selectedFolder, favoriteIds]);
+  }, [tracks, activeTab, searchQuery, selectedFolder, selectedSource, favoriteIds]);
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,7 +105,7 @@ export function LibraryPanel({
     if (!val) return;
     await onQuickConnectRepo(val);
     setQuickRepoInput('');
-    setActiveTab('github');
+    setActiveTab('online');
   };
 
   return (
@@ -134,7 +151,7 @@ export function LibraryPanel({
               onClick={onOpenConnectModal}
               className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
             >
-              Options
+              All Sources
             </button>
           </div>
         </div>
@@ -178,8 +195,8 @@ export function LibraryPanel({
             [
               { id: 'all', label: `All (${tracks.length})` },
               {
-                id: 'github',
-                label: `GitHub (${tracks.filter((t) => t.source === 'github').length})`,
+                id: 'online',
+                label: `Cloud (${tracks.filter((t) => t.source === 'github' || t.source === 'gdrive' || t.source === 'radio' || t.source === 'cloud').length})`,
               },
               { id: 'favorites', label: `Saved (${favoriteIds.size})` },
               { id: 'synth', label: 'Synth' },
@@ -200,8 +217,8 @@ export function LibraryPanel({
           ))}
         </div>
 
-        <div className="flex gap-2">
-          <div className="relative flex-1">
+        <div className="flex flex-wrap gap-2">
+          <div className="relative min-w-[140px] flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
             <input
               type="search"
@@ -213,12 +230,28 @@ export function LibraryPanel({
             />
           </div>
 
+          {availableSources.length > 1 && (
+            <select
+              value={selectedSource}
+              onChange={(e) => setSelectedSource(e.target.value as 'all' | TrackSource)}
+              aria-label="Filter by source"
+              className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+            >
+              <option value="all">All Sources</option>
+              {availableSources.map((src) => (
+                <option key={src} value={src}>
+                  {getSourceLabel(src)}
+                </option>
+              ))}
+            </select>
+          )}
+
           {folders.length > 1 && (
             <select
               value={selectedFolder}
               onChange={(e) => setSelectedFolder(e.target.value)}
               aria-label="Filter by folder or album"
-              className="max-w-[140px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+              className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
             >
               <option value="all">All Folders</option>
               {folders.map((folderName) => (
@@ -245,26 +278,26 @@ export function LibraryPanel({
         ) : filteredTracks.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
             <p className="text-sm font-medium text-[var(--text)]">
-              {activeTab === 'github'
-                ? 'No GitHub tracks loaded yet'
+              {activeTab === 'online'
+                ? 'No cloud or radio tracks loaded yet'
                 : activeTab === 'favorites'
                 ? 'No saved tracks yet'
                 : 'No matching tracks'}
             </p>
             <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">
-              {activeTab === 'github'
-                ? 'Paste your GitHub repository above (e.g. username/my-gaming-ost) to stream your uploaded audio files.'
+              {activeTab === 'online'
+                ? 'Connect GitHub, Google Drive, Dropbox / R2 / S3, or tune into a live radio stream.'
                 : activeTab === 'favorites'
                 ? 'Click the star icon on any track to pin it to your quick favorites.'
                 : 'Clear your search filter or drop local audio files here.'}
             </p>
-            {activeTab === 'github' && (
+            {activeTab === 'online' && (
               <button
                 type="button"
                 onClick={onOpenConnectModal}
                 className="mt-4 rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
               >
-                Connect Repository
+                Add Sources
               </button>
             )}
           </div>
@@ -312,14 +345,19 @@ export function LibraryPanel({
                       >
                         {track.title}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] text-[var(--muted)]">
-                        {track.album}
-                        <span aria-hidden="true"> · </span>
-                        <span className="font-mono">{track.format}</span>
+                      <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] text-[var(--muted)]">
+                        <SourceIcon
+                          source={track.source}
+                          cloudProvider={track.cloudProvider}
+                          className="h-3 w-3"
+                        />
+                        <span className="truncate">{track.album}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono shrink-0">{track.format}</span>
                         {sizeLabel && (
                           <>
-                            <span aria-hidden="true"> · </span>
-                            <span className="font-mono tabular-nums">{sizeLabel}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums shrink-0">{sizeLabel}</span>
                           </>
                         )}
                       </p>

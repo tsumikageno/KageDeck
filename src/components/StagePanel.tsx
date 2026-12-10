@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import type { AudioTrack, VideoLoopItem, VisualizerStyle } from '../types/media';
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from '../utils/githubLoader';
+import { fetchDriveMediaBlobUrl } from '../utils/googleDrive';
+import { getSourceLabel, SourceIcon } from './SourceIcon';
 import { VisualizerCanvas } from './VisualizerCanvas';
 
 interface StagePanelProps {
@@ -35,6 +37,7 @@ interface StagePanelProps {
   videoSpeed: number;
   onChangeVideoSpeed: (rate: number) => void;
   githubToken: string;
+  driveToken?: string | null;
   loopsSectionRef: React.RefObject<HTMLDivElement | null>;
   hideLoopsOnMobile?: boolean;
 }
@@ -90,6 +93,7 @@ export function StagePanel({
   videoSpeed,
   onChangeVideoSpeed,
   githubToken,
+  driveToken,
   loopsSectionRef,
   hideLoopsOnMobile = false,
 }: StagePanelProps) {
@@ -118,12 +122,33 @@ export function StagePanel({
   const portraitAspectClass =
     stageViewMode === 'mobile' ? 'aspect-[9/16]' : getPortraitAspectClass(videoDims);
 
-  // Resolve private GitHub video URLs if needed
+  // Resolve private GitHub or Google Drive video URLs if needed
   useEffect(() => {
     let cancelled = false;
     setVideoError(null);
     setImgFailed(false);
     setVideoDims(null);
+
+    if (
+      activeVisual.kind === 'video' &&
+      activeVisual.source === 'gdrive' &&
+      activeVisual.driveFileId
+    ) {
+      fetchDriveMediaBlobUrl(activeVisual.driveFileId, driveToken)
+        .then((blobUrl) => {
+          if (!cancelled) setResolvedVideoUrl(blobUrl);
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setVideoError(
+              err instanceof Error ? err.message : 'Unable to stream Google Drive video.'
+            );
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
 
     if (
       activeVisual.kind === 'video' &&
@@ -162,7 +187,7 @@ export function StagePanel({
     return () => {
       cancelled = true;
     };
-  }, [activeVisual, githubToken]);
+  }, [activeVisual, githubToken, driveToken]);
 
   // Apply playback speed to primary and ambient looping video
   useEffect(() => {
@@ -406,6 +431,11 @@ export function StagePanel({
           }`}
         >
           <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--text)]/80">
+            <SourceIcon
+              source={activeVisual.source}
+              cloudProvider={activeVisual.cloudProvider}
+              className="h-3.5 w-3.5"
+            />
             <span className="truncate font-medium text-[var(--text)]">{activeVisual.title}</span>
             <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
               ·
@@ -535,6 +565,13 @@ export function StagePanel({
                 {currentTrack ? currentTrack.title : 'Select a Track to Begin'}
               </h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text)]/80">
+                {currentTrack && (
+                  <SourceIcon
+                    source={currentTrack.source}
+                    cloudProvider={currentTrack.cloudProvider}
+                    className="h-3.5 w-3.5"
+                  />
+                )}
                 <span className="truncate">
                   {currentTrack ? currentTrack.artist : 'No track loaded'}
                 </span>
@@ -657,8 +694,8 @@ export function StagePanel({
               Looping Visualizer Videos &amp; Scenes
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Plays continuously in loop behind the audio visualizer. Supports GitHub MP4/WebM files,
-              direct URLs, or local uploads.
+              Plays continuously in loop behind the audio visualizer. Supports GitHub, Google Drive,
+              Local Folders, Dropbox / R2 / S3 links, or local uploads.
             </p>
           </div>
 
@@ -757,7 +794,9 @@ export function StagePanel({
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {visualLoops.map((item) => {
             const isSelected = item.id === activeVisual.id;
-            const canDelete = Boolean(item.localDbKey) || item.source === 'url';
+            const canDelete =
+              Boolean(item.localDbKey) || item.source === 'url' || item.source === 'cloud';
+            const requiresAuthThumb = item.source === 'gdrive' || Boolean(item.isPrivateRepo);
 
             return (
               <div
@@ -781,6 +820,17 @@ export function StagePanel({
                         referrerPolicy="no-referrer"
                         className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                       />
+                    ) : requiresAuthThumb ? (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[var(--card)] to-black">
+                        <SourceIcon
+                          source={item.source}
+                          cloudProvider={item.cloudProvider}
+                          className="h-6 w-6"
+                        />
+                        <span className="font-mono text-[10px] text-[var(--muted)]">
+                          {item.format}
+                        </span>
+                      </div>
                     ) : (
                       <video
                         src={item.url}
@@ -797,15 +847,17 @@ export function StagePanel({
                     <p className={`truncate text-xs font-medium ${isSelected ? 'text-[var(--pink)]' : 'text-[var(--text)]'}`}>
                       {item.title}
                     </p>
-                    <p className="mt-0.5 truncate font-mono text-[11px] text-[var(--muted)]">
-                      {item.format} ·{' '}
-                      {item.source === 'preset'
-                        ? 'Built-in'
-                        : item.source === 'github'
-                        ? item.repoSlug || 'GitHub'
-                        : item.source === 'local'
-                        ? 'Saved Local'
-                        : 'Custom URL'}
+                    <p className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-[11px] text-[var(--muted)]">
+                      <SourceIcon
+                        source={item.source}
+                        cloudProvider={item.cloudProvider}
+                        className="h-3 w-3"
+                      />
+                      <span className="truncate">
+                        {item.repoSlug || getSourceLabel(item.source, item.cloudProvider)}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="shrink-0">{item.format}</span>
                     </p>
                   </div>
                 </button>

@@ -1,0 +1,390 @@
+import type { AudioTrack, CloudProvider, VideoLoopItem } from '../types/media';
+import {
+  formatTrackTitle,
+  getExtension,
+  isAudioExtension,
+  isVideoExtension,
+} from './githubLoader';
+
+export interface PresetRadioStation {
+  id: string;
+  title: string;
+  genre: string;
+  url: string;
+  format: string;
+}
+
+export const PRESET_RADIO_STATIONS: PresetRadioStation[] = [
+  {
+    id: 'radio:somafm-groovesalad',
+    title: 'SomaFM — Groove Salad',
+    genre: 'Ambient Chill / Beats',
+    url: 'https://ice1.somafm.com/groovesalad-128-mp3',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:somafm-spacestation',
+    title: 'SomaFM — Space Station Soma',
+    genre: 'Mid-tempo Electronic / Sci-Fi',
+    url: 'https://ice1.somafm.com/spacestation-128-mp3',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:somafm-defcon',
+    title: 'SomaFM — DEF CON Radio',
+    genre: 'Cyber / Synth / Gaming Focus',
+    url: 'https://ice1.somafm.com/defcon-128-mp3',
+    format: 'MP3 LIVE',
+  },
+];
+
+export function supportsDirectoryPicker(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    'showDirectoryPicker' in window &&
+    typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
+  );
+}
+
+interface FileSystemHandleLike {
+  kind: 'file' | 'directory';
+  name: string;
+}
+
+interface FileSystemFileHandleLike extends FileSystemHandleLike {
+  kind: 'file';
+  getFile: () => Promise<File>;
+}
+
+interface FileSystemDirectoryHandleLike extends FileSystemHandleLike {
+  kind: 'directory';
+  values: () => AsyncIterable<FileSystemHandleLike>;
+}
+
+export async function pickLocalFolderMedia(): Promise<{
+  folderName: string;
+  tracks: AudioTrack[];
+  videos: VideoLoopItem[];
+}> {
+  const picker = (
+    window as unknown as {
+      showDirectoryPicker: (opts?: { mode?: 'read' }) => Promise<FileSystemDirectoryHandleLike>;
+    }
+  ).showDirectoryPicker;
+
+  const rootHandle = await picker({ mode: 'read' });
+  const tracks: AudioTrack[] = [];
+  const videos: VideoLoopItem[] = [];
+  const maxFiles = 250;
+  let scanned = 0;
+
+  async function walk(dir: FileSystemDirectoryHandleLike, prefix: string, depth: number) {
+    if (depth > 4 || scanned >= maxFiles) return;
+    for await (const entry of dir.values()) {
+      if (scanned >= maxFiles) break;
+      if (entry.kind === 'directory') {
+        await walk(
+          entry as FileSystemDirectoryHandleLike,
+          prefix ? `${prefix}/${entry.name}` : entry.name,
+          depth + 1
+        );
+      } else {
+        const file = await (entry as FileSystemFileHandleLike).getFile();
+        const ext = getExtension(file.name);
+        const relPath = prefix ? `${prefix}/${file.name}` : file.name;
+        if (isVideoExtension(ext) || file.type.startsWith('video/')) {
+          scanned++;
+          videos.push({
+            id: `folder-vid:${rootHandle.name}:${relPath}:${file.size}`,
+            title: formatTrackTitle(file.name),
+            kind: 'video',
+            url: URL.createObjectURL(file),
+            source: 'folder',
+            format: ext ? ext.toUpperCase() : 'VIDEO',
+          });
+        } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
+          scanned++;
+          tracks.push({
+            id: `folder:${rootHandle.name}:${relPath}:${file.size}`,
+            title: formatTrackTitle(file.name),
+            artist: 'Local Folder',
+            album: prefix || rootHandle.name,
+            path: relPath,
+            url: URL.createObjectURL(file),
+            source: 'folder',
+            format: ext ? ext.toUpperCase() : 'AUDIO',
+            sizeBytes: file.size,
+          });
+        }
+      }
+    }
+  }
+
+  await walk(rootHandle, '', 0);
+  tracks.sort((a, b) => a.title.localeCompare(b.title));
+  videos.sort((a, b) => a.title.localeCompare(b.title));
+
+  return { folderName: rootHandle.name, tracks, videos };
+}
+
+export function scanDirectoryFileList(files: FileList): {
+  folderName: string;
+  tracks: AudioTrack[];
+  videos: VideoLoopItem[];
+} {
+  const tracks: AudioTrack[] = [];
+  const videos: VideoLoopItem[] = [];
+  let folderName = 'Local Folder';
+
+  for (const file of Array.from(files)) {
+    const rel =
+      (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
+    const parts = rel.split('/').filter(Boolean);
+    if (parts.length > 1 && folderName === 'Local Folder') {
+      folderName = parts[0];
+    }
+    const subAlbum = parts.length > 2 ? parts.slice(1, -1).join('/') : parts[0] || folderName;
+    const ext = getExtension(file.name);
+
+    if (isVideoExtension(ext) || file.type.startsWith('video/')) {
+      videos.push({
+        id: `folder-vid:${rel}:${file.size}`,
+        title: formatTrackTitle(file.name),
+        kind: 'video',
+        url: URL.createObjectURL(file),
+        source: 'folder',
+        format: ext ? ext.toUpperCase() : 'VIDEO',
+      });
+    } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
+      tracks.push({
+        id: `folder:${rel}:${file.size}`,
+        title: formatTrackTitle(file.name),
+        artist: 'Local Folder',
+        album: subAlbum,
+        path: rel,
+        url: URL.createObjectURL(file),
+        source: 'folder',
+        format: ext ? ext.toUpperCase() : 'AUDIO',
+        sizeBytes: file.size,
+      });
+    }
+  }
+
+  return { folderName, tracks, videos };
+}
+
+export function detectCloudProvider(rawUrl: string): CloudProvider {
+  const lower = rawUrl.toLowerCase();
+  if (lower.includes('dropbox.com') || lower.includes('dropboxusercontent.com')) {
+    return 'dropbox';
+  }
+  if (lower.includes('.r2.dev') || lower.includes('r2.cloudflarestorage.com')) {
+    return 'r2';
+  }
+  if (lower.includes('s3.') || lower.includes('amazonaws.com')) {
+    return 's3';
+  }
+  return 'cloud';
+}
+
+export function normalizeCloudMediaUrl(rawUrl: string): {
+  url: string;
+  provider: CloudProvider;
+} {
+  const provider = detectCloudProvider(rawUrl);
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (provider === 'dropbox') {
+      parsed.searchParams.delete('dl');
+      parsed.searchParams.set('raw', '1');
+      if (parsed.hostname === 'www.dropbox.com') {
+        parsed.hostname = 'dl.dropboxusercontent.com';
+      }
+    }
+    return { url: parsed.toString(), provider };
+  } catch {
+    return { url: rawUrl.trim(), provider };
+  }
+}
+
+export async function loadCloudStorageUrl(
+  rawInput: string,
+  customTitle?: string
+): Promise<{
+  tracks: AudioTrack[];
+  videos: VideoLoopItem[];
+}> {
+  const { url: normalizedUrl, provider } = normalizeCloudMediaUrl(rawInput);
+  const cleanPath = normalizedUrl.split('?')[0].split('#')[0];
+  const lastSegment = cleanPath.split('/').pop() || '';
+  const ext = getExtension(lastSegment);
+  const providerLabel =
+    provider === 'dropbox'
+      ? 'Dropbox'
+      : provider === 'r2'
+      ? 'Cloudflare R2'
+      : provider === 's3'
+      ? 'Amazon S3'
+      : 'Cloud Storage';
+
+  // Single direct file link (Dropbox file, R2 object, S3 object)
+  if (isVideoExtension(ext)) {
+    return {
+      tracks: [],
+      videos: [
+        {
+          id: `cloud-vid:${normalizedUrl}`,
+          title: customTitle || formatTrackTitle(lastSegment || 'Cloud Video Loop'),
+          kind: 'video',
+          url: normalizedUrl,
+          source: 'cloud',
+          cloudProvider: provider,
+          format: ext.toUpperCase(),
+        },
+      ],
+    };
+  }
+
+  if (isAudioExtension(ext)) {
+    return {
+      tracks: [
+        {
+          id: `cloud:${normalizedUrl}`,
+          title: customTitle || formatTrackTitle(lastSegment || 'Cloud Audio'),
+          artist: providerLabel,
+          album: providerLabel,
+          url: normalizedUrl,
+          source: 'cloud',
+          cloudProvider: provider,
+          format: ext.toUpperCase(),
+        },
+      ],
+      videos: [],
+    };
+  }
+
+  // Otherwise try public S3 / R2 XML bucket listing
+  const bucketUrl = new URL(normalizedUrl);
+  if (!bucketUrl.searchParams.has('list-type')) {
+    bucketUrl.searchParams.set('list-type', '2');
+  }
+
+  const res = await fetch(bucketUrl.toString());
+  if (!res.ok) {
+    throw new Error(
+      `Could not list bucket (${res.status}). Paste a direct file URL or enable public S3/R2 listing with CORS.`
+    );
+  }
+
+  const xmlText = await res.text();
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  const contents = Array.from(doc.querySelectorAll('Contents'));
+
+  if (contents.length === 0) {
+    throw new Error(
+      'No media files found. Paste a direct Dropbox/R2/S3 file link (.mp3, .mp4, etc.) or a public S3/R2 bucket URL.'
+    );
+  }
+
+  const baseOrigin = `${bucketUrl.protocol}//${bucketUrl.host}${
+    bucketUrl.pathname.endsWith('/') && bucketUrl.pathname !== '/'
+      ? bucketUrl.pathname
+      : '/'
+  }`;
+
+  const tracks: AudioTrack[] = [];
+  const videos: VideoLoopItem[] = [];
+
+  for (const node of contents) {
+    const key = node.querySelector('Key')?.textContent?.trim();
+    if (!key) continue;
+    const sizeText = node.querySelector('Size')?.textContent?.trim();
+    const sizeBytes = sizeText ? Number(sizeText) : undefined;
+    const keyExt = getExtension(key);
+    const filename = key.split('/').pop() || key;
+    const encodedKey = key
+      .split('/')
+      .filter(Boolean)
+      .map((seg) => encodeURIComponent(seg))
+      .join('/');
+    const objectUrl = `${baseOrigin}${encodedKey}`;
+
+    if (isVideoExtension(keyExt)) {
+      videos.push({
+        id: `cloud-vid:${objectUrl}`,
+        title: formatTrackTitle(filename),
+        kind: 'video',
+        url: objectUrl,
+        source: 'cloud',
+        cloudProvider: provider,
+        format: keyExt.toUpperCase(),
+      });
+    } else if (isAudioExtension(keyExt)) {
+      const folderPart = key.includes('/') ? key.split('/').slice(0, -1).join('/') : providerLabel;
+      tracks.push({
+        id: `cloud:${objectUrl}`,
+        title: formatTrackTitle(filename),
+        artist: providerLabel,
+        album: folderPart,
+        path: key,
+        url: objectUrl,
+        source: 'cloud',
+        cloudProvider: provider,
+        format: keyExt.toUpperCase(),
+        sizeBytes,
+      });
+    }
+  }
+
+  if (tracks.length === 0 && videos.length === 0) {
+    throw new Error('Bucket connected, but no supported audio or video files were found.');
+  }
+
+  return { tracks, videos };
+}
+
+export async function resolveRadioStreamUrl(rawUrl: string): Promise<{
+  streamUrl: string;
+  format: string;
+}> {
+  const trimmed = rawUrl.trim();
+  const ext = getExtension(trimmed);
+
+  // Parse .pls or .m3u radio playlists into their first direct stream URL
+  if (ext === 'pls' || ext === 'm3u') {
+    try {
+      const res = await fetch(trimmed);
+      if (res.ok) {
+        const text = await res.text();
+        if (ext === 'pls') {
+          const match = text.match(/^File\d+=(.+)$/m);
+          if (match?.[1]) {
+            return { streamUrl: match[1].trim(), format: 'RADIO LIVE' };
+          }
+        } else {
+          const line = text
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .find((l) => l && !l.startsWith('#') && /^https?:\/\//i.test(l));
+          if (line) {
+            return {
+              streamUrl: line,
+              format: line.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'RADIO LIVE',
+            };
+          }
+        }
+      }
+    } catch {
+      // Fall back to direct URL if playlist fetch is blocked by CORS
+    }
+  }
+
+  if (ext === 'm3u8' || trimmed.toLowerCase().includes('.m3u8')) {
+    return { streamUrl: trimmed, format: 'HLS LIVE' };
+  }
+
+  return {
+    streamUrl: trimmed,
+    format: ext ? `${ext.toUpperCase()} LIVE` : 'LIVE RADIO',
+  };
+}

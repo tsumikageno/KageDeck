@@ -61,7 +61,7 @@ export function TopBar({ onNavigate, onOpenConnect }: TopBarProps) {
             onClick={onOpenConnect}
             className="rounded-lg bg-[var(--pink)] px-4 py-2 text-xs font-semibold text-black transition-colors duration-150 hover:bg-[var(--rose)] active:scale-[0.98] whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Connect GitHub
+            Add Sources
           </button>
         </div>
       </div>

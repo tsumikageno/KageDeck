@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { User } from 'firebase/auth';
 import { GitHubModal } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
 import { ShortcutsModal } from './components/ShortcutsModal';
@@ -23,6 +24,18 @@ import {
   parseGitHubInput,
 } from './utils/githubLoader';
 import {
+  initDriveAuth,
+  signInWithGoogleDrive,
+  signOutGoogleDrive,
+} from './utils/googleDrive';
+import {
+  loadCloudStorageUrl,
+  normalizeCloudMediaUrl,
+  pickLocalFolderMedia,
+  resolveRadioStreamUrl,
+  scanDirectoryFileList,
+} from './utils/mediaSources';
+import {
   deleteLocalVideoLoop,
   loadAllLocalVideoLoops,
   saveLocalVideoLoop,
@@ -38,6 +51,9 @@ const STORAGE_KEYS = {
   FAVORITES: 'kurodeck_favorites_v1',
   CUSTOM_VIDEOS: 'kurodeck_custom_videos_v1',
   DIRECT_TRACKS: 'kurodeck_direct_tracks_v1',
+  RADIO_TRACKS: 'kurodeck_radio_tracks_v1',
+  CLOUD_TRACKS: 'kurodeck_cloud_tracks_v1',
+  CLOUD_VIDEOS: 'kurodeck_cloud_videos_v1',
   PREFS: 'kurodeck_prefs_v1',
 };
 
@@ -74,6 +90,21 @@ export default function App() {
 
   const [githubTracks, setGithubTracks] = useState<AudioTrack[]>([]);
   const [githubVideos, setGithubVideos] = useState<VideoLoopItem[]>([]);
+  const [driveUser, setDriveUser] = useState<User | null>(null);
+  const [driveToken, setDriveToken] = useState<string | null>(null);
+  const [driveTracks, setDriveTracks] = useState<AudioTrack[]>([]);
+  const [driveVideos, setDriveVideos] = useState<VideoLoopItem[]>([]);
+  const [folderTracks, setFolderTracks] = useState<AudioTrack[]>([]);
+  const [folderVideos, setFolderVideos] = useState<VideoLoopItem[]>([]);
+  const [radioTracks, setRadioTracks] = useState<AudioTrack[]>(() =>
+    readJson<AudioTrack[]>(STORAGE_KEYS.RADIO_TRACKS, [])
+  );
+  const [cloudTracks, setCloudTracks] = useState<AudioTrack[]>(() =>
+    readJson<AudioTrack[]>(STORAGE_KEYS.CLOUD_TRACKS, [])
+  );
+  const [cloudVideos, setCloudVideos] = useState<VideoLoopItem[]>(() =>
+    readJson<VideoLoopItem[]>(STORAGE_KEYS.CLOUD_VIDEOS, [])
+  );
   const [directTracks, setDirectTracks] = useState<AudioTrack[]>(() =>
     readJson<AudioTrack[]>(STORAGE_KEYS.DIRECT_TRACKS, [])
   );
@@ -135,23 +166,47 @@ export default function App() {
   const allTracks = useMemo(
     () => [
       ...githubTracks,
+      ...driveTracks,
+      ...folderTracks,
+      ...cloudTracks,
+      ...radioTracks,
       ...directoryTracks,
       ...directTracks,
       ...localSessionTracks,
       ...BUILTIN_SYNTH_TRACKS,
     ],
-    [githubTracks, directoryTracks, directTracks, localSessionTracks]
+    [
+      githubTracks,
+      driveTracks,
+      folderTracks,
+      cloudTracks,
+      radioTracks,
+      directoryTracks,
+      directTracks,
+      localSessionTracks,
+    ]
   );
 
   const allVisualLoops = useMemo(
     () => [
       ...githubVideos,
+      ...driveVideos,
+      ...folderVideos,
+      ...cloudVideos,
       ...directoryVideos,
       ...localDbVideos,
       ...customUrlVideos,
       ...PRESET_BACKDROPS,
     ],
-    [githubVideos, directoryVideos, localDbVideos, customUrlVideos]
+    [
+      githubVideos,
+      driveVideos,
+      folderVideos,
+      cloudVideos,
+      directoryVideos,
+      localDbVideos,
+      customUrlVideos,
+    ]
   );
 
   const activeVisual = useMemo(
@@ -225,6 +280,43 @@ export default function App() {
       // Ignore
     }
   }, [directTracks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.RADIO_TRACKS, JSON.stringify(radioTracks));
+    } catch {
+      // Ignore
+    }
+  }, [radioTracks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CLOUD_TRACKS, JSON.stringify(cloudTracks));
+    } catch {
+      // Ignore
+    }
+  }, [cloudTracks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.CLOUD_VIDEOS, JSON.stringify(cloudVideos));
+    } catch {
+      // Ignore
+    }
+  }, [cloudVideos]);
+
+  // Listen to Firebase Google Drive auth state (access token cached in memory only)
+  useEffect(() => {
+    return initDriveAuth(
+      (user, token) => {
+        setDriveUser(user);
+        setDriveToken(token);
+      },
+      () => {
+        setDriveToken(null);
+      }
+    );
+  }, []);
 
   // Load persisted local video loops from IndexedDB on mount
   useEffect(() => {
@@ -314,14 +406,14 @@ export default function App() {
       setCurrentTime(0);
       setDuration(track.durationSec || 0);
       try {
-        await audioEngine.playTrack(track, githubToken);
+        await audioEngine.playTrack(track, githubToken, driveToken);
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Unable to play this track.';
         setAudioError(msg);
       }
     },
-    [githubToken]
+    [githubToken, driveToken]
   );
 
   const handleNext = useCallback(() => {
@@ -698,7 +790,9 @@ export default function App() {
 
   const handleAddVideoUrl = (urlInput: string, title?: string) => {
     const parsed = parseGitHubInput(urlInput);
-    const resolvedUrl = parsed?.rawUrl || urlInput;
+    const { url: cloudNormalized, provider } = normalizeCloudMediaUrl(urlInput);
+    const isCloudHost = provider !== 'cloud';
+    const resolvedUrl = parsed?.rawUrl || (isCloudHost ? cloudNormalized : urlInput);
     const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Looping Video';
     const ext = getExtension(filename);
 
@@ -707,12 +801,142 @@ export default function App() {
       title: title || formatTrackTitle(filename),
       kind: 'video',
       url: resolvedUrl,
-      source: 'url',
+      source: isCloudHost ? 'cloud' : 'url',
+      cloudProvider: isCloudHost ? provider : undefined,
       format: ext ? ext.toUpperCase() : 'VIDEO',
     };
 
-    setCustomUrlVideos((prev) => [item, ...prev]);
+    if (isCloudHost) {
+      setCloudVideos((prev) => [item, ...prev.filter((v) => v.url !== item.url)]);
+    } else {
+      setCustomUrlVideos((prev) => [item, ...prev]);
+    }
     setActiveVisualId(item.id);
+  };
+
+  // Google Drive handlers
+  const handleDriveSignIn = async (): Promise<string | null> => {
+    const res = await signInWithGoogleDrive();
+    setDriveUser(res.user);
+    setDriveToken(res.accessToken);
+    return res.accessToken;
+  };
+
+  const handleDriveSignOut = async () => {
+    await signOutGoogleDrive();
+    setDriveUser(null);
+    setDriveToken(null);
+  };
+
+  const handleImportDriveMedia = (tracks: AudioTrack[], videos: VideoLoopItem[]) => {
+    if (tracks.length > 0) {
+      setDriveTracks((prev) => {
+        const existing = new Set(tracks.map((t) => t.id));
+        return [...tracks, ...prev.filter((t) => !existing.has(t.id))];
+      });
+      if (videos.length === 0 || tracks.length === 1) {
+        void playSpecificTrack(tracks[0]);
+      }
+    }
+    if (videos.length > 0) {
+      setDriveVideos((prev) => {
+        const existing = new Set(videos.map((v) => v.id));
+        return [...videos, ...prev.filter((v) => !existing.has(v.id))];
+      });
+      setActiveVisualId(videos[0].id);
+    }
+  };
+
+  // Local Folder Sync handlers
+  const handlePickDirectory = async () => {
+    const res = await pickLocalFolderMedia();
+    if (res.tracks.length > 0) {
+      setFolderTracks((prev) => {
+        const ids = new Set(res.tracks.map((t) => t.id));
+        return [...res.tracks, ...prev.filter((t) => !ids.has(t.id))];
+      });
+      void playSpecificTrack(res.tracks[0]);
+    }
+    if (res.videos.length > 0) {
+      setFolderVideos((prev) => {
+        const ids = new Set(res.videos.map((v) => v.id));
+        return [...res.videos, ...prev.filter((v) => !ids.has(v.id))];
+      });
+      setActiveVisualId(res.videos[0].id);
+    }
+    return {
+      folderName: res.folderName,
+      trackCount: res.tracks.length,
+      videoCount: res.videos.length,
+    };
+  };
+
+  const handlePickDirectoryFallback = (files: FileList) => {
+    const res = scanDirectoryFileList(files);
+    if (res.tracks.length > 0) {
+      setFolderTracks((prev) => {
+        const ids = new Set(res.tracks.map((t) => t.id));
+        return [...res.tracks, ...prev.filter((t) => !ids.has(t.id))];
+      });
+      void playSpecificTrack(res.tracks[0]);
+    }
+    if (res.videos.length > 0) {
+      setFolderVideos((prev) => {
+        const ids = new Set(res.videos.map((v) => v.id));
+        return [...res.videos, ...prev.filter((v) => !ids.has(v.id))];
+      });
+      setActiveVisualId(res.videos[0].id);
+    }
+    return {
+      folderName: res.folderName,
+      trackCount: res.tracks.length,
+      videoCount: res.videos.length,
+    };
+  };
+
+  // Internet Radio stream handler
+  const handleAddRadioStream = async (rawUrl: string, title?: string) => {
+    const { streamUrl, format } = await resolveRadioStreamUrl(rawUrl);
+    let hostLabel = 'Internet Radio';
+    try {
+      hostLabel = new URL(streamUrl).hostname.replace(/^www\./, '');
+    } catch {
+      // ignore
+    }
+
+    const track: AudioTrack = {
+      id: `radio:${streamUrl}`,
+      title: title || hostLabel,
+      artist: 'Live Radio Stream',
+      album: hostLabel,
+      url: streamUrl,
+      source: 'radio',
+      format,
+      isLiveStream: true,
+    };
+
+    setRadioTracks((prev) => [track, ...prev.filter((t) => t.id !== track.id)]);
+    void playSpecificTrack(track);
+  };
+
+  // Dropbox / R2 / S3 Cloud Storage handler
+  const handleAddCloudStorageUrl = async (rawUrl: string, title?: string) => {
+    const res = await loadCloudStorageUrl(rawUrl, title);
+    if (res.tracks.length > 0) {
+      setCloudTracks((prev) => {
+        const ids = new Set(res.tracks.map((t) => t.id));
+        return [...res.tracks, ...prev.filter((t) => !ids.has(t.id))];
+      });
+      void playSpecificTrack(res.tracks[0]);
+    }
+    if (res.videos.length > 0) {
+      setCloudVideos((prev) => {
+        const ids = new Set(res.videos.map((v) => v.id));
+        return [...res.videos, ...prev.filter((v) => !ids.has(v.id))];
+      });
+      setActiveVisualId(res.videos[0].id);
+    }
+    return { tracks: res.tracks.length, videos: res.videos.length };
   };
 
   const handleUploadLocalVideo = async (file: File) => {
@@ -743,6 +967,7 @@ export default function App() {
 
   const handleDeleteCustomVisual = (id: string) => {
     setCustomUrlVideos((prev) => prev.filter((v) => v.id !== id));
+    setCloudVideos((prev) => prev.filter((v) => v.id !== id));
     setLocalDbVideos((prev) => prev.filter((v) => v.id !== id));
     void deleteLocalVideoLoop(id);
     if (activeVisualId === id) {
@@ -830,6 +1055,7 @@ export default function App() {
               videoSpeed={videoSpeed}
               onChangeVideoSpeed={setVideoSpeed}
               githubToken={githubToken}
+              driveToken={driveToken}
               loopsSectionRef={loopsSectionRef}
               hideLoopsOnMobile={mobilePanel !== 'loops'}
             />
@@ -942,6 +1168,15 @@ export default function App() {
         initialToken={githubToken}
         isSyncing={isSyncing}
         errorMessage={syncError}
+        driveUser={driveUser}
+        driveToken={driveToken}
+        onDriveSignIn={handleDriveSignIn}
+        onDriveSignOut={handleDriveSignOut}
+        onImportDriveMedia={handleImportDriveMedia}
+        onPickDirectory={handlePickDirectory}
+        onPickDirectoryFallback={handlePickDirectoryFallback}
+        onAddRadioStream={handleAddRadioStream}
+        onAddCloudStorageUrl={handleAddCloudStorageUrl}
       />
 
       <ShortcutsModal
