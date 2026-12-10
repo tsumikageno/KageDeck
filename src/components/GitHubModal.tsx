@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { AudioTrack, SavedGitHubRepo, VideoLoopItem } from '../types/media';
 import {
+  DriveApiError,
   listDriveFolderMedia,
   type DriveFolderItem,
 } from '../utils/googleDrive';
@@ -95,6 +96,8 @@ export function GitHubModal({
   // Google Drive browser state
   const [driveLoading, setDriveLoading] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
+  const [driveActivationUrl, setDriveActivationUrl] = useState<string | null>(null);
+  const [driveNeedsReauth, setDriveNeedsReauth] = useState(false);
   const [driveStack, setDriveStack] = useState<Array<{ id?: string; name: string }>>([
     { name: 'My Drive' },
   ]);
@@ -129,13 +132,23 @@ export function GitHubModal({
   ) => {
     setDriveLoading(true);
     setDriveError(null);
+    setDriveActivationUrl(null);
+    setDriveNeedsReauth(false);
     try {
       const res = await listDriveFolderMedia(activeToken, folderId, folderName);
       setDriveFolders(res.folders);
       setDriveTracks(res.tracks);
       setDriveVideos(res.videos);
     } catch (err) {
-      setDriveError(err instanceof Error ? err.message : 'Unable to read Google Drive.');
+      if (err instanceof DriveApiError) {
+        setDriveError(err.message);
+        setDriveActivationUrl(err.activationUrl || null);
+        setDriveNeedsReauth(
+          err.reason === 'insufficientPermissions' || err.reason === 'unauthorized'
+        );
+      } else {
+        setDriveError(err instanceof Error ? err.message : 'Unable to read Google Drive.');
+      }
     } finally {
       setDriveLoading(false);
     }
@@ -172,13 +185,12 @@ export function GitHubModal({
 
   const handleGoogleLoginClick = async () => {
     setDriveError(null);
+    setDriveActivationUrl(null);
+    setDriveNeedsReauth(false);
     setDriveLoading(true);
     try {
-      const newToken = await onDriveSignIn();
-      if (newToken) {
-        setDriveStack([{ name: 'My Drive' }]);
-        await loadDriveFolder(newToken, undefined, 'My Drive');
-      }
+      setDriveStack([{ name: 'My Drive' }]);
+      await onDriveSignIn();
     } catch (err) {
       setDriveError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
@@ -547,8 +559,42 @@ export function GitHubModal({
                 </div>
 
                 {driveError && (
-                  <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                    {driveError}
+                  <div className="space-y-2 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2.5 text-xs text-red-200">
+                    <p>{driveError}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {driveNeedsReauth && (
+                        <button
+                          type="button"
+                          onClick={() => void handleGoogleLoginClick()}
+                          className="rounded-md bg-[var(--pink)] px-2.5 py-1 text-[11px] font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
+                        >
+                          Re-authorize Google Drive
+                        </button>
+                      )}
+                      {driveActivationUrl && (
+                        <a
+                          href={driveActivationUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="rounded-md border border-red-300/40 bg-black/40 px-2.5 py-1 text-[11px] font-medium text-white hover:border-white"
+                        >
+                          Enable Drive API in Google Cloud
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void loadDriveFolder(
+                            driveToken,
+                            currentDriveFolder?.id,
+                            currentDriveFolder?.name
+                          )
+                        }
+                        className="rounded-md border border-[var(--border)] bg-black/40 px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--rose)] cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
                   </div>
                 )}
 

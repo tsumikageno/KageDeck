@@ -22,11 +22,35 @@ const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
 DRIVE_SCOPES.forEach((scope) => provider.addScope(scope));
+provider.setCustomParameters({
+  prompt: 'consent select_account',
+  include_granted_scopes: 'true',
+});
 
 let isSigningIn = false;
 // Strictly in-memory OAuth access token (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
 const driveBlobUrlCache = new Map<string, string>();
+
+export class DriveApiError extends Error {
+  public readonly reason:
+    | 'insufficientPermissions'
+    | 'accessNotConfigured'
+    | 'unauthorized'
+    | 'other';
+  public readonly activationUrl?: string;
+
+  constructor(
+    message: string,
+    reason: 'insufficientPermissions' | 'accessNotConfigured' | 'unauthorized' | 'other' = 'other',
+    activationUrl?: string
+  ) {
+    super(message);
+    this.name = 'DriveApiError';
+    this.reason = reason;
+    this.activationUrl = activationUrl;
+  }
+}
 
 export interface DriveFolderItem {
   id: string;
@@ -37,6 +61,79 @@ export interface DriveBrowseResult {
   folders: DriveFolderItem[];
   tracks: AudioTrack[];
   videos: VideoLoopItem[];
+}
+
+interface GoogleErrorPayload {
+  error?: {
+    code?: number;
+    message?: string;
+    errors?: Array<{ reason?: string; message?: string }>;
+    details?: Array<{
+      reason?: string;
+      metadata?: { activationUrl?: string; service?: string };
+    }>;
+  };
+}
+
+async function parseDriveHttpError(res: Response, fallbackMessage: string): Promise<DriveApiError> {
+  if (res.status === 401) {
+    cachedAccessToken = null;
+    return new DriveApiError(
+      'Google Drive session expired. Please sign in again.',
+      'unauthorized'
+    );
+  }
+
+  let payload: GoogleErrorPayload | null = null;
+  try {
+    payload = (await res.json()) as GoogleErrorPayload;
+  } catch {
+    // Ignore non-JSON body
+  }
+
+  const errObj = payload?.error;
+  const apiMessage = errObj?.message || '';
+  const primaryReason =
+    errObj?.errors?.[0]?.reason ||
+    errObj?.details?.find((d) => d.reason)?.reason ||
+    '';
+
+  if (
+    primaryReason === 'insufficientPermissions' ||
+    primaryReason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' ||
+    /insufficient authentication scopes/i.test(apiMessage)
+  ) {
+    cachedAccessToken = null;
+    return new DriveApiError(
+      'Google Drive read access was not granted on sign-in. Click Re-authorize below and check the Google Drive permission box.',
+      'insufficientPermissions'
+    );
+  }
+
+  if (
+    primaryReason === 'accessNotConfigured' ||
+    primaryReason === 'SERVICE_DISABLED' ||
+    /has not been used in project|is disabled/i.test(apiMessage)
+  ) {
+    const detailUrl = errObj?.details?.find((d) => d.metadata?.activationUrl)?.metadata
+      ?.activationUrl;
+    const msgUrlMatch = apiMessage.match(/https:\/\/console\.[^\s]+/);
+    const activationUrl =
+      detailUrl ||
+      msgUrlMatch?.[0] ||
+      `https://console.cloud.google.com/apis/library/drive.googleapis.com?project=${firebaseConfig.projectId}`;
+
+    return new DriveApiError(
+      'Google Drive API is not enabled on this Google Cloud project yet. Enable it in Cloud Console, wait a few seconds, and click Retry.',
+      'accessNotConfigured',
+      activationUrl
+    );
+  }
+
+  return new DriveApiError(
+    apiMessage ? `Google Drive (${res.status}): ${apiMessage}` : `${fallbackMessage} (${res.status}).`,
+    'other'
+  );
 }
 
 export function initDriveAuth(
@@ -97,16 +194,14 @@ export async function listDriveFolderMedia(
   folderId?: string,
   folderName = 'Google Drive'
 ): Promise<DriveBrowseResult> {
-  const parentClause = folderId ? `'${folderId.replace(/'/g, "\\'")}' in parents and ` : '';
-  const query = `${parentClause}trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType = 'application/octet-stream')`;
+  const safeParent = (folderId || 'root').replace(/'/g, "\\'");
+  const query = `'${safeParent}' in parents and trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType = 'application/octet-stream')`;
 
   const params = new URLSearchParams({
     q: query,
     pageSize: '200',
     fields: 'files(id,name,mimeType,size)',
     orderBy: 'folder,name',
-    includeItemsFromAllDrives: 'true',
-    supportsAllDrives: 'true',
   });
 
   const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
@@ -115,13 +210,8 @@ export async function listDriveFolderMedia(
     },
   });
 
-  if (res.status === 401) {
-    cachedAccessToken = null;
-    throw new Error('Google Drive session expired. Please sign in again.');
-  }
-
   if (!res.ok) {
-    throw new Error(`Google Drive request failed (${res.status}).`);
+    throw await parseDriveHttpError(res, 'Google Drive request failed');
   }
 
   const data = (await res.json()) as { files?: DriveApiFile[] };
@@ -192,13 +282,8 @@ export async function fetchDriveMediaBlobUrl(
     }
   );
 
-  if (res.status === 401) {
-    cachedAccessToken = null;
-    throw new Error('Google Drive session expired. Please sign in again.');
-  }
-
   if (!res.ok) {
-    throw new Error(`Unable to stream Google Drive file (${res.status}).`);
+    throw await parseDriveHttpError(res, 'Unable to stream Google Drive file');
   }
 
   const blob = await res.blob();
