@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Film,
   Maximize2,
   Minimize2,
@@ -7,6 +8,7 @@ import {
   Pause,
   Play,
   RectangleHorizontal,
+  SlidersHorizontal,
   Smartphone,
   Sparkles,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import type {
   VideoLoopItem,
   VisualizerStyle,
 } from '../types/media';
+import { audioEngine } from '../utils/audioEngine';
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from '../utils/githubLoader';
 import { fetchDriveMediaBlobUrl } from '../utils/googleDrive';
 import { GifLoopPlayer } from './GifLoopPlayer';
@@ -31,6 +34,10 @@ interface StagePanelProps {
   onChangeVisualizerStyle: (style: VisualizerStyle) => void;
   colorFilter: StageColorFilter;
   onChangeColorFilter: (filter: StageColorFilter) => void;
+  filterIntensity: number;
+  onChangeFilterIntensity: (intensity: number) => void;
+  filterPulse: boolean;
+  onToggleFilterPulse: () => void;
   visualizerOpacity: number;
   onChangeVisualizerOpacity: (opacity: number) => void;
   lowPowerFps: boolean;
@@ -52,11 +59,75 @@ const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
   { id: 'off', label: 'Clean' },
 ];
 
-const FILTER_OPTIONS: Array<{ id: StageColorFilter; label: string; title: string }> = [
-  { id: 'kage', label: 'Brand', title: 'KageDeck dark rose color grade (default)' },
-  { id: 'noir', label: 'Mono', title: 'Shadow monochrome filter' },
-  { id: 'raw', label: 'Raw', title: 'Original unfiltered media colors' },
+const FILTER_OPTIONS: Array<{
+  id: StageColorFilter;
+  label: string;
+  shortLabel: string;
+  title: string;
+}> = [
+  {
+    id: 'kage',
+    label: 'Kage Rose',
+    shortLabel: 'Kage Rose',
+    title: 'Deep shadow contrast with KageDeck rose highlights (default)',
+  },
+  {
+    id: 'sakura',
+    label: 'Sakura Soft',
+    shortLabel: 'Sakura',
+    title: 'Keeps bright scenes vibrant with a soft pastel pink wash',
+  },
+  {
+    id: 'noir',
+    label: 'Midnight Noir',
+    shortLabel: 'Noir',
+    title: 'High-contrast monochrome with subtle rose edge rim',
+  },
+  {
+    id: 'matte',
+    label: 'Cinema Matte',
+    shortLabel: 'Matte',
+    title: 'Lifted shadows and gentle warm tone for darker videos',
+  },
+  {
+    id: 'raw',
+    label: 'Raw',
+    shortLabel: 'Raw',
+    title: 'Original unfiltered media colors',
+  },
 ];
+
+function computeStageFilterCss(
+  preset: StageColorFilter,
+  intensity: number
+): string | undefined {
+  const s = Math.max(0, Math.min(1, intensity));
+  if (preset === 'raw' || s <= 0.01) return undefined;
+
+  if (preset === 'kage') {
+    const contrast = (1 + 0.14 * s).toFixed(3);
+    const saturate = (1 - 0.56 * s).toFixed(3);
+    const brightness = (1 - 0.15 * s).toFixed(3);
+    return `contrast(${contrast}) saturate(${saturate}) brightness(${brightness})`;
+  }
+  if (preset === 'sakura') {
+    const contrast = (1 + 0.04 * s).toFixed(3);
+    const saturate = (1 + 0.08 * s).toFixed(3);
+    const brightness = (1 + 0.04 * s).toFixed(3);
+    return `contrast(${contrast}) saturate(${saturate}) brightness(${brightness})`;
+  }
+  if (preset === 'noir') {
+    const grayscale = s.toFixed(3);
+    const contrast = (1 + 0.22 * s).toFixed(3);
+    const brightness = (1 - 0.16 * s).toFixed(3);
+    return `grayscale(${grayscale}) contrast(${contrast}) brightness(${brightness})`;
+  }
+  // matte
+  const contrast = (1 - 0.08 * s).toFixed(3);
+  const saturate = (1 - 0.34 * s).toFixed(3);
+  const brightness = (1 + 0.08 * s).toFixed(3);
+  return `contrast(${contrast}) saturate(${saturate}) brightness(${brightness})`;
+}
 
 type StageViewMode = 'auto' | 'mobile' | 'web';
 
@@ -91,6 +162,10 @@ export function StagePanel({
   onChangeVisualizerStyle,
   colorFilter,
   onChangeColorFilter,
+  filterIntensity,
+  onChangeFilterIntensity,
+  filterPulse,
+  onToggleFilterPulse,
   visualizerOpacity,
   onChangeVisualizerOpacity,
   lowPowerFps,
@@ -106,12 +181,15 @@ export function StagePanel({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const backdropVideoRef = useRef<HTMLVideoElement | null>(null);
+  const pulseGlowRef = useRef<HTMLDivElement | null>(null);
+  const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isCssFullscreenFallback, setIsCssFullscreenFallback] = useState(false);
   const [stageViewMode, setStageViewMode] = useState<StageViewMode>(readSavedViewMode);
   const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
@@ -122,12 +200,13 @@ export function StagePanel({
     stageViewMode === 'mobile' || (stageViewMode === 'auto' && isPortraitSource);
   const portraitAspectClass =
     stageViewMode === 'mobile' ? 'aspect-[9/16]' : getPortraitAspectClass(videoDims);
-  const mediaFilterClass =
-    colorFilter === 'kage'
-      ? '[filter:contrast(1.1)_saturate(0.45)_brightness(0.84)]'
-      : colorFilter === 'noir'
-      ? '[filter:grayscale(1)_contrast(1.16)_brightness(0.82)]'
-      : '';
+  const clampedIntensity = Math.max(0, Math.min(1, filterIntensity));
+  const mediaFilterCss = useMemo(
+    () => computeStageFilterCss(colorFilter, clampedIntensity),
+    [colorFilter, clampedIntensity]
+  );
+  const activeFilterMeta =
+    FILTER_OPTIONS.find((opt) => opt.id === colorFilter) || FILTER_OPTIONS[0];
 
   // Resolve private GitHub or Google Drive video URLs if needed
   useEffect(() => {
@@ -223,9 +302,9 @@ export function StagePanel({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Auto-hide controls in fullscreen after idle
+  // Auto-hide controls in fullscreen after idle (kept visible while adjusting filter menu)
   useEffect(() => {
-    if (!inFullscreen) {
+    if (!inFullscreen || filterMenuOpen) {
       setIdleHidden(false);
       return;
     }
@@ -244,7 +323,75 @@ export function StagePanel({
       window.removeEventListener('touchstart', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, [inFullscreen]);
+  }, [inFullscreen, filterMenuOpen]);
+
+  // Close desktop filter popover on outside click or Escape
+  useEffect(() => {
+    if (!filterMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target as Node)) {
+        setFilterMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFilterMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [filterMenuOpen]);
+
+  // Audio-reactive filter pulse (GPU compositor opacity + scale only, zero React re-renders)
+  useEffect(() => {
+    const glowEl = pulseGlowRef.current;
+    if (!glowEl) return;
+
+    if (!isPlaying || !filterPulse || colorFilter === 'raw' || clampedIntensity <= 0.01) {
+      glowEl.style.opacity = '0';
+      glowEl.style.transform = 'scale(1)';
+      return;
+    }
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      glowEl.style.opacity = String((0.18 * clampedIntensity).toFixed(3));
+      glowEl.style.transform = 'scale(1)';
+      return;
+    }
+
+    const freqBuffer = new Uint8Array(new ArrayBuffer(128));
+    let rafId = 0;
+    let lastTime = 0;
+    let smoothedBass = 0;
+    const minFrameMs = lowPowerFps ? 33 : 16;
+
+    const tick = (now: number) => {
+      rafId = window.requestAnimationFrame(tick);
+      if (now - lastTime < minFrameMs) return;
+      lastTime = now;
+
+      audioEngine.getFrequencyData(freqBuffer);
+      let bassSum = 0;
+      for (let i = 0; i < 10; i++) bassSum += freqBuffer[i];
+      const bassEnergy = bassSum / (10 * 255);
+
+      smoothedBass += (bassEnergy - smoothedBass) * (bassEnergy > smoothedBass ? 0.36 : 0.14);
+      const pulseStrength = Math.min(1, smoothedBass * 1.35) * clampedIntensity;
+
+      glowEl.style.opacity = (0.04 + pulseStrength * 0.72).toFixed(3);
+      glowEl.style.transform = `scale(${(1 + pulseStrength * 0.025).toFixed(4)})`;
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [isPlaying, filterPulse, colorFilter, clampedIntensity, lowPowerFps]);
 
   // Allow Escape to exit mobile/CSS fullscreen fallback
   useEffect(() => {
@@ -371,7 +518,8 @@ export function StagePanel({
               playsInline
               aria-hidden="true"
               data-stage-surface="true"
-              className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl ${mediaFilterClass}`}
+              style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
             />
           ) : activeVisual.kind === 'gif' ? (
             <GifLoopPlayer
@@ -380,7 +528,8 @@ export function StagePanel({
               alt=""
               ariaHidden
               speed={videoSpeed}
-              className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl ${mediaFilterClass}`}
+              style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
             />
           ) : (
             <img
@@ -389,7 +538,8 @@ export function StagePanel({
               aria-hidden="true"
               referrerPolicy="no-referrer"
               data-stage-surface="true"
-              className={`pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl ${mediaFilterClass}`}
+              style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
+              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
             />
           )
         )}
@@ -440,7 +590,8 @@ export function StagePanel({
                     'Video stream could not be decoded. Make sure the file is a direct MP4, WebM, or GIF link.'
                   );
                 }}
-                className={`h-full w-full object-cover transition-[filter] duration-300 ${mediaFilterClass}`}
+                style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
+                className="h-full w-full object-cover transition-[filter] duration-200"
               />
             )
           ) : videoError ? (
@@ -466,7 +617,8 @@ export function StagePanel({
                   setVideoDims(null);
                   setImgFailed(true);
                 }}
-                className={`h-full w-full object-cover transition-[filter] duration-300 ${mediaFilterClass}`}
+                style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
+                className="h-full w-full object-cover transition-[filter] duration-200"
               />
             ) : (
               <img
@@ -484,7 +636,8 @@ export function StagePanel({
                   setVideoDims(null);
                   setImgFailed(true);
                 }}
-                className={`animate-backdrop-drift h-full w-full object-cover transition-[filter] duration-300 ${mediaFilterClass}`}
+                style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
+                className="animate-backdrop-drift h-full w-full object-cover transition-[filter] duration-200"
               />
             )
           ) : (
@@ -496,29 +649,68 @@ export function StagePanel({
             </div>
           )}
 
-          {/* Brand Color Grade Filter Layers (obsidian shadow + sakura rose tint) */}
-          {colorFilter === 'kage' && !videoError && !imgFailed && (
+          {/* Brand Color Grade Overlay Layers scaled smoothly by filterIntensity */}
+          {colorFilter === 'kage' && !videoError && !imgFailed && clampedIntensity > 0.01 && (
             <>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-80 mix-blend-color bg-[linear-gradient(155deg,rgba(255,234,242,0.72)_0%,rgba(232,184,196,0.92)_52%,rgba(36,18,24,0.95)_100%)]"
+                style={{ opacity: 0.82 * clampedIntensity }}
+                className="pointer-events-none absolute inset-0 mix-blend-color bg-[linear-gradient(155deg,rgba(255,234,242,0.75)_0%,rgba(232,184,196,0.92)_52%,rgba(36,18,24,0.95)_100%)]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 opacity-60 mix-blend-soft-light bg-[radial-gradient(circle_at_50%_42%,rgba(255,234,242,0.45),rgba(14,8,11,0.78)_78%)]"
+                style={{ opacity: 0.62 * clampedIntensity }}
+                className="pointer-events-none absolute inset-0 mix-blend-soft-light bg-[radial-gradient(circle_at_50%_42%,rgba(255,234,242,0.48),rgba(14,8,11,0.78)_78%)]"
               />
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(232,184,196,0.08)_28%,rgba(0,0,0,0.56)_100%)]"
+                style={{ opacity: clampedIntensity }}
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(232,184,196,0.08)_28%,rgba(0,0,0,0.58)_100%)]"
               />
             </>
           )}
-          {colorFilter === 'noir' && !videoError && !imgFailed && (
+          {colorFilter === 'sakura' && !videoError && !imgFailed && clampedIntensity > 0.01 && (
+            <>
+              <div
+                aria-hidden="true"
+                style={{ opacity: 0.85 * clampedIntensity }}
+                className="pointer-events-none absolute inset-0 mix-blend-screen bg-[linear-gradient(145deg,rgba(255,234,242,0.24)_0%,rgba(232,184,196,0.2)_52%,rgba(20,10,14,0.08)_100%)]"
+              />
+              <div
+                aria-hidden="true"
+                style={{ opacity: 0.68 * clampedIntensity }}
+                className="pointer-events-none absolute inset-0 mix-blend-soft-light bg-[radial-gradient(circle_at_50%_40%,rgba(255,234,242,0.42),transparent_76%)]"
+              />
+            </>
+          )}
+          {colorFilter === 'noir' && !videoError && !imgFailed && clampedIntensity > 0.01 && (
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(245,242,240,0.03)_30%,rgba(0,0,0,0.62)_100%)]"
+              style={{ opacity: clampedIntensity }}
+              className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(245,242,240,0.04)_28%,rgba(232,184,196,0.12)_68%,rgba(0,0,0,0.68)_100%)]"
             />
           )}
+          {colorFilter === 'matte' && !videoError && !imgFailed && clampedIntensity > 0.01 && (
+            <>
+              <div
+                aria-hidden="true"
+                style={{ opacity: 0.72 * clampedIntensity }}
+                className="pointer-events-none absolute inset-0 mix-blend-lighten bg-[linear-gradient(180deg,rgba(232,184,196,0.12)_0%,rgba(36,24,29,0.28)_100%)]"
+              />
+              <div
+                aria-hidden="true"
+                style={{ opacity: clampedIntensity }}
+                className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,transparent_45%,rgba(0,0,0,0.42)_100%)]"
+              />
+            </>
+          )}
+
+          {/* Audio-Reactive Beat Pulse Rim & Soft Bloom Layer */}
+          <div
+            ref={pulseGlowRef}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 opacity-0 mix-blend-screen transition-none bg-[radial-gradient(circle_at_50%_46%,rgba(255,234,242,0.14)_0%,rgba(232,184,196,0.06)_52%,rgba(232,184,196,0.34)_100%)]"
+          />
 
           {/* Audio-Reactive Canvas Visualizer Overlay (auto-adapts to frame dimensions) */}
           <VisualizerCanvas
@@ -731,31 +923,102 @@ export function StagePanel({
             </div>
           </div>
 
-          {/* Visualizer Engine Switcher, Color Filter & Opacity (Desktop/Tablet overlay; rendered below video on mobile) */}
+          {/* Visualizer Engine Switcher, Color Filter Popover & Opacity (Desktop/Tablet overlay; rendered below video on mobile) */}
           <div
             onClick={(e) => e.stopPropagation()}
             className="hidden flex-wrap items-center gap-2 sm:flex sm:justify-end"
           >
-            <div
-              role="group"
-              aria-label="Color filter"
-              className="flex items-center gap-0.5 rounded-lg border border-[var(--border)] bg-black/70 p-1 backdrop-blur-sm"
-            >
-              {FILTER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  title={opt.title}
-                  onClick={() => onChangeColorFilter(opt.id)}
-                  className={`rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    colorFilter === opt.id
-                      ? 'bg-[var(--rose)] text-black'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
+            {/* Color Filter Popover */}
+            <div ref={filterMenuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setFilterMenuOpen((open) => !open)}
+                aria-expanded={filterMenuOpen}
+                aria-label="Stage color filter options"
+                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  filterMenuOpen || colorFilter !== 'raw'
+                    ? 'border-[var(--rose)]/70 bg-black/75 text-[var(--pink)] hover:border-[var(--rose)]'
+                    : 'border-[var(--border)] bg-black/70 text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--rose)]" />
+                <span>{activeFilterMeta.shortLabel}</span>
+                {colorFilter !== 'raw' && (
+                  <span className="font-mono text-[11px] tabular-nums text-[var(--muted)]">
+                    {Math.round(clampedIntensity * 100)}%
+                  </span>
+                )}
+              </button>
+
+              {filterMenuOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Stage color filter settings"
+                  className="absolute right-0 bottom-full z-40 mb-2 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 p-3.5 shadow-2xl backdrop-blur-md"
                 >
-                  {opt.label}
-                </button>
-              ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--text)]">
+                      Stage Color Filter
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onToggleFilterPulse}
+                      disabled={colorFilter === 'raw'}
+                      aria-pressed={filterPulse && colorFilter !== 'raw'}
+                      title="Pulse subtle rose glow with audio bass"
+                      className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                        filterPulse && colorFilter !== 'raw'
+                          ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <Activity className="h-3 w-3" />
+                      <span>Beat Pulse</span>
+                    </button>
+                  </div>
+
+                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                    {FILTER_OPTIONS.map((opt) => {
+                      const isActive = colorFilter === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          title={opt.title}
+                          onClick={() => onChangeColorFilter(opt.id)}
+                          className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                            opt.id === 'raw' ? 'col-span-2 text-center' : ''
+                          } ${
+                            isActive
+                              ? 'border-[var(--rose)] bg-[var(--rose)] text-black'
+                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]/85 hover:border-[var(--rose)]/50 hover:text-[var(--pink)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between gap-3">
+                    <span className="text-[11px] text-[var(--muted)]">Filter Strength</span>
+                    <span className="font-mono text-[11px] tabular-nums text-[var(--pink)]">
+                      {colorFilter === 'raw' ? 'Off' : `${Math.round(clampedIntensity * 100)}%`}
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={1}
+                    step={0.05}
+                    disabled={colorFilter === 'raw'}
+                    value={clampedIntensity}
+                    onChange={(e) => onChangeFilterIntensity(parseFloat(e.target.value))}
+                    aria-label="Filter strength"
+                    className="kuro-slider mt-1.5 w-full disabled:opacity-40"
+                  />
+                </div>
+              )}
             </div>
 
             <div
@@ -798,7 +1061,7 @@ export function StagePanel({
         </div>
       </div>
 
-      {/* Dedicated Mobile Visualizer Controls Strip (keeps mobile video frame unobstructed) */}
+      {/* Dedicated Mobile Visualizer & Filter Controls Strip (keeps mobile video frame unobstructed) */}
       <div className="flex flex-col gap-2 sm:hidden">
         <div
           role="group"
@@ -821,11 +1084,11 @@ export function StagePanel({
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--text)]">
+        <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 text-xs text-[var(--text)]">
           <div
             role="group"
             aria-label="Mobile stage color filter"
-            className="flex items-center gap-0.5 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 shrink-0"
+            className="flex items-center gap-1 overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
           >
             {FILTER_OPTIONS.map((opt) => (
               <button
@@ -833,20 +1096,58 @@ export function StagePanel({
                 type="button"
                 title={opt.title}
                 onClick={() => onChangeColorFilter(opt.id)}
-                className={`rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`flex-1 rounded px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   colorFilter === opt.id
                     ? 'bg-[var(--rose)] text-black'
                     : 'text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
-                {opt.label}
+                {opt.shortLabel}
               </button>
             ))}
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+            {colorFilter !== 'raw' && (
+              <div className="flex flex-1 items-center gap-2 min-w-[140px]">
+                <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">Strength</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={clampedIntensity}
+                  onChange={(e) => onChangeFilterIntensity(parseFloat(e.target.value))}
+                  aria-label="Mobile filter strength"
+                  className="kuro-slider flex-1 max-w-[120px]"
+                />
+                <span className="font-mono text-[11px] tabular-nums text-[var(--pink)]">
+                  {Math.round(clampedIntensity * 100)}%
+                </span>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleFilterPulse}
+              disabled={colorFilter === 'raw'}
+              aria-pressed={filterPulse && colorFilter !== 'raw'}
+              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 ${
+                filterPulse && colorFilter !== 'raw'
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
+              }`}
+            >
+              <Activity className="h-3 w-3" />
+              <span>Pulse</span>
+            </button>
+          </div>
+
           {visualizerStyle !== 'off' && (
-            <div className="flex flex-1 items-center justify-end gap-2 min-w-[130px]">
-              <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">Overlay</span>
+            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 px-0.5">
+              <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">
+                Visualizer Overlay
+              </span>
               <input
                 type="range"
                 min={0.2}
@@ -855,7 +1156,7 @@ export function StagePanel({
                 value={visualizerOpacity}
                 onChange={(e) => onChangeVisualizerOpacity(parseFloat(e.target.value))}
                 aria-label="Visualizer overlay opacity"
-                className="kuro-slider flex-1 max-w-[140px]"
+                className="kuro-slider flex-1 max-w-[160px]"
               />
             </div>
           )}

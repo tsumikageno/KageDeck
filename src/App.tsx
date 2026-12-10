@@ -63,6 +63,8 @@ interface StoredPrefs {
   activeVisualId?: string;
   visualizerStyle?: VisualizerStyle;
   colorFilter?: StageColorFilter;
+  filterIntensity?: number;
+  filterPulse?: boolean;
   visualizerOpacity?: number;
   lowPowerFps?: boolean;
   videoSpeed?: number;
@@ -83,12 +85,12 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
-  id: 'dir-vid:/media/video/zero_two.gif',
-  title: 'Zero Two',
-  kind: 'gif',
-  url: '/media/video/zero_two.gif',
+  id: 'dir-vid:/media/video/Selena Dance.mp4',
+  title: 'Selena Dance',
+  kind: 'video',
+  url: '/media/video/Selena Dance.mp4',
   source: 'local',
-  format: 'GIF',
+  format: 'MP4',
 };
 
 export default function App() {
@@ -137,7 +139,7 @@ export default function App() {
 
   const defaultVisual = useMemo(
     () =>
-      directoryVideos.find((v) => v.id.endsWith('/zero_two.gif')) ||
+      directoryVideos.find((v) => v.id.endsWith('/Selena Dance.mp4')) ||
       directoryVideos[0] ||
       FALLBACK_DEFAULT_VISUAL,
     [directoryVideos]
@@ -152,20 +154,30 @@ export default function App() {
 
   const [activeVisualId, setActiveVisualId] = useState<string>(() => {
     const dirVideos = getDirectoryVideoLoops();
-    const zeroTwo =
-      dirVideos.find((v) => v.id.endsWith('/zero_two.gif')) ||
+    const selenaDance =
+      dirVideos.find((v) => v.id.endsWith('/Selena Dance.mp4')) ||
       dirVideos[0] ||
       FALLBACK_DEFAULT_VISUAL;
-    if (initialPrefs.activeVisualId && !initialPrefs.activeVisualId.startsWith('preset:')) {
+    if (
+      initialPrefs.activeVisualId &&
+      !initialPrefs.activeVisualId.startsWith('preset:') &&
+      !initialPrefs.activeVisualId.endsWith('/zero_two.gif')
+    ) {
       return initialPrefs.activeVisualId;
     }
-    return zeroTwo.id;
+    return selenaDance.id;
   });
   const [visualizerStyle, setVisualizerStyle] = useState<VisualizerStyle>(
     initialPrefs.visualizerStyle || 'horizon'
   );
   const [colorFilter, setColorFilter] = useState<StageColorFilter>(
     initialPrefs.colorFilter || 'kage'
+  );
+  const [filterIntensity, setFilterIntensity] = useState<number>(
+    initialPrefs.filterIntensity ?? 0.85
+  );
+  const [filterPulse, setFilterPulse] = useState<boolean>(
+    initialPrefs.filterPulse ?? true
   );
   const [visualizerOpacity, setVisualizerOpacity] = useState<number>(
     initialPrefs.visualizerOpacity ?? 0.85
@@ -257,6 +269,8 @@ export default function App() {
         activeVisualId,
         visualizerStyle,
         colorFilter,
+        filterIntensity,
+        filterPulse,
         visualizerOpacity,
         lowPowerFps,
         videoSpeed,
@@ -274,6 +288,8 @@ export default function App() {
     activeVisualId,
     visualizerStyle,
     colorFilter,
+    filterIntensity,
+    filterPulse,
     visualizerOpacity,
     lowPowerFps,
     videoSpeed,
@@ -1088,6 +1104,10 @@ export default function App() {
               onChangeVisualizerStyle={setVisualizerStyle}
               colorFilter={colorFilter}
               onChangeColorFilter={setColorFilter}
+              filterIntensity={filterIntensity}
+              onChangeFilterIntensity={setFilterIntensity}
+              filterPulse={filterPulse}
+              onToggleFilterPulse={() => setFilterPulse((v) => !v)}
               visualizerOpacity={visualizerOpacity}
               onChangeVisualizerOpacity={setVisualizerOpacity}
               lowPowerFps={lowPowerFps}

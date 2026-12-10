@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 interface WebCodecsImageDecoder {
   tracks: {
@@ -28,6 +28,7 @@ interface GifLoopPlayerProps {
   alt: string;
   speed: number;
   className?: string;
+  style?: CSSProperties;
   ariaHidden?: boolean;
   onDimensions?: (dims: { width: number; height: number }) => void;
   onError?: () => void;
@@ -38,6 +39,7 @@ export function GifLoopPlayer({
   alt,
   speed,
   className = '',
+  style,
   ariaHidden = false,
   onDimensions,
   onError,
@@ -190,6 +192,7 @@ export function GifLoopPlayer({
         data-stage-surface="true"
         aria-label={ariaHidden ? undefined : alt}
         aria-hidden={ariaHidden}
+        style={style}
         className={`${className} ${useCanvas ? 'block' : 'hidden'}`}
       />
       {!useCanvas && (
@@ -199,6 +202,7 @@ export function GifLoopPlayer({
           alt={ariaHidden ? '' : alt}
           aria-hidden={ariaHidden}
           referrerPolicy="no-referrer"
+          style={style}
           onLoad={(e) => {
             const el = e.currentTarget;
             if (el.naturalWidth > 0 && el.naturalHeight > 0) {
