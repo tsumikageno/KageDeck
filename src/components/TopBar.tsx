@@ -16,7 +16,7 @@ export function TopBar({ onNavigate, onOpenConnect }: TopBarProps) {
           }}
           className="font-display text-lg font-bold tracking-tight text-[var(--text)] whitespace-nowrap shrink-0"
         >
-          KuroDeck
+          KageDeck
         </a>
 
         {/* Zone 2: 4 concise single-line nav links */}

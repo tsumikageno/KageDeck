@@ -1,4 +1,4 @@
-# KuroDeck
+# KageDeck
 
 A dark gaming background music player and looping video visualizer designed for desktop second-monitor setups and mobile viewing. Stream audio and looping video files directly from any GitHub repository or drop them straight into the repository's local media folders.
 
@@ -8,7 +8,7 @@ A dark gaming background music player and looping video visualizer designed for 
 - **Direct Directory Uploads**: Drop audio and video loop files directly into `media/audio/` and `media/video/` to have them bundled and listed automatically.
 - **Looping Video & Scene Stage**: Play uploaded `.mp4`, `.webm`, or `.mov` video loops continuously behind the visualizer with adjustable loop speed (`0.5×` – `1.25×`), Theater fullscreen mode, and built-in atmospheric scenes.
 - **Audio-Reactive Visualizers**: Real-time Web Audio API FFT analysis powering four visualizer modes (`Horizon`, `Orbital`, `Grid`, `Particles`) plus a `Clean` video-only mode, adjustable overlay opacity, and a `30 FPS` eco cap.
-- **Mobile Video Stage**: Edge-to-edge mobile framing with a `4:5` / `9:16` / `16:9` aspect toggle, tap-to-hide controls, and quick switching between your track queue and visual loops.
+- **Adaptive Mobile & Web Video Stage**: `Auto / Mobile / Web` toggle that detects vertical phone videos vs. widescreen clips and automatically adapts both the stage framing (`9:16` or `16:9`) and visualizer canvas proportions, with tap-to-hide controls.
 - **Built-in Soundscapes & Controls**: Includes three real-time synthesized ambient soundscapes out of the box, drag-and-drop local file support, favorites, shuffle/loop modes, bass boost, and a sleep timer.
 
 ## Uploading Media Directly to the Directory
