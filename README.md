@@ -36,7 +36,8 @@ Files added here are automatically discovered in the player queue and visual loo
 | `Space` | Play or pause current track |
 | `N` / `→` | Next track |
 | `P` / `←` | Previous track |
-| `F` | Toggle Theater fullscreen stage |
+| `T` | Toggle Theater mode (wide stage) |
+| `F` | Toggle Fullscreen stage |
 | `M` | Mute or unmute |
 | `S` | Toggle shuffle |
 | `L` | Cycle loop mode (`All` / `One` / `Off`) |

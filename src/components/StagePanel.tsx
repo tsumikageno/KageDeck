@@ -6,11 +6,9 @@ import {
   Monitor,
   Pause,
   Play,
-  Plus,
+  RectangleHorizontal,
   Smartphone,
   Sparkles,
-  Trash2,
-  Upload,
 } from 'lucide-react';
 import type {
   AudioTrack,
@@ -21,19 +19,14 @@ import type {
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from '../utils/githubLoader';
 import { fetchDriveMediaBlobUrl } from '../utils/googleDrive';
 import { GifLoopPlayer } from './GifLoopPlayer';
-import { getSourceLabel, SourceIcon } from './SourceIcon';
+import { SourceIcon } from './SourceIcon';
 import { VisualizerCanvas } from './VisualizerCanvas';
 
 interface StagePanelProps {
   currentTrack: AudioTrack | null;
   isPlaying: boolean;
   onTogglePlay: () => void;
-  visualLoops: VideoLoopItem[];
   activeVisual: VideoLoopItem;
-  onSelectVisual: (item: VideoLoopItem) => void;
-  onAddVideoUrl: (url: string, title?: string) => void;
-  onUploadLocalVideo: (file: File) => void;
-  onDeleteCustomVisual: (id: string) => void;
   visualizerStyle: VisualizerStyle;
   onChangeVisualizerStyle: (style: VisualizerStyle) => void;
   colorFilter: StageColorFilter;
@@ -44,10 +37,11 @@ interface StagePanelProps {
   onToggleLowPowerFps: () => void;
   videoSpeed: number;
   onChangeVideoSpeed: (rate: number) => void;
+  isTheaterMode: boolean;
+  onToggleTheaterMode: () => void;
+  onSetTheaterMode: (enabled: boolean) => void;
   githubToken: string;
   driveToken?: string | null;
-  loopsSectionRef: React.RefObject<HTMLDivElement | null>;
-  hideLoopsOnMobile?: boolean;
 }
 
 const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
@@ -92,12 +86,7 @@ export function StagePanel({
   currentTrack,
   isPlaying,
   onTogglePlay,
-  visualLoops,
   activeVisual,
-  onSelectVisual,
-  onAddVideoUrl,
-  onUploadLocalVideo,
-  onDeleteCustomVisual,
   visualizerStyle,
   onChangeVisualizerStyle,
   colorFilter,
@@ -108,18 +97,18 @@ export function StagePanel({
   onToggleLowPowerFps,
   videoSpeed,
   onChangeVideoSpeed,
+  isTheaterMode,
+  onToggleTheaterMode,
+  onSetTheaterMode,
   githubToken,
   driveToken,
-  loopsSectionRef,
-  hideLoopsOnMobile = false,
 }: StagePanelProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const backdropVideoRef = useRef<HTMLVideoElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [isTheaterFallback, setIsTheaterFallback] = useState(false);
+  const [isCssFullscreenFallback, setIsCssFullscreenFallback] = useState(false);
   const [stageViewMode, setStageViewMode] = useState<StageViewMode>(readSavedViewMode);
   const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
@@ -127,11 +116,7 @@ export function StagePanel({
   const [videoError, setVideoError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
 
-  const [showUrlForm, setShowUrlForm] = useState(false);
-  const [videoUrlInput, setVideoUrlInput] = useState('');
-  const [videoTitleInput, setVideoTitleInput] = useState('');
-
-  const inExpandedTheater = isFullscreen || isTheaterFallback;
+  const inFullscreen = isFullscreen || isCssFullscreenFallback;
   const isPortraitSource = videoDims ? videoDims.height > videoDims.width : false;
   const effectivePortrait =
     stageViewMode === 'mobile' || (stageViewMode === 'auto' && isPortraitSource);
@@ -238,9 +223,9 @@ export function StagePanel({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Auto-hide controls in fullscreen / theater mode after idle
+  // Auto-hide controls in fullscreen after idle
   useEffect(() => {
-    if (!inExpandedTheater) {
+    if (!inFullscreen) {
       setIdleHidden(false);
       return;
     }
@@ -259,21 +244,21 @@ export function StagePanel({
       window.removeEventListener('touchstart', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, [inExpandedTheater]);
+  }, [inFullscreen]);
 
-  // Allow Escape to exit mobile/CSS theater fallback
+  // Allow Escape to exit mobile/CSS fullscreen fallback
   useEffect(() => {
-    if (!isTheaterFallback) return;
+    if (!isCssFullscreenFallback) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsTheaterFallback(false);
+      if (e.key === 'Escape') setIsCssFullscreenFallback(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [isTheaterFallback]);
+  }, [isCssFullscreenFallback]);
 
   const toggleFullscreen = async () => {
-    if (isTheaterFallback) {
-      setIsTheaterFallback(false);
+    if (isCssFullscreenFallback) {
+      setIsCssFullscreenFallback(false);
       return;
     }
     if (document.fullscreenElement === stageRef.current) {
@@ -285,10 +270,53 @@ export function StagePanel({
         await stageRef.current.requestFullscreen();
         return;
       } catch {
-        // Fall back to fixed viewport theater mode (common on iOS Safari)
+        // Fall back to fixed viewport fullscreen (common on iOS Safari)
       }
     }
-    setIsTheaterFallback(true);
+    setIsCssFullscreenFallback(true);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'f' || e.key === 'F') {
+        e.preventDefault();
+        if (isCssFullscreenFallback) {
+          setIsCssFullscreenFallback(false);
+        } else if (document.fullscreenElement === stageRef.current) {
+          void document.exitFullscreen().catch(() => {});
+        } else if (stageRef.current?.requestFullscreen) {
+          void stageRef.current.requestFullscreen().catch(() => {
+            setIsCssFullscreenFallback(true);
+          });
+        } else {
+          setIsCssFullscreenFallback(true);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isCssFullscreenFallback]);
+
+  const handleTheaterButtonClick = async () => {
+    if (inFullscreen) {
+      if (document.fullscreenElement === stageRef.current) {
+        await document.exitFullscreen().catch(() => {});
+      }
+      setIsCssFullscreenFallback(false);
+      onSetTheaterMode(true);
+      return;
+    }
+    onToggleTheaterMode();
   };
 
   const handleChangeViewMode = (mode: StageViewMode) => {
@@ -300,30 +328,31 @@ export function StagePanel({
     }
   };
 
-  const handleUrlSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = videoUrlInput.trim();
-    if (!trimmed) return;
-    onAddVideoUrl(trimmed, videoTitleInput.trim() || undefined);
-    setVideoUrlInput('');
-    setVideoTitleInput('');
-    setShowUrlForm(false);
-  };
-
   return (
     <section id="stage" className="flex flex-col gap-3 sm:gap-5">
-      {/* Looping Visual & Visualizer Stage (adapts to Mobile 9:16 or Web 16:9) */}
+      {/* Looping Visual & Visualizer Stage (Default, Theater Mode, or Fullscreen) */}
       <div
         ref={stageRef}
         onClick={(e) => {
-          // On mobile/touch or theater mode, tapping the backdrop toggles HUD visibility
+          // On mobile/touch or fullscreen mode, tapping the backdrop toggles HUD visibility
           if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.stageSurface) {
             setIdleHidden((prev) => !prev);
           }
         }}
+        onDoubleClick={(e) => {
+          if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.stageSurface) {
+            void toggleFullscreen();
+          }
+        }}
         className={`group relative flex items-center justify-center overflow-hidden bg-[var(--bg)] ${
-          inExpandedTheater
+          inFullscreen
             ? 'fixed inset-0 z-50 h-[100dvh] w-screen rounded-none border-none'
+            : isTheaterMode
+            ? `w-full rounded-none border-y border-[var(--border)] bg-black ${
+                effectivePortrait
+                  ? 'h-[62dvh] min-h-[340px] sm:h-[74dvh] max-h-[820px]'
+                  : 'h-[52dvh] min-h-[280px] sm:h-[72dvh] sm:min-h-[420px] max-h-[820px]'
+              }`
             : `-mx-3 border-y border-[var(--border)] sm:mx-0 sm:aspect-video sm:w-full sm:rounded-xl sm:border ${
                 effectivePortrait ? `${portraitAspectClass} max-h-[72dvh] sm:max-h-none` : 'aspect-video'
               }`
@@ -371,6 +400,8 @@ export function StagePanel({
           className={`relative overflow-hidden bg-black ${
             effectivePortrait
               ? `h-full max-w-full ${portraitAspectClass} shadow-[0_0_40px_rgba(0,0,0,0.85)] sm:border-x sm:border-[var(--border)]/70`
+              : isTheaterMode && !inFullscreen
+              ? 'mx-auto h-full max-w-full aspect-video'
               : 'h-full w-full'
           }`}
         >
@@ -601,12 +632,32 @@ export function StagePanel({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
+                void handleTheaterButtonClick();
+              }}
+              aria-label={isTheaterMode && !inFullscreen ? 'Exit theater mode' : 'Theater mode'}
+              aria-pressed={isTheaterMode && !inFullscreen}
+              title={isTheaterMode && !inFullscreen ? 'Default view (T)' : 'Theater mode (T)'}
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                isTheaterMode && !inFullscreen
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-black/65 text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)]'
+              }`}
+            >
+              <RectangleHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Theater</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
                 void toggleFullscreen();
               }}
-              aria-label={inExpandedTheater ? 'Exit fullscreen stage' : 'Enter fullscreen stage'}
+              aria-label={inFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              title={inFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'}
               className="flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-black/65 px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {inExpandedTheater ? (
+              {inFullscreen ? (
                 <>
                   <Minimize2 className="h-3.5 w-3.5" />
                   <span>Exit</span>
@@ -614,7 +665,7 @@ export function StagePanel({
               ) : (
                 <>
                   <Maximize2 className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Theater</span>
+                  <span className="hidden md:inline">Fullscreen</span>
                 </>
               )}
             </button>
@@ -835,211 +886,6 @@ export function StagePanel({
             </div>
           </div>
         )}
-      </div>
-
-      {/* Looping Video & Backdrop Selector Strip */}
-      <div
-        ref={loopsSectionRef}
-        id="loops"
-        className={`rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 ${
-          hideLoopsOnMobile ? 'hidden lg:block' : 'block'
-        }`}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-sm font-semibold text-[var(--text)]">
-              Looping Visualizer Videos &amp; Scenes
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Plays continuously in loop behind the audio visualizer. Supports MP4, WebM, and animated GIFs
-              from GitHub, Google Drive, Local Folders, Dropbox / R2 / S3 links, or uploads.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {(activeVisual.kind === 'video' || activeVisual.kind === 'gif') && (
-              <div
-                role="group"
-                aria-label="Loop playback speed"
-                className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5"
-              >
-                {[0.5, 0.75, 1, 1.25].map((rate) => (
-                  <button
-                    key={rate}
-                    type="button"
-                    onClick={() => onChangeVideoSpeed(rate)}
-                    className={`rounded-md px-2 py-1 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      videoSpeed === rate
-                        ? 'bg-[var(--card)] text-[var(--pink)]'
-                        : 'text-[var(--muted)] hover:text-[var(--text)]'
-                    }`}
-                  >
-                    {rate}×
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowUrlForm((v) => !v)}
-              className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Add Video / GIF URL</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Upload Video / GIF</span>
-            </button>
-
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="video/mp4,video/webm,video/quicktime,video/*,image/gif,.gif"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) onUploadLocalVideo(file);
-                e.target.value = '';
-              }}
-            />
-          </div>
-        </div>
-
-        {/* Inline Add Video URL Form */}
-        {showUrlForm && (
-          <form
-            onSubmit={handleUrlSubmit}
-            className="mt-3 flex flex-col gap-2.5 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center"
-          >
-            <input
-              type="url"
-              required
-              value={videoUrlInput}
-              onChange={(e) => setVideoUrlInput(e.target.value)}
-              placeholder="https://raw.githubusercontent.com/user/repo/main/loop.mp4"
-              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
-            />
-            <input
-              type="text"
-              value={videoTitleInput}
-              onChange={(e) => setVideoTitleInput(e.target.value)}
-              placeholder="Optional title"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none sm:w-44"
-            />
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="submit"
-                className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
-              >
-                Save Loop
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowUrlForm(false)}
-                className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </form>
-        )}
-
-        {/* Loops Grid */}
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {visualLoops.map((item) => {
-            const isSelected = item.id === activeVisual.id;
-            const canDelete =
-              Boolean(item.localDbKey) || item.source === 'url' || item.source === 'cloud';
-            const requiresAuthThumb = item.source === 'gdrive' || Boolean(item.isPrivateRepo);
-
-            return (
-              <div
-                key={item.id}
-                className={`group relative overflow-hidden rounded-lg border transition-colors ${
-                  isSelected
-                    ? 'border-[var(--rose)] bg-black'
-                    : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--rose)]/50'
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => onSelectVisual(item)}
-                  className="block w-full text-left cursor-pointer"
-                >
-                  <div className="relative aspect-video w-full overflow-hidden bg-black">
-                    {requiresAuthThumb ? (
-                      <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[var(--card)] to-black">
-                        <SourceIcon
-                          source={item.source}
-                          cloudProvider={item.cloudProvider}
-                          className="h-6 w-6"
-                        />
-                        <span className="font-mono text-[10px] text-[var(--muted)]">
-                          {item.format}
-                        </span>
-                      </div>
-                    ) : item.kind === 'backdrop' || item.kind === 'gif' ? (
-                      <img
-                        src={item.url}
-                        alt={item.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                    ) : (
-                      <video
-                        src={item.url}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                    <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                  </div>
-
-                  <div className="px-2.5 py-2">
-                    <p className={`truncate text-xs font-medium ${isSelected ? 'text-[var(--pink)]' : 'text-[var(--text)]'}`}>
-                      {item.title}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-[11px] text-[var(--muted)]">
-                      <SourceIcon
-                        source={item.source}
-                        cloudProvider={item.cloudProvider}
-                        className="h-3 w-3"
-                      />
-                      <span className="truncate">
-                        {item.repoSlug || getSourceLabel(item.source, item.cloudProvider)}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="shrink-0">{item.format}</span>
-                    </p>
-                  </div>
-                </button>
-
-                {canDelete && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteCustomVisual(item.id);
-                    }}
-                    aria-label={`Remove ${item.title}`}
-                    className="absolute top-1.5 right-1.5 rounded-md bg-black/75 p-1.5 text-[var(--text)] opacity-90 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 hover:bg-red-600 hover:text-white cursor-pointer"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
       </div>
     </section>
   );

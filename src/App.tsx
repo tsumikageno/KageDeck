@@ -6,6 +6,7 @@ import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel } from './components/StagePanel';
 import { TopBar } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
+import { VisualLoopsPanel } from './components/VisualLoopsPanel';
 import type {
   AudioTrack,
   LoopMode,
@@ -65,6 +66,7 @@ interface StoredPrefs {
   visualizerOpacity?: number;
   lowPowerFps?: boolean;
   videoSpeed?: number;
+  theaterMode?: boolean;
   volume?: number;
   shuffle?: boolean;
   loopMode?: LoopMode;
@@ -172,6 +174,9 @@ export default function App() {
     initialPrefs.lowPowerFps ?? false
   );
   const [videoSpeed, setVideoSpeed] = useState<number>(initialPrefs.videoSpeed ?? 1);
+  const [isTheaterMode, setIsTheaterMode] = useState<boolean>(
+    initialPrefs.theaterMode ?? false
+  );
 
   const [volume, setVolume] = useState<number>(initialPrefs.volume ?? 0.78);
   const [muted, setMuted] = useState(false);
@@ -255,6 +260,7 @@ export default function App() {
         visualizerOpacity,
         lowPowerFps,
         videoSpeed,
+        theaterMode: isTheaterMode,
         volume,
         shuffle,
         loopMode,
@@ -271,6 +277,7 @@ export default function App() {
     visualizerOpacity,
     lowPowerFps,
     videoSpeed,
+    isTheaterMode,
     volume,
     shuffle,
     loopMode,
@@ -579,14 +586,13 @@ export default function App() {
         setLoopMode((m) => (m === 'all' ? 'one' : m === 'one' ? 'off' : 'all'));
       } else if (e.key === 'b' || e.key === 'B') {
         setBassBoost((b) => !b);
-      } else if (e.key === 'f' || e.key === 'F') {
-        const stageEl = document.querySelector('#stage > div');
-        if (stageEl) {
-          if (document.fullscreenElement) {
-            void document.exitFullscreen();
-          } else {
-            void stageEl.requestFullscreen().catch(() => {});
-          }
+      } else if (e.key === 't' || e.key === 'T') {
+        e.preventDefault();
+        if (document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+          setIsTheaterMode(true);
+        } else {
+          setIsTheaterMode((v) => !v);
         }
       }
     };
@@ -1064,19 +1070,20 @@ export default function App() {
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-[1440px] flex-1 px-3 pt-0 pb-5 sm:px-6 sm:py-5 lg:py-6">
-        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-8">
+      <main className="w-full flex-1 pb-5">
+        <div
+          className={
+            isTheaterMode
+              ? 'grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[1fr_minmax(0,min(62vw,920px))_minmax(0,min(31vw,460px))_1fr]'
+              : 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-12 lg:pt-6'
+          }
+        >
+          <div className={isTheaterMode ? 'lg:col-span-4' : 'lg:col-span-8'}>
             <StagePanel
               currentTrack={currentTrack}
               isPlaying={isPlaying}
               onTogglePlay={() => void handleTogglePlay()}
-              visualLoops={allVisualLoops}
               activeVisual={activeVisual}
-              onSelectVisual={(item) => setActiveVisualId(item.id)}
-              onAddVideoUrl={handleAddVideoUrl}
-              onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
-              onDeleteCustomVisual={handleDeleteCustomVisual}
               visualizerStyle={visualizerStyle}
               onChangeVisualizerStyle={setVisualizerStyle}
               colorFilter={colorFilter}
@@ -1087,40 +1094,49 @@ export default function App() {
               onToggleLowPowerFps={() => setLowPowerFps((v) => !v)}
               videoSpeed={videoSpeed}
               onChangeVideoSpeed={setVideoSpeed}
+              isTheaterMode={isTheaterMode}
+              onToggleTheaterMode={() => setIsTheaterMode((v) => !v)}
+              onSetTheaterMode={setIsTheaterMode}
               githubToken={githubToken}
               driveToken={driveToken}
-              loopsSectionRef={loopsSectionRef}
-              hideLoopsOnMobile={mobilePanel !== 'loops'}
             />
 
             {/* Mobile Panel Switcher beneath the Video Stage */}
-            <div className="mt-3 flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card)] p-1 lg:hidden">
-              <button
-                type="button"
-                onClick={() => setMobilePanel('queue')}
-                className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  mobilePanel === 'queue'
-                    ? 'bg-[var(--bg)] text-[var(--pink)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                Queue &amp; GitHub ({allTracks.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setMobilePanel('loops')}
-                className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                  mobilePanel === 'loops'
-                    ? 'bg-[var(--bg)] text-[var(--pink)]'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                Visual Loops ({allVisualLoops.length})
-              </button>
+            <div className={isTheaterMode ? 'px-3 sm:px-6 lg:hidden' : 'lg:hidden'}>
+              <div className="mt-3 flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setMobilePanel('queue')}
+                  className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    mobilePanel === 'queue'
+                      ? 'bg-[var(--bg)] text-[var(--pink)]'
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  Queue &amp; GitHub ({allTracks.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobilePanel('loops')}
+                  className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                    mobilePanel === 'loops'
+                      ? 'bg-[var(--bg)] text-[var(--pink)]'
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  Visual Loops ({allVisualLoops.length})
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className={`lg:col-span-4 ${mobilePanel !== 'queue' ? 'hidden lg:block' : 'block'}`}>
+          <div
+            className={`${mobilePanel !== 'queue' ? 'hidden lg:block' : 'block'} ${
+              isTheaterMode
+                ? 'px-3 sm:px-6 lg:px-0 lg:col-start-3 lg:col-span-1 lg:row-start-2'
+                : 'lg:col-start-9 lg:col-span-4 lg:row-start-1 lg:row-span-2'
+            }`}
+          >
             <LibraryPanel
               tracks={allTracks}
               currentTrackId={currentTrack?.id || null}
@@ -1152,6 +1168,26 @@ export default function App() {
               isSyncing={isSyncing}
               syncError={syncError}
               libraryRef={libraryRef}
+            />
+          </div>
+
+          <div
+            className={`${mobilePanel !== 'loops' ? 'hidden lg:block' : 'block'} ${
+              isTheaterMode
+                ? 'px-3 sm:px-6 lg:px-0 lg:col-start-2 lg:col-span-1 lg:row-start-2'
+                : 'lg:col-start-1 lg:col-span-8 lg:row-start-2'
+            }`}
+          >
+            <VisualLoopsPanel
+              visualLoops={allVisualLoops}
+              activeVisual={activeVisual}
+              onSelectVisual={(item) => setActiveVisualId(item.id)}
+              onAddVideoUrl={handleAddVideoUrl}
+              onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
+              onDeleteCustomVisual={handleDeleteCustomVisual}
+              videoSpeed={videoSpeed}
+              onChangeVideoSpeed={setVideoSpeed}
+              loopsSectionRef={loopsSectionRef}
             />
           </div>
         </div>
