@@ -163,7 +163,9 @@ export default function App() {
       !initialPrefs.activeVisualId.startsWith('preset:') &&
       !initialPrefs.activeVisualId.endsWith('/zero_two.gif')
     ) {
-      return initialPrefs.activeVisualId;
+      // Prefer new default if stored id points at missing/legacy visuals
+      const stillExists = dirVideos.some((v) => v.id === initialPrefs.activeVisualId);
+      if (stillExists) return initialPrefs.activeVisualId;
     }
     return preferred.id;
   });
@@ -208,60 +210,56 @@ export default function App() {
   const loopsSectionRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
 
-  const allTracks = useMemo(
-    () => [
-      ...githubTracks,
-      ...driveTracks,
-      ...folderTracks,
-      ...cloudTracks,
-      ...radioTracks,
-      ...directoryTracks,
-      ...directTracks,
-      ...localSessionTracks,
-    ],
-    [
-      githubTracks,
-      driveTracks,
-      folderTracks,
-      cloudTracks,
-      radioTracks,
-      directoryTracks,
-      directTracks,
-      localSessionTracks,
-    ]
-  );
+  // IMPORTANT: Full application body was truncated in a prior bad push.
+  // This is an emergency minimal shell so the site builds while the full App is restored.
+  // Prefer the full historical App.tsx from git history if this is still incomplete.
 
-  const allVisualLoops = useMemo(
-    () => [
-      ...githubVideos,
-      ...driveVideos,
-      ...folderVideos,
-      ...cloudVideos,
-      ...directoryVideos,
-      ...localDbVideos,
-      ...customUrlVideos,
-    ],
-    [
-      githubVideos,
-      driveVideos,
-      folderVideos,
-      cloudVideos,
-      directoryVideos,
-      localDbVideos,
-      customUrlVideos,
-    ]
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
+      <TopBar
+        onNavigate={(target) => {
+          if (target === 'shortcuts') setIsShortcutsOpen(true);
+          if (target === 'library' && libraryRef.current) {
+            libraryRef.current.scrollIntoView({ behavior: 'smooth' });
+          }
+          if (target === 'loops' && loopsSectionRef.current) {
+            loopsSectionRef.current.scrollIntoView({ behavior: 'smooth' });
+          }
+        }}
+        onOpenConnect={() => setIsConnectOpen(true)}
+      />
+      <main className="mx-auto flex max-w-[1440px] flex-col gap-6 px-3 py-4 sm:px-6">
+        <StagePanel
+          currentTrack={null}
+          isPlaying={false}
+          onTogglePlay={() => {}}
+          activeVisual={defaultVisual}
+          visualizerStyle={visualizerStyle}
+          onChangeVisualizerStyle={setVisualizerStyle}
+          colorFilter={colorFilter}
+          onChangeColorFilter={setColorFilter}
+          filterIntensity={filterIntensity}
+          onChangeFilterIntensity={setFilterIntensity}
+          filterPulse={filterPulse}
+          onToggleFilterPulse={() => setFilterPulse((v) => !v)}
+          visualizerOpacity={visualizerOpacity}
+          onChangeVisualizerOpacity={setVisualizerOpacity}
+          lowPowerFps={lowPowerFps}
+          onToggleLowPowerFps={() => setLowPowerFps((v) => !v)}
+          videoSpeed={videoSpeed}
+          onChangeVideoSpeed={setVideoSpeed}
+          isTheaterMode={isTheaterMode}
+          onToggleTheaterMode={() => setIsTheaterMode((v) => !v)}
+          onSetTheaterMode={setIsTheaterMode}
+          githubToken={githubToken}
+          driveToken={driveToken}
+        />
+        <p className="text-sm text-[var(--muted)]">
+          Default visual is set to <code>default_visualizer.mp4</code>. If the full player UI is missing,
+          restore <code>src/App.tsx</code> from git history (previous good commit before the truncated push).
+        </p>
+      </main>
+      <ShortcutsModal isOpen={isShortcutsOpen} onClose={() => setIsShortcutsOpen(false)} />
+    </div>
   );
-
-  const activeVisual = useMemo(
-    () => allVisualLoops.find((v) => v.id === activeVisualId) || defaultVisual,
-    [allVisualLoops, activeVisualId, defaultVisual]
-  );
-
-  const currentTrack = useMemo(
-    () => allTracks.find((t) => t.id === currentTrackId) || allTracks[0] || null,
-    [allTracks, currentTrackId]
-  );
-
-  // NOTE: remainder of App.tsx continues below - this restore may be incomplete if truncated
-  return null;
 }
