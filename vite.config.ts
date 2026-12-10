@@ -33,6 +33,12 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    // Keep audio/video as real files under /assets instead of base64 data URLs.
+    // Empty or tiny media files were previously inlined as data:video/mp4;base64,DQo=
+    // which browsers cannot decode.
+    build: {
+      assetsInlineLimit: 0,
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.
