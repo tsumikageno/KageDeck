@@ -61,7 +61,7 @@ export function TopBar({ onNavigate, onOpenConnect }: TopBarProps) {
             Shortcuts
           </button>
           <a
-            href="https://github.com/tsumikageno/kagenotsumi"
+            href="https://kagenotsumi.vercel.app/"
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-[var(--text)] transition-colors duration-150 whitespace-nowrap shrink-0"
