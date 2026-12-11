@@ -151,53 +151,6 @@ export function GitHubModal({
     }
   };
 
-  const handleOpenDriveSubfolder = async (sub: DriveFolderItem) => {
-    if (!driveToken) return;
-    setDriveStack((prev) => [...prev, { id: sub.id, name: sub.name }]);
-    await loadDriveFolder(driveToken, sub.id, sub.name);
-  };
-
-  const handleDriveBack = async () => {
-    if (!driveToken || driveStack.length <= 1) return;
-    const nextStack = driveStack.slice(0, -1);
-    const parent = nextStack[nextStack.length - 1];
-    setDriveStack(nextStack);
-    await loadDriveFolder(driveToken, parent.id, parent.name);
-  };
-
-
-  const handlePickDriveFiles = async () => {
-    if (!driveToken) return;
-    setDriveLoading(true);
-    setDriveError(null);
-    setDriveActivationUrl(null);
-    setDriveNeedsReauth(false);
-    setDriveStatus(null);
-
-    try {
-      const result = await pickDriveMedia(driveToken);
-      const count = result.tracks.length + result.videos.length;
-      if (count === 0) {
-        setDriveStatus('No files selected. Your Drive was not imported.');
-        return;
-      }
-      onImportDriveMedia(result.tracks, result.videos);
-      setDriveStatus(`Added ${result.tracks.length} audio file(s) and ${result.videos.length} visual loop(s).`);
-    } catch (err) {
-      if (err instanceof DriveApiError) {
-        setDriveError(err.message);
-        setDriveActivationUrl(err.activationUrl || null);
-        setDriveNeedsReauth(
-          err.reason === 'insufficientPermissions' || err.reason === 'unauthorized'
-        );
-      } else {
-        setDriveError(err instanceof Error ? err.message : 'Unable to choose Google Drive files.');
-      }
-    } finally {
-      setDriveLoading(false);
-    }
-  };
-
   const handlePickLocalFolderClick = async () => {
     setFolderError(null);
     setFolderStatus(null);
