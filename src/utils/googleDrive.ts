@@ -19,7 +19,7 @@ import {
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 
 // Public browser key dedicated to Google Picker; configure it in the deployment environment.
-const googlePickerApiKey = import.meta.env.VITE_GOOGLE_PICKER_API_KEY as string | undefined;
+const googlePickerApiKey = import.meta.env?.VITE_GOOGLE_PICKER_API_KEY as string | undefined;
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
