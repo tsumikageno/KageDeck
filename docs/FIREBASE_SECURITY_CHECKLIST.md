@@ -1,0 +1,23 @@
+# Firebase Client Configuration Security Checklist
+
+KageDeck's \`firebase-applet-config.json\` contains browser client configuration. Firebase web API keys and project identifiers are not server-side secrets by themselves; they identify the project and must be protected with Firebase/Google Cloud controls.
+
+## Required project-side checks
+
+- [ ] Restrict the Firebase browser API key to the production and preview web referrers actually used by KageDeck (HTTP referrer restrictions). Remove unused origins.
+- [ ] Restrict the key to only the APIs KageDeck needs. Review restrictions whenever Firebase services are added.
+- [ ] In Firebase Authentication, enable only the sign-in providers KageDeck uses and add exact production and required preview domains to Authorized domains.
+- [ ] Review Firestore, Realtime Database, and Storage security rules (if enabled). Require authentication and least-privilege ownership checks for private data.
+- [ ] Review Firebase App Check availability and enforce it where supported after validating the production rollout.
+- [ ] Keep service-account JSON, Admin SDK credentials, OAuth client secrets, private signing keys, and server credentials out of the repository and browser bundle. Rotate immediately if exposed.
+- [ ] Review OAuth consent-screen settings and authorized redirect/origin configuration for Google Drive sign-in.
+- [ ] Periodically review API-key usage, quotas, billing alerts, authorized domains, and Firebase project members.
+
+## Repository-side guardrails
+
+- [ ] Keep only public web-app configuration in \`firebase-applet-config.json\`.
+- [ ] Do not add secrets to \`VITE_*\` variables: Vite exposes these values to browser code.
+- [ ] Enable GitHub secret scanning and push protection where available.
+- [ ] Re-check this list after changing Firebase products, OAuth scopes, domains, or deployment targets.
+
+> This checklist documents actions that must be completed in Firebase / Google Cloud consoles. A code change cannot enforce project-side API-key restrictions or verify the current console state.
