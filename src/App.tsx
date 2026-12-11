@@ -16,6 +16,7 @@ import type {
   VisualizerStyle,
 } from './types/media';
 import { audioEngine } from './utils/audioEngine';
+import { validateHttpUrl } from './utils/securityValidation';
 import {
   fetchGitHubRepoMedia,
   formatTrackTitle,
@@ -796,7 +797,16 @@ export default function App() {
 
   const handleAddDirectAudioUrl = (rawInput: string, title?: string) => {
     const parsed = parseGitHubInput(rawInput);
-    const resolvedUrl = parsed?.rawUrl || rawInput;
+    let resolvedUrl: string;
+    try {
+      if (parsed && parsed.kind !== 'raw-file') {
+        throw new Error('Paste a direct GitHub file URL or a secure HTTPS media URL.');
+      }
+      resolvedUrl = parsed?.rawUrl || validateHttpUrl(rawInput).toString();
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Enter a valid secure media URL.');
+      return;
+    }
     const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Custom Track';
     const ext = getExtension(filename);
 
