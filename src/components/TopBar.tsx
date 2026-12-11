@@ -64,9 +64,10 @@ export function TopBar({ onNavigate, onOpenConnect }: TopBarProps) {
             href="https://kagenotsumi.vercel.app/"
             target="_blank"
             rel="noopener noreferrer"
-            className="hover:text-[var(--text)] transition-colors duration-150 whitespace-nowrap shrink-0"
+            aria-label="Visit Kage no Tsumi story site"
+            className="hover:text-[var(--pink)] transition-colors duration-150 whitespace-nowrap shrink-0"
           >
-            Story Site
+            Kage no Tsumi ↗
           </a>
         </nav>
 
