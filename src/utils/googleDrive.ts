@@ -53,13 +53,7 @@ export class DriveApiError extends Error {
   }
 }
 
-export interface DriveFolderItem {
-  id: string;
-  name: string;
-}
-
 export interface DriveBrowseResult {
-  folders: DriveFolderItem[];
   tracks: AudioTrack[];
   videos: VideoLoopItem[];
 }
@@ -190,80 +184,6 @@ interface DriveApiFile {
   size?: string;
 }
 
-export async function listDriveFolderMedia(
-  accessToken: string,
-  folderId?: string,
-  folderName = 'Google Drive'
-): Promise<DriveBrowseResult> {
-  const safeParent = (folderId || 'root').replace(/'/g, "\\'");
-  const query = `'${safeParent}' in parents and trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType = 'image/gif' or mimeType = 'application/octet-stream')`;
-
-  const params = new URLSearchParams({
-    q: query,
-    pageSize: '200',
-    fields: 'files(id,name,mimeType,size)',
-    orderBy: 'folder,name',
-  });
-
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!res.ok) {
-    throw await parseDriveHttpError(res, 'Google Drive request failed');
-  }
-
-  const data = (await res.json()) as { files?: DriveApiFile[] };
-  const files = data.files || [];
-
-  const folders: DriveFolderItem[] = [];
-  const tracks: AudioTrack[] = [];
-  const videos: VideoLoopItem[] = [];
-
-  for (const file of files) {
-    if (file.mimeType === 'application/vnd.google-apps.folder') {
-      folders.push({ id: file.id, name: file.name });
-      continue;
-    }
-
-    const ext = getExtension(file.name);
-    const isGif = file.mimeType === 'image/gif' || isGifExtension(ext);
-    const isVideo = file.mimeType.startsWith('video/') || isVideoExtension(ext);
-    const isAudio =
-      !isVideo && !isGif && (file.mimeType.startsWith('audio/') || isAudioExtension(ext));
-
-    if (isVideo || isGif) {
-      videos.push({
-        id: `gdrive-vid:${file.id}`,
-        title: formatTrackTitle(file.name),
-        kind: isGif ? 'gif' : 'video',
-        url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
-        source: 'gdrive',
-        format: ext ? ext.toUpperCase() : isGif ? 'GIF' : 'VIDEO',
-        driveFileId: file.id,
-      });
-    } else if (isAudio) {
-      tracks.push({
-        id: `gdrive:${file.id}`,
-        title: formatTrackTitle(file.name),
-        artist: 'Google Drive',
-        album: folderName,
-        path: file.name,
-        url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
-        source: 'gdrive',
-        format: ext ? ext.toUpperCase() : 'AUDIO',
-        sizeBytes: file.size ? Number(file.size) : undefined,
-        driveFileId: file.id,
-      });
-    }
-  }
-
-  return { folders, tracks, videos };
-}
-
-
 interface GooglePickerDocument {
   id: string;
 }
@@ -375,7 +295,7 @@ export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseRe
     }
   });
 
-  if (selectedFiles.length === 0) return { folders: [], tracks: [], videos: [] };
+  if (selectedFiles.length === 0) return { tracks: [], videos: [] };
 
   const files = await Promise.all(
     selectedFiles.map(async ({ id }) => {
@@ -426,7 +346,7 @@ export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseRe
     }
   }
 
-  return { folders: [], tracks, videos };
+  return { tracks, videos };
 }
 
 export async function fetchDriveMediaBlobUrl(
