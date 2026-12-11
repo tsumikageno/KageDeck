@@ -269,7 +269,7 @@ export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseRe
   const selectedFiles = await new Promise<GooglePickerDocument[]>((resolve, reject) => {
     try {
       const mediaView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
-        .setMimeTypes('audio/*,video/*,image/gif,application/octet-stream')
+        .setMimeTypes('audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/flac,audio/mp4,audio/aac,audio/aacp,audio/opus,audio/webm,video/mp4,video/webm,video/quicktime,image/gif,application/octet-stream')
         .setIncludeFolders(false)
         .setSelectFolderEnabled(false);
 
