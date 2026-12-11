@@ -151,6 +151,46 @@ export function GitHubModal({
     }
   };
 
+  const handlePickDriveFiles = async () => {
+    if (!driveToken) {
+      setDriveError('Your Google Drive session is not ready. Please sign in again.');
+      setDriveNeedsReauth(true);
+      return;
+    }
+
+    setDriveLoading(true);
+    setDriveError(null);
+    setDriveActivationUrl(null);
+    setDriveNeedsReauth(false);
+    setDriveStatus(null);
+
+    try {
+      const result = await pickDriveMedia(driveToken);
+      const total = result.tracks.length + result.videos.length;
+
+      if (total === 0) {
+        setDriveStatus('No media files selected.');
+        return;
+      }
+
+      onImportDriveMedia(result.tracks, result.videos);
+      setDriveStatus(`Added ${result.tracks.length} audio track(s) and ${result.videos.length} visual loop(s).`);
+      onClose();
+    } catch (err) {
+      if (err instanceof DriveApiError) {
+        setDriveError(err.message);
+        setDriveActivationUrl(err.activationUrl || null);
+        setDriveNeedsReauth(
+          err.reason === 'insufficientPermissions' || err.reason === 'unauthorized'
+        );
+      } else {
+        setDriveError(err instanceof Error ? err.message : 'Unable to choose Google Drive files.');
+      }
+    } finally {
+      setDriveLoading(false);
+    }
+  };
+
   const handlePickLocalFolderClick = async () => {
     setFolderError(null);
     setFolderStatus(null);
