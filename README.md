@@ -38,11 +38,12 @@ Before using this integration in a Google Cloud project:
 1. Enable both the **Google Drive API** and **Google Picker API**.
 2. In Google Auth Platform → Data Access, declare `https://www.googleapis.com/auth/drive.file` and remove the old `drive.readonly` scope if it is no longer used by another app in this project.
 3. Keep the OAuth web client authorized for the deployed KageDeck origins and Firebase Auth handler.
-4. If the Firebase browser API key is API-restricted, allow the **Google Picker API** and **Google Drive API**. Do not remove APIs needed by Firebase Authentication.
-5. If the key has website/referrer restrictions, include each actual KageDeck app origin (for example, the production Vercel origin) and `https://docs.google.com/*`, which hosts the Picker iframe.
-6. Re-authorize Google Drive in KageDeck after deploying the scope change. For a clean removal of an earlier broad grant, users may also need to remove KageDeck's existing Google Account access and sign in again.
+4. Create a **separate browser API key** for Google Picker; do not narrow or replace the existing Firebase/Gemini key. Restrict the new key to the **Google Picker API** and **Google Drive API**.
+5. Set website/referrer restrictions on the Picker key to include each actual KageDeck app origin (for example, `https://kagedeck.vercel.app/*`) and `https://docs.google.com/*`, which hosts the Picker iframe.
+6. Add the key to the deployment environment as `VITE_GOOGLE_PICKER_API_KEY` and redeploy. For Vercel, add it under Project → Settings → Environment Variables for the environments you use (Production and Preview as needed).
+7. Re-authorize Google Drive in KageDeck after deploying the scope change. For a clean removal of an earlier broad grant, users may also need to remove KageDeck's existing Google Account access and sign in again.
 
-The Picker uses the Firebase web API key as a browser-visible developer key and the Google Cloud project number from `messagingSenderId`. This key is not a server secret; protect it with website and API restrictions.
+The Picker key is browser-visible, not a server secret; protect it with website and API restrictions. KageDeck passes the Google Cloud project number from `messagingSenderId` separately as the Picker App ID.
 
 The integration keeps the Google access token in memory only. It is not persisted in local or session storage.
 
