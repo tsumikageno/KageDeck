@@ -18,6 +18,9 @@ import {
 
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 
+// Public browser key dedicated to Google Picker; configure it in the deployment environment.
+const googlePickerApiKey = import.meta.env.VITE_GOOGLE_PICKER_API_KEY as string | undefined;
+
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 
@@ -255,6 +258,9 @@ function loadGooglePickerApi(): Promise<void> {
  */
 export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseResult> {
   if (!accessToken) throw new Error('Sign in with Google Drive before choosing files.');
+  if (!googlePickerApiKey?.trim()) {
+    throw new Error('Google Picker API key is not configured. Add VITE_GOOGLE_PICKER_API_KEY to the deployment environment and redeploy.');
+  }
 
   await loadGooglePickerApi();
 
@@ -276,7 +282,7 @@ export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseRe
       const picker = new pickerApi.PickerBuilder()
         .addView(mediaView)
         .setOAuthToken(accessToken)
-        .setDeveloperKey(firebaseConfig.apiKey)
+        .setDeveloperKey(googlePickerApiKey)
         .setAppId(firebaseConfig.messagingSenderId)
         .setOrigin(window.location.protocol + '//' + window.location.host)
         .enableFeature(pickerApi.Feature.MULTISELECT_ENABLED)
