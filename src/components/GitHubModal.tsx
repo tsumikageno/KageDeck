@@ -393,7 +393,7 @@ export function GitHubModal({
 
               <div>
                 <label className="block text-xs font-medium text-[var(--text)]/90">
-                  Personal Access Token (optional, stored only in your browser)
+                  Personal Access Token (optional, kept for this tab only)
                 </label>
                 <input
                   type="password"
