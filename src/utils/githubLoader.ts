@@ -81,82 +81,42 @@ export function buildRawGitHubUrl(
 
 export function parseGitHubInput(input: string): ParsedGitHubTarget | null {
   const trimmed = input.trim();
-  if (!trimmed) return null;
+  if (!trimmed || trimmed.length > 2048) return null;
 
-  // Handle raw.githubusercontent.com URL
-  const rawMatch = trimmed.match(
-    /^https?:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+?)(?:\?.*)?$/i
-  );
-  if (rawMatch) {
-    const [, owner, repo, branch, filePath] = rawMatch;
-    return {
-      kind: 'raw-file',
-      owner,
-      repo,
-      branch: decodeURIComponent(branch),
-      filePath: decodeURIComponent(filePath),
-      rawUrl: trimmed.split('?')[0],
-    };
-  }
-
-  // Handle github.com URL
-  if (/^https?:\/\/(www\.)?github\.com\//i.test(trimmed)) {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     try {
       const url = new URL(trimmed);
-      const parts = url.pathname.split('/').filter(Boolean);
-      if (parts.length < 2) return null;
-      const owner = parts[0];
-      const repo = parts[1].replace(/\.git$/i, '');
+      if (url.protocol !== 'https:' || url.username || url.password) return null;
+      const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+      const host = url.hostname.toLowerCase();
 
+      if (host === 'raw.githubusercontent.com') {
+        if (parts.length < 4) return null;
+        const [owner, repo, branch, ...fileParts] = parts;
+        if (!owner || !repo || !branch || fileParts.length === 0) return null;
+        const filePath = fileParts.join('/');
+        return { kind: 'raw-file', owner, repo, branch, filePath, rawUrl: buildRawGitHubUrl(owner, repo, branch, filePath) };
+      }
+
+      if ((host !== 'github.com' && host !== 'www.github.com') || url.port || parts.length < 2) return null;
+      const owner = parts[0], repo = parts[1].replace(/\.git$/i, '');
+      if (!owner || !repo) return null;
       if (parts[2] === 'blob' && parts.length >= 5) {
-        const branch = decodeURIComponent(parts[3]);
-        const filePath = parts.slice(4).map(decodeURIComponent).join('/');
-        return {
-          kind: 'raw-file',
-          owner,
-          repo,
-          branch,
-          filePath,
-          rawUrl: buildRawGitHubUrl(owner, repo, branch, filePath),
-        };
+        const branch = parts[3], filePath = parts.slice(4).join('/');
+        return { kind: 'raw-file', owner, repo, branch, filePath, rawUrl: buildRawGitHubUrl(owner, repo, branch, filePath) };
       }
-
       if (parts[2] === 'tree' && parts.length >= 4) {
-        const branch = decodeURIComponent(parts[3]);
-        const folder = parts.slice(4).map(decodeURIComponent).join('/');
-        return {
-          kind: 'repo',
-          owner,
-          repo,
-          branch,
-          folder,
-        };
+        return { kind: 'repo', owner, repo, branch: parts[3], folder: parts.slice(4).join('/') };
       }
-
-      return {
-        kind: 'repo',
-        owner,
-        repo,
-      };
-    } catch {
-      return null;
-    }
+      return { kind: 'repo', owner, repo };
+    } catch { return null; }
   }
 
-  // Handle owner/repo[/optional/folder]
+  if (/[\s?#@]/.test(trimmed)) return null;
   const slugParts = trimmed.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-  if (slugParts.length >= 2) {
-    return {
-      kind: 'repo',
-      owner: slugParts[0],
-      repo: slugParts[1].replace(/\.git$/i, ''),
-      folder: slugParts.length > 2 ? slugParts.slice(2).join('/') : '',
-    };
-  }
-
-  return null;
+  if (slugParts.length < 2 || !/^[A-Za-z0-9_.-]+$/.test(slugParts[0]) || !/^[A-Za-z0-9_.-]+(?:\.git)?$/.test(slugParts[1])) return null;
+  return { kind: 'repo', owner: slugParts[0], repo: slugParts[1].replace(/\.git$/i, ''), folder: slugParts.length > 2 ? slugParts.slice(2).join('/') : '' };
 }
-
 interface GitHubTreeEntry {
   path: string;
   mode: string;
