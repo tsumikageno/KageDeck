@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LegalPage } from './components/LegalPage';
 import type { User } from 'firebase/auth';
 import { GitHubModal } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
@@ -94,7 +95,7 @@ const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
   format: 'MP4',
 };
 
-export default function App() {
+function PlayerApp() {
   const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
 
   const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() =>
@@ -1289,6 +1290,22 @@ export default function App() {
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
       />
+      <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-5 text-[10px] tracking-[0.14em] text-[var(--faint)] sm:px-6">
+        <span>KAGEDECK · NO CAP. JUST CARRY.</span>
+        <nav aria-label="Legal" className="flex items-center gap-5">
+          <a href="/privacy" className="transition hover:text-[var(--pink)]">PRIVACY</a>
+          <a href="/terms" className="transition hover:text-[var(--pink)]">TERMS</a>
+          <a href="mailto:tsumikageno@gmail.com" className="transition hover:text-[var(--pink)]">CONTACT</a>
+        </nav>
+      </footer>
     </div>
   );
+}
+
+
+export default function App() {
+  const path = window.location.pathname.replace(/\\/+$/, '') || '/';
+  if (path === '/privacy') return <LegalPage kind="privacy" />;
+  if (path === '/terms') return <LegalPage kind="terms" />;
+  return <PlayerApp />;
 }
