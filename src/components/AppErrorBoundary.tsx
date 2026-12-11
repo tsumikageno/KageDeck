@@ -34,7 +34,7 @@ export class AppErrorBoundary extends Component<
     const {error} = this.state;
     if (!error) return this.props.children;
 
-    const isDevelopment = import.meta.env.DEV;
+    const isDevelopment = Boolean(import.meta.env?.DEV);
 
     return (
       <main
