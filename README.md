@@ -27,7 +27,7 @@ Files added here are automatically discovered in the player queue and visual loo
 
 1. Click **Connect GitHub** in the top bar (or use the quick input in the Library panel).
 2. Enter `username/repo` or paste a GitHub repository/folder URL such as `https://github.com/username/repo/tree/main/music`.
-3. Optionally specify a branch, subfolder, or a personal access token (stored locally in your browser) for private repositories.
+3. Optionally specify a branch, subfolder, or a personal access token (kept in session storage for the current browser tab only; re-enter it in a new session) for private repositories.
 
 ## Keyboard Shortcuts
 
