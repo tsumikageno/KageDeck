@@ -1,4 +1,5 @@
 import type { AudioTrack, CloudProvider, VideoLoopItem } from '../types/media';
+import { validateHttpUrl } from './securityValidation';
 import {
   formatTrackTitle,
   getExtension,
@@ -194,22 +195,23 @@ export function normalizeCloudMediaUrl(rawUrl: string): {
   url: string;
   provider: CloudProvider;
 } {
-  const provider = detectCloudProvider(rawUrl);
-  try {
-    const parsed = new URL(rawUrl.trim());
-    if (provider === 'dropbox') {
-      parsed.searchParams.delete('dl');
-      parsed.searchParams.set('raw', '1');
-      if (parsed.hostname === 'www.dropbox.com') {
-        parsed.hostname = 'dl.dropboxusercontent.com';
-      }
-    }
-    return { url: parsed.toString(), provider };
-  } catch {
-    return { url: rawUrl.trim(), provider };
+  const parsed = validateHttpUrl(rawUrl);
+  const hostname = parsed.hostname.toLowerCase();
+  const supported =
+    hostname === 'dropbox.com' || hostname.endsWith('.dropbox.com') ||
+    hostname === 'dropboxusercontent.com' || hostname.endsWith('.dropboxusercontent.com') ||
+    hostname.endsWith('.r2.dev') || hostname === 'r2.cloudflarestorage.com' ||
+    hostname.endsWith('.r2.cloudflarestorage.com') || hostname === 'amazonaws.com' ||
+    hostname.endsWith('.amazonaws.com');
+  if (!supported) throw new Error('Use a Dropbox, Cloudflare R2, or Amazon S3 HTTPS link.');
+  const provider = detectCloudProvider(hostname);
+  if (provider === 'dropbox') {
+    parsed.searchParams.delete('dl');
+    parsed.searchParams.set('raw', '1');
+    if (parsed.hostname === 'www.dropbox.com') parsed.hostname = 'dl.dropboxusercontent.com';
   }
+  return { url: parsed.toString(), provider };
 }
-
 export async function loadCloudStorageUrl(
   rawInput: string,
   customTitle?: string
@@ -351,7 +353,7 @@ export async function resolveRadioStreamUrl(rawUrl: string): Promise<{
   streamUrl: string;
   format: string;
 }> {
-  const trimmed = rawUrl.trim();
+  const trimmed = validateHttpUrl(rawUrl, { allowHttp: true }).toString();
   const ext = getExtension(trimmed);
 
   // Parse .pls or .m3u radio playlists into their first direct stream URL
@@ -363,7 +365,8 @@ export async function resolveRadioStreamUrl(rawUrl: string): Promise<{
         if (ext === 'pls') {
           const match = text.match(/^File\d+=(.+)$/m);
           if (match?.[1]) {
-            return { streamUrl: match[1].trim(), format: 'RADIO LIVE' };
+            const streamUrl = validateHttpUrl(match[1].trim(), { allowHttp: true }).toString();
+            return { streamUrl, format: 'RADIO LIVE' };
           }
         } else {
           const line = text
@@ -371,8 +374,9 @@ export async function resolveRadioStreamUrl(rawUrl: string): Promise<{
             .map((l) => l.trim())
             .find((l) => l && !l.startsWith('#') && /^https?:\/\//i.test(l));
           if (line) {
+            const streamUrl = validateHttpUrl(line, { allowHttp: true }).toString();
             return {
-              streamUrl: line,
+              streamUrl,
               format: line.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'RADIO LIVE',
             };
           }

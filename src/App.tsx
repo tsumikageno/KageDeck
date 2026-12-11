@@ -16,6 +16,7 @@ import type {
   VisualizerStyle,
 } from './types/media';
 import { audioEngine } from './utils/audioEngine';
+import { validateHttpUrl } from './utils/securityValidation';
 import {
   fetchGitHubRepoMedia,
   formatTrackTitle,
@@ -99,9 +100,15 @@ export default function App() {
   const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() =>
     readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, [])
   );
-  const [githubToken, setGithubToken] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.TOKEN) || ''
-  );
+  const [githubToken, setGithubToken] = useState<string>(() => {
+    try {
+      // Clear credentials left by older versions; tokens now last for this tab only.
+      localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      return sessionStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+    } catch {
+      return '';
+    }
+  });
 
   const [githubTracks, setGithubTracks] = useState<AudioTrack[]>([]);
   const [githubVideos, setGithubVideos] = useState<VideoLoopItem[]>([]);
@@ -640,8 +647,8 @@ export default function App() {
     if (token !== githubToken) {
       setGithubToken(token);
       try {
-        if (token) localStorage.setItem(STORAGE_KEYS.TOKEN, token);
-        else localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        if (token) sessionStorage.setItem(STORAGE_KEYS.TOKEN, token);
+        else sessionStorage.removeItem(STORAGE_KEYS.TOKEN);
       } catch {
         // ignore
       }
@@ -790,7 +797,16 @@ export default function App() {
 
   const handleAddDirectAudioUrl = (rawInput: string, title?: string) => {
     const parsed = parseGitHubInput(rawInput);
-    const resolvedUrl = parsed?.rawUrl || rawInput;
+    let resolvedUrl: string;
+    try {
+      if (parsed && parsed.kind !== 'raw-file') {
+        throw new Error('Paste a direct GitHub file URL or a secure HTTPS media URL.');
+      }
+      resolvedUrl = parsed?.rawUrl || validateHttpUrl(rawInput).toString();
+    } catch (err) {
+      setSyncError(err instanceof Error ? err.message : 'Enter a valid secure media URL.');
+      return;
+    }
     const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Custom Track';
     const ext = getExtension(filename);
 
