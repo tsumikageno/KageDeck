@@ -1,12 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
-  ArrowLeft,
-  Folder,
   FolderGit2,
   FolderSync,
   LogOut,
-  Plus,
   Radio,
   RefreshCw,
   Trash2,
@@ -16,8 +13,7 @@ import {
 import type { AudioTrack, SavedGitHubRepo, VideoLoopItem } from '../types/media';
 import {
   DriveApiError,
-  listDriveFolderMedia,
-  type DriveFolderItem,
+  pickDriveMedia,
 } from '../utils/googleDrive';
 import {
   PRESET_RADIO_STATIONS,
@@ -93,17 +89,12 @@ export function GitHubModal({
   const [directUrl, setDirectUrl] = useState('');
   const [directTitle, setDirectTitle] = useState('');
 
-  // Google Drive browser state
+  // Google Drive Picker state
   const [driveLoading, setDriveLoading] = useState(false);
   const [driveError, setDriveError] = useState<string | null>(null);
   const [driveActivationUrl, setDriveActivationUrl] = useState<string | null>(null);
   const [driveNeedsReauth, setDriveNeedsReauth] = useState(false);
-  const [driveStack, setDriveStack] = useState<Array<{ id?: string; name: string }>>([
-    { name: 'My Drive' },
-  ]);
-  const [driveFolders, setDriveFolders] = useState<DriveFolderItem[]>([]);
-  const [driveTracks, setDriveTracks] = useState<AudioTrack[]>([]);
-  const [driveVideos, setDriveVideos] = useState<VideoLoopItem[]>([]);
+  const [driveStatus, setDriveStatus] = useState<string | null>(null);
 
   // Local folder state
   const [folderStatus, setFolderStatus] = useState<string | null>(null);
@@ -123,43 +114,6 @@ export function GitHubModal({
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
 
-  const currentDriveFolder = driveStack[driveStack.length - 1];
-
-  const loadDriveFolder = async (
-    activeToken: string,
-    folderId?: string,
-    folderName = 'My Drive'
-  ) => {
-    setDriveLoading(true);
-    setDriveError(null);
-    setDriveActivationUrl(null);
-    setDriveNeedsReauth(false);
-    try {
-      const res = await listDriveFolderMedia(activeToken, folderId, folderName);
-      setDriveFolders(res.folders);
-      setDriveTracks(res.tracks);
-      setDriveVideos(res.videos);
-    } catch (err) {
-      if (err instanceof DriveApiError) {
-        setDriveError(err.message);
-        setDriveActivationUrl(err.activationUrl || null);
-        setDriveNeedsReauth(
-          err.reason === 'insufficientPermissions' || err.reason === 'unauthorized'
-        );
-      } else {
-        setDriveError(err instanceof Error ? err.message : 'Unable to read Google Drive.');
-      }
-    } finally {
-      setDriveLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (isOpen && activeTab === 'gdrive' && driveToken) {
-      void loadDriveFolder(driveToken, currentDriveFolder?.id, currentDriveFolder?.name);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, activeTab, driveToken]);
 
   if (!isOpen) return null;
 
@@ -189,7 +143,6 @@ export function GitHubModal({
     setDriveNeedsReauth(false);
     setDriveLoading(true);
     try {
-      setDriveStack([{ name: 'My Drive' }]);
       await onDriveSignIn();
     } catch (err) {
       setDriveError(err instanceof Error ? err.message : 'Google sign-in failed.');
@@ -198,18 +151,44 @@ export function GitHubModal({
     }
   };
 
-  const handleOpenDriveSubfolder = async (sub: DriveFolderItem) => {
-    if (!driveToken) return;
-    setDriveStack((prev) => [...prev, { id: sub.id, name: sub.name }]);
-    await loadDriveFolder(driveToken, sub.id, sub.name);
-  };
+  const handlePickDriveFiles = async () => {
+    if (!driveToken) {
+      setDriveError('Your Google Drive session is not ready. Please sign in again.');
+      setDriveNeedsReauth(true);
+      return;
+    }
 
-  const handleDriveBack = async () => {
-    if (!driveToken || driveStack.length <= 1) return;
-    const nextStack = driveStack.slice(0, -1);
-    const parent = nextStack[nextStack.length - 1];
-    setDriveStack(nextStack);
-    await loadDriveFolder(driveToken, parent.id, parent.name);
+    setDriveLoading(true);
+    setDriveError(null);
+    setDriveActivationUrl(null);
+    setDriveNeedsReauth(false);
+    setDriveStatus(null);
+
+    try {
+      const result = await pickDriveMedia(driveToken);
+      const total = result.tracks.length + result.videos.length;
+
+      if (total === 0) {
+        setDriveStatus('No media files selected.');
+        return;
+      }
+
+      onImportDriveMedia(result.tracks, result.videos);
+      setDriveStatus(`Added ${result.tracks.length} audio track(s) and ${result.videos.length} visual loop(s).`);
+      onClose();
+    } catch (err) {
+      if (err instanceof DriveApiError) {
+        setDriveError(err.message);
+        setDriveActivationUrl(err.activationUrl || null);
+        setDriveNeedsReauth(
+          err.reason === 'insufficientPermissions' || err.reason === 'unauthorized'
+        );
+      } else {
+        setDriveError(err instanceof Error ? err.message : 'Unable to choose Google Drive files.');
+      }
+    } finally {
+      setDriveLoading(false);
+    }
   };
 
   const handlePickLocalFolderClick = async () => {
@@ -484,10 +463,10 @@ export function GitHubModal({
               <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
                 <SourceIcon source="gdrive" className="mb-3 h-9 w-9" />
                 <h3 className="text-sm font-semibold text-[var(--text)]">
-                  Stream Music &amp; Loops from Google Drive
+                  Choose Music &amp; Visual Loops from Google Drive
                 </h3>
                 <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
-                  Sign in with Google to browse your Drive folders and stream MP3, FLAC, WAV, or looping MP4/WebM videos directly into KageDeck.
+                  Sign in with Google, then choose the specific audio and video files KageDeck may access. Your entire Drive is never scanned.
                 </p>
 
                 <button
@@ -497,65 +476,58 @@ export function GitHubModal({
                   className="mt-5 inline-flex items-center gap-3 rounded-lg border border-[#747775] bg-white px-4 py-2.5 text-sm font-medium text-[#1F1F1F] transition-colors hover:bg-[#F8F9FA] active:scale-[0.99] disabled:opacity-60 cursor-pointer"
                 >
                   <svg viewBox="0 0 48 48" className="h-5 w-5 shrink-0" aria-hidden="true">
-                    <path
-                      fill="#EA4335"
-                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                    />
-                    <path
-                      fill="#4285F4"
-                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                    />
-                    <path
-                      fill="#FBBC05"
-                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                    />
-                    <path
-                      fill="#34A853"
-                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                    />
+                    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+                    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+                    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
                   </svg>
                   <span>{driveLoading ? 'Connecting...' : 'Sign in with Google'}</span>
                 </button>
 
-                {driveError && (
-                  <p className="mt-3 text-xs text-red-400">{driveError}</p>
-                )}
+                {driveError && <p className="mt-3 text-xs text-red-400">{driveError}</p>}
               </div>
             ) : (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex min-w-0 items-center gap-2.5">
                     <SourceIcon source="gdrive" className="h-4 w-4" />
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium text-[var(--text)]">
                         {driveUser?.displayName || driveUser?.email || 'Google Drive Connected'}
                       </p>
-                      <p className="truncate text-[11px] text-[var(--muted)]">
-                        Folder: {driveStack.map((s) => s.name).join(' / ')}
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Limited access · files you choose only
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void loadDriveFolder(driveToken, currentDriveFolder?.id, currentDriveFolder?.name)
-                      }
-                      disabled={driveLoading}
-                      className="rounded-md border border-[var(--border)] p-1.5 text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer"
-                      title="Refresh Google Drive folder"
-                    >
-                      <RefreshCw className={`h-3.5 w-3.5 ${driveLoading ? 'animate-spin' : ''}`} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void onDriveSignOut()}
-                      className="flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
-                    >
-                      <LogOut className="h-3 w-3" />
-                      <span>Sign Out</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void onDriveSignOut()}
+                    className="flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
+                  <SourceIcon source="gdrive" className="mb-3 h-8 w-8" />
+                  <h3 className="text-sm font-semibold text-[var(--text)]">
+                    Select files to add to KageDeck
+                  </h3>
+                  <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
+                    Google Picker opens your Drive. Select one or more audio tracks, videos, or GIFs. Only selected files are shared with KageDeck.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void handlePickDriveFiles()}
+                    disabled={driveLoading}
+                    className="mt-5 flex items-center gap-2 rounded-lg bg-[var(--pink)] px-4 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                  >
+                    <SourceIcon source="gdrive" className="h-4 w-4" />
+                    <span>{driveLoading ? 'Opening Google Drive...' : 'Choose Drive Files'}</span>
+                  </button>
+                  {driveStatus && <p className="mt-3 text-xs text-[var(--pink)]">{driveStatus}</p>}
                 </div>
 
                 {driveError && (
@@ -581,127 +553,9 @@ export function GitHubModal({
                           Enable Drive API in Google Cloud
                         </a>
                       )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void loadDriveFolder(
-                            driveToken,
-                            currentDriveFolder?.id,
-                            currentDriveFolder?.name
-                          )
-                        }
-                        className="rounded-md border border-[var(--border)] bg-black/40 px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--rose)] cursor-pointer"
-                      >
-                        Retry
-                      </button>
                     </div>
                   </div>
                 )}
-
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {driveStack.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => void handleDriveBack()}
-                        className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs text-[var(--text)] hover:border-[var(--rose)] cursor-pointer"
-                      >
-                        <ArrowLeft className="h-3 w-3" />
-                        <span>Back</span>
-                      </button>
-                    )}
-                    <span className="text-xs text-[var(--muted)] tabular-nums">
-                      {driveFolders.length} folders · {driveTracks.length} audio · {driveVideos.length} video
-                    </span>
-                  </div>
-
-                  {(driveTracks.length > 0 || driveVideos.length > 0) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onImportDriveMedia(driveTracks, driveVideos);
-                        onClose();
-                      }}
-                      className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>Add All in Folder</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
-                  {driveLoading ? (
-                    <div className="p-6 text-center text-xs text-[var(--muted)]">
-                      Loading Google Drive files...
-                    </div>
-                  ) : driveFolders.length === 0 && driveTracks.length === 0 && driveVideos.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-[var(--muted)]">
-                      No subfolders, audio files, or video loops found here.
-                    </div>
-                  ) : (
-                    <>
-                      {driveFolders.map((f) => (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => void handleOpenDriveSubfolder(f)}
-                          className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-xs hover:bg-[var(--card)] cursor-pointer"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5 text-[var(--text)]">
-                            <Folder className="h-4 w-4 shrink-0 text-[var(--rose)]" />
-                            <span className="truncate font-medium">{f.name}</span>
-                          </span>
-                          <span className="text-[11px] text-[var(--muted)]">Open</span>
-                        </button>
-                      ))}
-
-                      {driveTracks.map((t) => (
-                        <div
-                          key={t.id}
-                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <SourceIcon source="gdrive" className="h-3.5 w-3.5" />
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-[var(--text)]">{t.title}</p>
-                              <p className="font-mono text-[10px] text-[var(--muted)]">Audio · {t.format}</p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onImportDriveMedia([t], [])}
-                            className="rounded-md border border-[var(--border)] px-2.5 py-1 text-[11px] font-medium text-[var(--pink)] hover:border-[var(--rose)] cursor-pointer"
-                          >
-                            Queue
-                          </button>
-                        </div>
-                      ))}
-
-                      {driveVideos.map((v) => (
-                        <div
-                          key={v.id}
-                          className="flex items-center justify-between gap-3 px-3 py-2 text-xs"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <SourceIcon source="gdrive" className="h-3.5 w-3.5" />
-                            <div className="min-w-0">
-                              <p className="truncate font-medium text-[var(--text)]">{v.title}</p>
-                              <p className="font-mono text-[10px] text-[var(--rose)]">Video Loop · {v.format}</p>
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onImportDriveMedia([], [v])}
-                            className="rounded-md border border-[var(--border)] px-2.5 py-1 text-[11px] font-medium text-[var(--pink)] hover:border-[var(--rose)] cursor-pointer"
-                          >
-                            Use Loop
-                          </button>
-                        </div>
-                      ))}
-                    </>
-                  )}
-                </div>
               </div>
             )}
           </div>

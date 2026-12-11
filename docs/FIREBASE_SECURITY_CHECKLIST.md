@@ -11,6 +11,10 @@ KageDeck's \`firebase-applet-config.json\` contains browser client configuration
 - [ ] Review Firebase App Check availability and enforce it where supported after validating the production rollout.
 - [ ] Keep service-account JSON, Admin SDK credentials, OAuth client secrets, private signing keys, and server credentials out of the repository and browser bundle. Rotate immediately if exposed.
 - [ ] Review OAuth consent-screen settings and authorized redirect/origin configuration for Google Drive sign-in.
+- [ ] For KageDeck's least-privilege Drive integration, declare `drive.file` instead of `drive.readonly` and use Google Picker for explicit per-file access.
+- [ ] Enable Google Picker API and Drive API. If the browser key is API-restricted, allow both APIs while retaining Firebase-required APIs.
+- [ ] If the browser key has website restrictions, allow the actual KageDeck origins and `https://docs.google.com/*` for the Picker iframe.
+- [ ] Remove obsolete `drive.readonly` from OAuth Data Access only after confirming no other app in this project still needs it.
 - [ ] Periodically review API-key usage, quotas, billing alerts, authorized domains, and Firebase project members.
 
 ## Repository-side guardrails

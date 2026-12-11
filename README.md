@@ -29,6 +29,23 @@ Files added here are automatically discovered in the player queue and visual loo
 2. Enter `username/repo` or paste a GitHub repository/folder URL such as `https://github.com/username/repo/tree/main/music`.
 3. Optionally specify a branch, subfolder, or a personal access token (kept in session storage for the current browser tab only; re-enter it in a new session) for private repositories.
 
+## Google Drive Integration Setup
+
+KageDeck uses Google's **Google Picker API** and the non-sensitive `drive.file` OAuth scope. Users explicitly choose individual media files; KageDeck does not scan or request blanket access to the user's Drive.
+
+Before using this integration in a Google Cloud project:
+
+1. Enable both the **Google Drive API** and **Google Picker API**.
+2. In Google Auth Platform → Data Access, declare `https://www.googleapis.com/auth/drive.file` and remove the old `drive.readonly` scope if it is no longer used by another app in this project.
+3. Keep the OAuth web client authorized for the deployed KageDeck origins and Firebase Auth handler.
+4. If the Firebase browser API key is API-restricted, allow the **Google Picker API** and **Google Drive API**. Do not remove APIs needed by Firebase Authentication.
+5. If the key has website/referrer restrictions, include each actual KageDeck app origin (for example, the production Vercel origin) and `https://docs.google.com/*`, which hosts the Picker iframe.
+6. Re-authorize Google Drive in KageDeck after deploying the scope change. For a clean removal of an earlier broad grant, users may also need to remove KageDeck's existing Google Account access and sign in again.
+
+The Picker uses the Firebase web API key as a browser-visible developer key and the Google Cloud project number from `messagingSenderId`. This key is not a server secret; protect it with website and API restrictions.
+
+The integration keeps the Google access token in memory only. It is not persisted in local or session storage.
+
 ## Keyboard Shortcuts
 
 | Key | Action |

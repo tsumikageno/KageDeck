@@ -16,7 +16,7 @@ import {
   isVideoExtension,
 } from './githubLoader';
 
-export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.readonly'];
+export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -25,7 +25,7 @@ const provider = new GoogleAuthProvider();
 DRIVE_SCOPES.forEach((scope) => provider.addScope(scope));
 provider.setCustomParameters({
   prompt: 'consent select_account',
-  include_granted_scopes: 'true',
+  include_granted_scopes: 'false',
 });
 
 let isSigningIn = false;
@@ -53,13 +53,7 @@ export class DriveApiError extends Error {
   }
 }
 
-export interface DriveFolderItem {
-  id: string;
-  name: string;
-}
-
 export interface DriveBrowseResult {
-  folders: DriveFolderItem[];
   tracks: AudioTrack[];
   videos: VideoLoopItem[];
 }
@@ -190,49 +184,141 @@ interface DriveApiFile {
   size?: string;
 }
 
-export async function listDriveFolderMedia(
-  accessToken: string,
-  folderId?: string,
-  folderName = 'Google Drive'
-): Promise<DriveBrowseResult> {
-  const safeParent = (folderId || 'root').replace(/'/g, "\\'");
-  const query = `'${safeParent}' in parents and trashed = false and (mimeType = 'application/vnd.google-apps.folder' or mimeType contains 'audio/' or mimeType contains 'video/' or mimeType = 'image/gif' or mimeType = 'application/octet-stream')`;
+interface GooglePickerDocument {
+  id: string;
+}
 
-  const params = new URLSearchParams({
-    q: query,
-    pageSize: '200',
-    fields: 'files(id,name,mimeType,size)',
-    orderBy: 'folder,name',
-  });
+let googlePickerApiPromise: Promise<void> | null = null;
 
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-    },
-  });
-
-  if (!res.ok) {
-    throw await parseDriveHttpError(res, 'Google Drive request failed');
+function loadGooglePickerApi(): Promise<void> {
+  if (typeof window === 'undefined') {
+    return Promise.reject(new Error('Google Drive Picker is only available in a browser.'));
   }
 
-  const data = (await res.json()) as { files?: DriveApiFile[] };
-  const files = data.files || [];
+  const browserWindow = window as unknown as {
+    gapi?: { load: (name: string, options: Record<string, unknown>) => void };
+    google?: { picker?: unknown };
+  };
 
-  const folders: DriveFolderItem[] = [];
+  if (browserWindow.google?.picker) return Promise.resolve();
+  if (googlePickerApiPromise) return googlePickerApiPromise;
+
+  googlePickerApiPromise = new Promise<void>((resolve, reject) => {
+    const loadPickerModule = () => {
+      if (!browserWindow.gapi?.load) {
+        reject(new Error('Google API client did not initialize. Please reload and try again.'));
+        return;
+      }
+
+      browserWindow.gapi.load('picker', {
+        callback: resolve,
+        onerror: () => reject(new Error('Google Drive Picker could not be loaded.')),
+        timeout: 10000,
+        ontimeout: () => reject(new Error('Google Drive Picker timed out while loading.')),
+      });
+    };
+
+    let script = document.querySelector<HTMLScriptElement>('script[data-kagedeck-google-api]');
+    if (script) {
+      if (browserWindow.gapi?.load) {
+        loadPickerModule();
+      } else {
+        script.addEventListener('load', loadPickerModule, { once: true });
+        script.addEventListener(
+          'error',
+          () => reject(new Error('Google API client could not be downloaded.')),
+          { once: true }
+        );
+      }
+      return;
+    }
+
+    script = document.createElement('script');
+    script.src = 'https://apis.google.com/js/api.js';
+    script.async = true;
+    script.defer = true;
+    script.dataset.kagedeckGoogleApi = 'true';
+    script.onload = loadPickerModule;
+    script.onerror = () => reject(new Error('Google API client could not be downloaded.'));
+    document.head.appendChild(script);
+  }).catch((error: unknown) => {
+    googlePickerApiPromise = null;
+    throw error;
+  });
+
+  return googlePickerApiPromise;
+}
+
+/**
+ * Opens Google Picker so users explicitly grant KageDeck access to selected media.
+ * The drive.file scope does not grant blanket access to the user's Drive.
+ */
+export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseResult> {
+  if (!accessToken) throw new Error('Sign in with Google Drive before choosing files.');
+
+  await loadGooglePickerApi();
+
+  const browserWindow = window as unknown as {
+    google?: { picker?: any };
+  };
+  const pickerApi = browserWindow.google?.picker;
+  if (!pickerApi) {
+    throw new Error('Google Drive Picker is unavailable. Please reload and try again.');
+  }
+
+  const selectedFiles = await new Promise<GooglePickerDocument[]>((resolve, reject) => {
+    try {
+      const mediaView = new pickerApi.DocsView(pickerApi.ViewId.DOCS)
+        .setMimeTypes('audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/flac,audio/mp4,audio/aac,audio/aacp,audio/opus,audio/webm,video/mp4,video/webm,video/quicktime,image/gif,application/octet-stream')
+        .setIncludeFolders(false)
+        .setSelectFolderEnabled(false);
+
+      const picker = new pickerApi.PickerBuilder()
+        .addView(mediaView)
+        .setOAuthToken(accessToken)
+        .setDeveloperKey(firebaseConfig.apiKey)
+        .setAppId(firebaseConfig.messagingSenderId)
+        .setOrigin(window.location.protocol + '//' + window.location.host)
+        .enableFeature(pickerApi.Feature.MULTISELECT_ENABLED)
+        .setCallback((data: { action?: string; docs?: GooglePickerDocument[] }) => {
+          if (data.action === pickerApi.Action.PICKED) {
+            resolve(data.docs || []);
+          } else if (data.action === pickerApi.Action.CANCEL) {
+            resolve([]);
+          }
+        })
+        .build();
+
+      picker.setVisible(true);
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error('Unable to open Google Drive Picker.'));
+    }
+  });
+
+  if (selectedFiles.length === 0) return { tracks: [], videos: [] };
+
+  const files = await Promise.all(
+    selectedFiles.map(async ({ id }) => {
+      const response = await fetch(
+        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,name,mimeType,size`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+      if (!response.ok) {
+        throw await parseDriveHttpError(response, 'Unable to read a selected Google Drive file');
+      }
+      return (await response.json()) as DriveApiFile;
+    })
+  );
+
   const tracks: AudioTrack[] = [];
   const videos: VideoLoopItem[] = [];
 
   for (const file of files) {
-    if (file.mimeType === 'application/vnd.google-apps.folder') {
-      folders.push({ id: file.id, name: file.name });
-      continue;
-    }
-
     const ext = getExtension(file.name);
-    const isGif = file.mimeType === 'image/gif' || isGifExtension(ext);
-    const isVideo = file.mimeType.startsWith('video/') || isVideoExtension(ext);
-    const isAudio =
-      !isVideo && !isGif && (file.mimeType.startsWith('audio/') || isAudioExtension(ext));
+    const mimeType = file.mimeType || '';
+    const isGif = mimeType === 'image/gif' || isGifExtension(ext);
+    const isVideo = mimeType.startsWith('video/') || isVideoExtension(ext);
+    const isAudio = !isVideo && !isGif && (mimeType.startsWith('audio/') || isAudioExtension(ext));
 
     if (isVideo || isGif) {
       videos.push({
@@ -249,7 +335,7 @@ export async function listDriveFolderMedia(
         id: `gdrive:${file.id}`,
         title: formatTrackTitle(file.name),
         artist: 'Google Drive',
-        album: folderName,
+        album: 'Selected Drive files',
         path: file.name,
         url: `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(file.id)}?alt=media`,
         source: 'gdrive',
@@ -260,7 +346,7 @@ export async function listDriveFolderMedia(
     }
   }
 
-  return { folders, tracks, videos };
+  return { tracks, videos };
 }
 
 export async function fetchDriveMediaBlobUrl(
