@@ -99,9 +99,15 @@ export default function App() {
   const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() =>
     readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, [])
   );
-  const [githubToken, setGithubToken] = useState<string>(
-    () => localStorage.getItem(STORAGE_KEYS.TOKEN) || ''
-  );
+  const [githubToken, setGithubToken] = useState<string>(() => {
+    try {
+      // Clear credentials left by older versions; tokens now last for this tab only.
+      localStorage.removeItem(STORAGE_KEYS.TOKEN);
+      return sessionStorage.getItem(STORAGE_KEYS.TOKEN) || '';
+    } catch {
+      return '';
+    }
+  });
 
   const [githubTracks, setGithubTracks] = useState<AudioTrack[]>([]);
   const [githubVideos, setGithubVideos] = useState<VideoLoopItem[]>([]);
@@ -640,8 +646,8 @@ export default function App() {
     if (token !== githubToken) {
       setGithubToken(token);
       try {
-        if (token) localStorage.setItem(STORAGE_KEYS.TOKEN, token);
-        else localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        if (token) sessionStorage.setItem(STORAGE_KEYS.TOKEN, token);
+        else sessionStorage.removeItem(STORAGE_KEYS.TOKEN);
       } catch {
         // ignore
       }
