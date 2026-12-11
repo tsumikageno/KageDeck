@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import type {AudioTrack} from '../src/types/media';
+
+class MockAudioNode {
+  connect() {}
+}
+
+class MockAudioContext {
+  state = 'running';
+  currentTime = 0;
+  destination = new MockAudioNode();
+  createAnalyser() {
+    return Object.assign(new MockAudioNode(), {
+      fftSize: 0,
+      smoothingTimeConstant: 0,
+      frequencyBinCount: 128,
+    });
+  }
+  createBiquadFilter() {
+    return Object.assign(new MockAudioNode(), {
+      type: 'lowshelf',
+      frequency: {value: 0},
+      gain: {value: 0, setTargetAtTime() {}},
+    });
+  }
+  createGain() {
+    return Object.assign(new MockAudioNode(), {
+      gain: {value: 0, setTargetAtTime() {}},
+    });
+  }
+  createMediaElementSource() {
+    return new MockAudioNode();
+  }
+  resume() {
+    return Promise.resolve();
+  }
+}
+
+class MockAudio {
+  src = '';
+  preload = '';
+  crossOrigin: string | null = null;
+  volume = 1;
+  paused = true;
+  ended = false;
+  currentTime = 0;
+  duration = 90;
+  listeners = new Map<string, () => void>();
+
+  addEventListener(name: string, callback: () => void) {
+    this.listeners.set(name, callback);
+  }
+  pause() {
+    this.paused = true;
+  }
+  play() {
+    this.paused = false;
+    this.listeners.get('play')?.();
+    return Promise.resolve();
+  }
+}
+
+test('audio engine loads and starts a direct audio track', async () => {
+  const originalWindow = globalThis.window;
+  const originalAudio = globalThis.Audio;
+
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: {AudioContext: MockAudioContext},
+  });
+  Object.defineProperty(globalThis, 'Audio', {
+    configurable: true,
+    value: MockAudio,
+  });
+
+  try {
+    const {audioEngine} = await import('../src/utils/audioEngine');
+    const track = {
+      id: 'test-track',
+      title: 'Test track',
+      artist: 'KageDeck test',
+      kind: 'audio',
+      source: 'direct',
+      url: 'https://example.com/test.mp3',
+      format: 'MP3',
+    } as AudioTrack;
+
+    await audioEngine.playTrack(track);
+
+    const audioElement = (audioEngine as unknown as {audioEl: MockAudio}).audioEl;
+    assert.equal(audioElement.src, track.url);
+    assert.equal(audioElement.paused, false);
+  } finally {
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: originalWindow,
+    });
+    Object.defineProperty(globalThis, 'Audio', {
+      configurable: true,
+      value: originalAudio,
+    });
+  }
+});
