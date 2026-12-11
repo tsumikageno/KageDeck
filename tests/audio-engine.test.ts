@@ -80,8 +80,8 @@ test('audio engine loads and starts a direct audio track', async () => {
       id: 'test-track',
       title: 'Test track',
       artist: 'KageDeck test',
-      kind: 'audio',
-      source: 'direct',
+      album: 'Test album',
+      source: 'url',
       url: 'https://example.com/test.mp3',
       format: 'MP3',
     } as AudioTrack;
