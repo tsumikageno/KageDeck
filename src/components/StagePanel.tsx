@@ -1355,22 +1355,43 @@ export function StagePanel({
               )}
             </div>
 
-          {/* Quiet active preset readout on desktop when Stage is playing music (replaces HUD control clutter) */}
+          {/* Quick visualizer presets keep the most-used Stage control one tap away. */}
           {!isWatchMode && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setSettingsOpen(true);
-              }}
-              className="hidden sm:flex items-center gap-2 self-end rounded-lg border border-[var(--border)]/80 bg-black/60 px-3 py-1.5 text-[11px] text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--text)] whitespace-nowrap shrink-0 cursor-pointer"
+            <div
+              role="group"
+              aria-label="Quick visualizer presets"
+              onClick={(e) => e.stopPropagation()}
+              className="flex min-w-0 items-center gap-1.5 overflow-x-auto pb-1 sm:justify-end"
             >
-              <span>{VISUALIZER_OPTIONS.find((v) => v.id === visualizerStyle)?.label || 'Horizon'}</span>
-              <span aria-hidden="true">·</span>
-              <span>{activeFilterMeta.shortLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono">{lowPowerFps ? '30 FPS' : '60 FPS'}</span>
-            </button>
+              <span className="mr-1 shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
+                Visualizer
+              </span>
+              {VISUALIZER_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChangeVisualizerStyle(opt.id)}
+                  aria-pressed={visualizerStyle === opt.id}
+                  title={`Use ${opt.label} visualizer`}
+                  className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
+                    visualizerStyle === opt.id
+                      ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
+                      : 'border-[var(--border)] bg-black/60 text-[var(--muted)] backdrop-blur-sm hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Open full Stage settings"
+                title="More Stage settings"
+                className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-black/60 text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/70 hover:text-[var(--pink)] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </div>
           )}
           </div>
         </div>
