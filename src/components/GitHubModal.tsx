@@ -83,6 +83,8 @@ interface GitHubModalProps {
   // Radio props
   onAddRadioStream: (url: string, title?: string) => Promise<void>;
   // Live TV & Archive Movie props
+  pinnedVideoIds: Set<string>;
+  onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchTvOrMovie: (item: {
     url: string;
     title: string;
@@ -118,6 +120,8 @@ export function GitHubModal({
   onPickDirectoryFallback,
   onAddRadioStream,
   onWatchTvOrMovie,
+  pinnedVideoIds,
+  onTogglePinnedVideo,
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
   initialTab = 'github',
@@ -426,6 +430,17 @@ export function GitHubModal({
     } catch (err) {
       setTvError(err instanceof Error ? err.message : 'Invalid video stream URL.');
     }
+  };
+
+  const handlePinArchiveMovie = async (movie: ArchiveMovieItem) => {
+    const id = `archive:${movie.identifier}`;
+    if (pinnedVideoIds.has(id)) { onTogglePinnedVideo({ id, title: movie.title, kind: 'video', url: '', source: 'url', format: 'MP4', videoCategory: 'movie' }); return; }
+    setArchiveError(null); setResolvingMovieId(movie.identifier);
+    try {
+      const resolved = await resolveArchiveMovieMp4(movie.identifier);
+      onTogglePinnedVideo({ id, title: movie.year ? `${movie.title} (${movie.year})` : movie.title, kind: 'video', url: resolved.url, source: 'url', format: resolved.format, posterUrl: resolved.posterUrl || movie.posterUrl, videoCategory: 'movie' });
+    } catch (err) { setArchiveError(err instanceof Error ? err.message : 'Unable to pin this movie.'); }
+    finally { setResolvingMovieId(null); }
   };
 
   const handleWatchArchiveMovie = async (movie: ArchiveMovieItem) => {
@@ -1387,6 +1402,8 @@ export function GitHubModal({
                           </p>
                         </div>
                       </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onClick={() => onTogglePinnedVideo({ id: `tv:${ch.id}`, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={pinnedVideoIds.has(`tv:${ch.id}`) ? `Unpin ${ch.title}` : `Pin ${ch.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`tv:${ch.id}`) ? 'Pinned' : 'Pin'}</button>
                       <button
                         type="button"
                         onClick={() => {
@@ -1403,6 +1420,7 @@ export function GitHubModal({
                       >
                         Watch
                       </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1552,6 +1570,8 @@ export function GitHubModal({
                               )}
                             </div>
                           </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                          <button type="button" disabled={Boolean(resolvingMovieId)} onClick={() => void handlePinArchiveMovie(movie)} aria-label={pinnedVideoIds.has(`archive:${movie.identifier}`) ? `Unpin ${movie.title}` : `Pin ${movie.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'Pinned' : 'Pin'}</button>
                           <button
                             type="button"
                             disabled={Boolean(resolvingMovieId)}
@@ -1561,6 +1581,7 @@ export function GitHubModal({
                             {isResolving && <Loader2 className="h-3 w-3 animate-spin" />}
                             <span>{isResolving ? 'Loading...' : 'Watch'}</span>
                           </button>
+                          </div>
                         </div>
                       );
                     })
