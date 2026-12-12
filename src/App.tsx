@@ -1173,6 +1173,7 @@ function PlayerApp() {
         title: formatTrackTitle(file.name),
         sizeBytes: file.size,
         path: stableLocalPath(file),
+        legacyId: `local-vid:${file.name}:${file.size}`,
       }));
     const seenPaths = new Map<string, number>();
     const addedTracks: AudioTrack[] = [];
@@ -1671,11 +1672,23 @@ function PlayerApp() {
 
   const handleUploadLocalVideo = async (
     file: File,
-    batch?: Array<{ title: string; sizeBytes: number; path: string }>,
+    batch?: Array<{ title: string; sizeBytes: number; path: string; legacyId: string }>,
     seenPaths?: Map<string, number>
   ) => {
     const stable = stableLocalPath(file);
     const id = `local-vid:${seenPaths ? uniqueLocalKey(stable, seenPaths) : stable}:${file.size}`;
+    // Videos uploaded before the stable-identity change were keyed by
+    // `local-vid:<name>:<size>`. Remember that legacy key so a re-upload can retire
+    // the stale IndexedDB record and move its pin onto the new id. Skip it when the
+    // batch holds another file that legacy id could equally describe.
+    const legacyId = `local-vid:${file.name}:${file.size}`;
+    // Migrate only when this upload is the sole claimant of the legacy key and a
+    // pre-fix record or pin actually exists under it.
+    const legacyIdIsSoleClaim =
+      legacyId !== id && (batch ? batch.filter((b) => b.legacyId === legacyId).length === 1 : true);
+    const migrateLegacyId =
+      legacyIdIsSoleClaim &&
+      (localDbVideos.some((v) => v.id === legacyId) || pinnedVideos.some((e) => e.id === legacyId));
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
     const formatLabel = isGif ? 'GIF' : ext ? ext.toUpperCase() : 'MP4';
@@ -1736,9 +1749,13 @@ function PlayerApp() {
         : titleSizeMatches.length === 1 && batchMatches.length <= 1
           ? titleSizeMatches[0].id
           : null;
-    const pinRemaps: Array<{ from: string; to: string }> = remapFrom
-      ? [{ from: remapFrom, to: id }]
-      : [];
+    const pinRemaps: Array<{ from: string; to: string }> = [];
+    if (remapFrom) pinRemaps.push({ from: remapFrom, to: id });
+    // Also retarget a pin still on the pre-fix `local-vid:<name>:<size>` id so it
+    // follows the record we are about to migrate instead of the orphaned old one.
+    if (migrateLegacyId) {
+      pinRemaps.push({ from: legacyId, to: id });
+    }
     const resolvedPlaceholderIds = new Set<string>(pinRemaps.map((r) => r.from));
     if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
     setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
@@ -1749,7 +1766,9 @@ function PlayerApp() {
           // Refresh the stable path too: the pin now points at this device's file,
           // so a later export must not carry the source device's stale path (which
           // an exact path match would otherwise trust over the fallback).
-          return remap ? { ...entry, id: remap.to, path: stable, sizeBytes: file.size } : entry;
+          return remap
+            ? { ...entry, id: remap.to, localDbKey: remap.to, path: stable, sizeBytes: file.size }
+            : entry;
         });
         // A placeholder-led pin can collide with a pin the video already had under
         // its live id; collapse them by id so Watch Later (and later exports) don't
@@ -1768,6 +1787,10 @@ function PlayerApp() {
       await saveLocalVideoLoop(id, title, formatLabel, file);
     } catch {
       // Keep in-memory session playback even if IndexedDB quota is full
+    }
+    // Retire the pre-fix IndexedDB record so it can't surface as a duplicate visual.
+    if (migrateLegacyId) {
+      void deleteLocalVideoLoop(legacyId);
     }
   };
 
