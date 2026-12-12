@@ -1160,24 +1160,20 @@ function PlayerApp() {
         sizeBytes: t.sizeBytes,
       }));
       // A re-linked folder/backup track resolves to a fresh `local:` id, so move any
-      // favorite tag from the old placeholder id onto the newly linked track.
-      const favoriteRemaps = localPlaceholders
-        .filter(
-          (p) =>
-            addedIds.has(p.id) ||
-            addedTitleSizes.some(
-              (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
-            )
-        )
-        .map((p) => {
-          const match =
-            addedTracks.find((t) => t.id === p.id) ??
-            addedTracks.find(
-              (t) => t.title === p.title && (!p.sizeBytes || p.sizeBytes === t.sizeBytes)
-            );
-          return match && match.id !== p.id ? { from: p.id, to: match.id } : null;
-        })
-        .filter((remap): remap is { from: string; to: string } => remap !== null);
+      // favorite tag from the old placeholder id onto the newly linked track. Only
+      // trust the title/size fallback when it maps exactly one placeholder to one
+      // track; ambiguous matches would favorite the wrong file.
+      const titleSizeMatches = (p: LocalMediaPlaceholder, t: AudioTrack) =>
+        p.title === t.title && (!p.sizeBytes || p.sizeBytes === t.sizeBytes);
+      const favoriteRemaps: Array<{ from: string; to: string }> = [];
+      for (const p of localPlaceholders) {
+        if (addedIds.has(p.id)) continue;
+        const candidates = addedTracks.filter((t) => titleSizeMatches(p, t));
+        if (candidates.length !== 1) continue;
+        const match = candidates[0];
+        if (localPlaceholders.filter((q) => titleSizeMatches(q, match)).length !== 1) continue;
+        favoriteRemaps.push({ from: p.id, to: match.id });
+      }
       setLocalSessionTracks((prev) => {
         for (const existing of prev) {
           if (addedIds.has(existing.id) && existing.url.startsWith('blob:')) {
@@ -1617,15 +1613,17 @@ function PlayerApp() {
       return [item, ...prev.filter((v) => v.id !== id)];
     });
     // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
-    // Watch Later pin onto the newly linked visual so it stays in the list.
-    const pinRemaps = localPlaceholders
-      .filter(
-        (p) =>
-          p.mediaType === 'video' &&
-          (p.id === id || (p.title === title && (!p.sizeBytes || p.sizeBytes === file.size)))
-      )
-      .map((p) => (p.id !== id ? { from: p.id, to: id } : null))
-      .filter((remap): remap is { from: string; to: string } => remap !== null);
+    // Watch Later pin onto the newly linked visual so it stays in the list. Only
+    // trust the title/size fallback when it identifies a single placeholder.
+    const fallbackPlaceholders = localPlaceholders.filter(
+      (p) =>
+        p.mediaType === 'video' &&
+        p.id !== id &&
+        p.title === title &&
+        (!p.sizeBytes || p.sizeBytes === file.size)
+    );
+    const pinRemaps: Array<{ from: string; to: string }> =
+      fallbackPlaceholders.length === 1 ? [{ from: fallbackPlaceholders[0].id, to: id }] : [];
     setLocalPlaceholders((prev) =>
       prev.filter(
         (p) =>
