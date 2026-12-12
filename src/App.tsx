@@ -1163,7 +1163,9 @@ function PlayerApp() {
       handleWatchTvOrMovie({ url: item.url, title: item.title, format: item.format, isLiveStream: Boolean(item.isLiveStream), posterUrl: item.posterUrl, videoCategory: item.videoCategory });
       return;
     }
-    setCustomUrlVideos((prev) => [item, ...prev.filter((saved) => saved.id !== item.id)]);
+    if (!allVisualLoops.some((visual) => visual.id === item.id)) {
+      setCustomUrlVideos((prev) => [item, ...prev.filter((saved) => saved.id !== item.id)]);
+    }
     setActiveVisualId(item.id);
     setVideoMuted(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
