@@ -1,7 +1,12 @@
 import Hls from 'hls.js';
 import type { AudioTrack } from '../types/media';
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from './githubLoader';
-import { fetchDriveMediaBlobUrl, type DriveDownloadProgress } from './googleDrive';
+import {
+  fetchDriveMediaBlobUrl,
+  isDriveStreamUrl,
+  resolveDrivePlayableUrl,
+  type DriveDownloadProgress,
+} from './googleDrive';
 
 export interface AudioLoadingStatus {
   loading: boolean;
@@ -34,6 +39,12 @@ class KuroAudioEngine {
   private hlsInstance: Hls | null = null;
   private currentLoadId = 0;
   private corsDisabledForCurrent = false;
+  private activeDriveContext: {
+    track: AudioTrack;
+    driveToken?: string | null;
+    loadId: number;
+    fallbackAttempted: boolean;
+  } | null = null;
 
   private destroyHls() {
     if (this.hlsInstance) {
@@ -112,6 +123,55 @@ class KuroAudioEngine {
       });
 
       el.addEventListener('error', () => {
+        const driveCtx = this.activeDriveContext;
+        if (
+          driveCtx &&
+          driveCtx.loadId === this.currentLoadId &&
+          !driveCtx.fallbackAttempted &&
+          isDriveStreamUrl(el.src) &&
+          driveCtx.track.driveFileId
+        ) {
+          driveCtx.fallbackAttempted = true;
+          const fileId = driveCtx.track.driveFileId;
+          const trackId = driveCtx.track.id;
+          const sizeBytes = driveCtx.track.sizeBytes;
+          const loadId = driveCtx.loadId;
+          this.listeners.onLoadingChange?.({
+            loading: true,
+            progress: sizeBytes ? { loadedBytes: 0, totalBytes: sizeBytes } : undefined,
+          });
+          void fetchDriveMediaBlobUrl(
+            fileId,
+            driveCtx.driveToken,
+            (progress) => {
+              if (loadId === this.currentLoadId) {
+                this.listeners.onLoadingChange?.({ loading: true, progress });
+              }
+            },
+            sizeBytes
+          )
+            .then((blobUrl) => {
+              if (loadId !== this.currentLoadId) return;
+              this.blobUrlCache.set(trackId, blobUrl);
+              el.src = blobUrl;
+              return el.play();
+            })
+            .catch((err) => {
+              if (loadId !== this.currentLoadId) return;
+              this.isPlayingState = false;
+              this.listeners.onPlayStateChange?.(false);
+              this.listeners.onError?.(
+                err instanceof Error ? err.message : 'Unable to stream Google Drive audio.'
+              );
+            })
+            .finally(() => {
+              if (loadId === this.currentLoadId) {
+                this.listeners.onLoadingChange?.(null);
+              }
+            });
+          return;
+        }
+
         // Fallback if CORS anonymous blocked an arbitrary third-party audio host
         if (!this.corsDisabledForCurrent && el.crossOrigin) {
           this.corsDisabledForCurrent = true;
@@ -168,6 +228,11 @@ class KuroAudioEngine {
     el.crossOrigin = 'anonymous';
     this.connectMediaElementToGraph();
 
+    this.activeDriveContext =
+      track.source === 'gdrive' && track.driveFileId
+        ? { track, driveToken, loadId, fallbackAttempted: false }
+        : null;
+
     let resolvedUrl = track.url;
 
     try {
@@ -176,11 +241,8 @@ class KuroAudioEngine {
         if (cached) {
           resolvedUrl = cached;
         } else {
-          this.listeners.onLoadingChange?.({
-            loading: true,
-            progress: track.sizeBytes ? { loadedBytes: 0, totalBytes: track.sizeBytes } : undefined,
-          });
-          resolvedUrl = await fetchDriveMediaBlobUrl(
+          this.listeners.onLoadingChange?.({ loading: true });
+          const resolved = await resolveDrivePlayableUrl(
             track.driveFileId,
             driveToken,
             (progress) => {
@@ -191,7 +253,10 @@ class KuroAudioEngine {
             track.sizeBytes
           );
           if (loadId !== this.currentLoadId) return;
-          this.blobUrlCache.set(track.id, resolvedUrl);
+          resolvedUrl = resolved.url;
+          if (!resolved.isStream) {
+            this.blobUrlCache.set(track.id, resolvedUrl);
+          }
         }
       } else if (track.isPrivateRepo && githubToken && track.repoSlug && track.path) {
         const cached = this.blobUrlCache.get(track.id);

@@ -20,7 +20,11 @@ import type {
 } from '../types/media';
 import { audioEngine } from '../utils/audioEngine';
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from '../utils/githubLoader';
-import { fetchDriveMediaBlobUrl } from '../utils/googleDrive';
+import {
+  fetchDriveMediaBlobUrl,
+  isDriveStreamUrl,
+  resolveDrivePlayableUrl,
+} from '../utils/googleDrive';
 import { GifLoopPlayer } from './GifLoopPlayer';
 import { SourceIcon } from './SourceIcon';
 import { VisualizerCanvas } from './VisualizerCanvas';
@@ -220,9 +224,14 @@ export function StagePanel({
       activeVisual.source === 'gdrive' &&
       activeVisual.driveFileId
     ) {
-      fetchDriveMediaBlobUrl(activeVisual.driveFileId, driveToken)
-        .then((blobUrl) => {
-          if (!cancelled) setResolvedVideoUrl(blobUrl);
+      const loader =
+        activeVisual.kind === 'video'
+          ? resolveDrivePlayableUrl(activeVisual.driveFileId, driveToken).then((r) => r.url)
+          : fetchDriveMediaBlobUrl(activeVisual.driveFileId, driveToken);
+
+      loader
+        .then((playableUrl) => {
+          if (!cancelled) setResolvedVideoUrl(playableUrl);
         })
         .catch((err) => {
           if (!cancelled) {
@@ -585,6 +594,23 @@ export function StagePanel({
                   }
                 }}
                 onError={() => {
+                  if (
+                    activeVisual.source === 'gdrive' &&
+                    activeVisual.driveFileId &&
+                    isDriveStreamUrl(resolvedVideoUrl)
+                  ) {
+                    void fetchDriveMediaBlobUrl(activeVisual.driveFileId, driveToken)
+                      .then((blobUrl) => setResolvedVideoUrl(blobUrl))
+                      .catch((err) => {
+                        setVideoDims(null);
+                        setVideoError(
+                          err instanceof Error
+                            ? err.message
+                            : 'Unable to stream Google Drive media.'
+                        );
+                      });
+                    return;
+                  }
                   setVideoDims(null);
                   setVideoError(
                     'Video stream could not be decoded. Make sure the file is a direct MP4, WebM, or GIF link.'

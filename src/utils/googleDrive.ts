@@ -61,6 +61,115 @@ let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 const driveBlobUrlCache = new Map<string, string>();
 
+const DRIVE_STREAM_SW_URL = '/drive-stream-sw.js';
+const DRIVE_STREAM_PREFIX = '/__kagedeck_drive_stream/';
+let swRegistrationPromise: Promise<boolean> | null = null;
+let swMessageListenerBound = false;
+
+function bindSwMessageListener() {
+  if (
+    swMessageListenerBound ||
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !navigator.serviceWorker
+  ) {
+    return;
+  }
+  swMessageListenerBound = true;
+  navigator.serviceWorker.addEventListener('message', (event: MessageEvent) => {
+    if (event.data?.type === 'REQUEST_DRIVE_TOKEN' && event.ports?.[0]) {
+      event.ports[0].postMessage({ token: cachedAccessToken });
+    }
+  });
+}
+
+async function ensureDriveStreamServiceWorker(): Promise<boolean> {
+  if (
+    typeof window === 'undefined' ||
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !navigator.serviceWorker
+  ) {
+    return false;
+  }
+
+  bindSwMessageListener();
+
+  if (navigator.serviceWorker.controller) {
+    return true;
+  }
+
+  if (!swRegistrationPromise) {
+    swRegistrationPromise = (async () => {
+      try {
+        await navigator.serviceWorker.register(DRIVE_STREAM_SW_URL, { scope: '/' });
+        await Promise.race([
+          navigator.serviceWorker.ready,
+          new Promise((resolve) => setTimeout(resolve, 2500)),
+        ]);
+
+        if (navigator.serviceWorker.controller) {
+          return true;
+        }
+
+        // Wait briefly for clients.claim() on first activation
+        return await new Promise<boolean>((resolve) => {
+          const timer = setTimeout(() => {
+            navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+            resolve(Boolean(navigator.serviceWorker.controller));
+          }, 1500);
+          const onChange = () => {
+            clearTimeout(timer);
+            navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+            resolve(true);
+          };
+          navigator.serviceWorker.addEventListener('controllerchange', onChange);
+        });
+      } catch {
+        return false;
+      }
+    })().finally(() => {
+      swRegistrationPromise = null;
+    });
+  }
+
+  return swRegistrationPromise;
+}
+
+async function syncTokenToServiceWorker(token: string | null): Promise<boolean> {
+  if (
+    typeof navigator === 'undefined' ||
+    !('serviceWorker' in navigator) ||
+    !navigator.serviceWorker
+  ) {
+    return false;
+  }
+
+  const target =
+    navigator.serviceWorker.controller ||
+    (await navigator.serviceWorker.getRegistration('/'))?.active ||
+    null;
+  if (!target) return false;
+
+  return await new Promise<boolean>((resolve) => {
+    const channel = new MessageChannel();
+    const timer = setTimeout(() => resolve(false), 1200);
+    channel.port1.onmessage = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    try {
+      target.postMessage(
+        token ? { type: 'SET_DRIVE_TOKEN', token } : { type: 'CLEAR_DRIVE_TOKEN' },
+        [channel.port2]
+      );
+    } catch {
+      clearTimeout(timer);
+      resolve(false);
+    }
+  });
+}
+
 export class DriveApiError extends Error {
   public readonly reason:
     | 'insufficientPermissions'
@@ -168,16 +277,22 @@ export function initDriveAuth(
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: (user: User | null) => void
 ) {
+  bindSwMessageListener();
+  void ensureDriveStreamServiceWorker();
+
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
+        void syncTokenToServiceWorker(cachedAccessToken);
         onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
         cachedAccessToken = null;
+        void syncTokenToServiceWorker(null);
         onAuthFailure?.(user);
       }
     } else {
       cachedAccessToken = null;
+      void syncTokenToServiceWorker(null);
       onAuthFailure?.(null);
     }
   });
@@ -202,6 +317,9 @@ export async function signInWithGoogleDrive(options?: {
       throw new Error('Could not obtain Google Drive access permission.');
     }
     cachedAccessToken = credential.accessToken;
+    void ensureDriveStreamServiceWorker().then((ready) => {
+      if (ready) void syncTokenToServiceWorker(cachedAccessToken);
+    });
     return { user: result.user, accessToken: cachedAccessToken };
   } finally {
     isSigningIn = false;
@@ -211,6 +329,7 @@ export async function signInWithGoogleDrive(options?: {
 export async function signOutGoogleDrive(): Promise<void> {
   await auth.signOut();
   cachedAccessToken = null;
+  await syncTokenToServiceWorker(null);
 }
 
 export function getDriveAccessToken(): string | null {
@@ -465,4 +584,81 @@ export async function fetchDriveMediaBlobUrl(
   const objectUrl = URL.createObjectURL(blob);
   driveBlobUrlCache.set(fileId, objectUrl);
   return objectUrl;
+}
+
+export interface DrivePlayableResult {
+  url: string;
+  isStream: boolean;
+}
+
+export function isDriveStreamUrl(url: string | null | undefined): boolean {
+  if (!url) return false;
+  if (url.startsWith(DRIVE_STREAM_PREFIX)) return true;
+  try {
+    return new URL(url).pathname.startsWith(DRIVE_STREAM_PREFIX);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Prefers progressive Service Worker HTTP Range streaming so large MP3/MP4 files
+ * start playing right away, with automatic fallback to full blob download.
+ */
+export async function resolveDrivePlayableUrl(
+  fileId: string,
+  accessToken?: string | null,
+  onProgress?: (progress: DriveDownloadProgress) => void,
+  expectedSizeBytes?: number,
+  options?: { preferStream?: boolean }
+): Promise<DrivePlayableResult> {
+  const cached = driveBlobUrlCache.get(fileId);
+  if (cached) {
+    return { url: cached, isStream: false };
+  }
+
+  const token = accessToken || cachedAccessToken;
+  if (!token) {
+    throw new DriveApiError(
+      'Sign in with Google Drive to stream this file.',
+      'unauthorized'
+    );
+  }
+
+  if (options?.preferStream !== false) {
+    const swReady = await ensureDriveStreamServiceWorker();
+    if (swReady) {
+      const synced = await syncTokenToServiceWorker(token);
+      if (synced) {
+        // 1-byte range preflight verifies token validity & Drive access before <audio>/<video> loads
+        const probeRes = await fetch(
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              Range: 'bytes=0-0',
+            },
+          }
+        );
+
+        if (!probeRes.ok) {
+          throw await parseDriveHttpError(probeRes, 'Unable to stream Google Drive file');
+        }
+
+        void probeRes.body?.cancel().catch(() => {});
+        return {
+          url: `${DRIVE_STREAM_PREFIX}${encodeURIComponent(fileId)}`,
+          isStream: true,
+        };
+      }
+    }
+  }
+
+  const blobUrl = await fetchDriveMediaBlobUrl(
+    fileId,
+    token,
+    onProgress,
+    expectedSizeBytes
+  );
+  return { url: blobUrl, isStream: false };
 }
