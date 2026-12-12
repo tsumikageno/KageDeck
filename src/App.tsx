@@ -1731,15 +1731,24 @@ function PlayerApp() {
     if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
     setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
     if (pinRemaps.length > 0) {
-      setPinnedVideos((prev) =>
-        prev.map((entry) => {
+      setPinnedVideos((prev) => {
+        const remapped = prev.map((entry) => {
           const remap = pinRemaps.find((r) => r.from === entry.id);
           // Refresh the stable path too: the pin now points at this device's file,
           // so a later export must not carry the source device's stale path (which
           // an exact path match would otherwise trust over the fallback).
           return remap ? { ...entry, id: remap.to, path: stable, sizeBytes: file.size } : entry;
-        })
-      );
+        });
+        // A placeholder-led pin can collide with a pin the video already had under
+        // its live id; collapse them by id so Watch Later (and later exports) don't
+        // show the same video twice.
+        const seenPinIds = new Set<string>();
+        return remapped.filter((entry) => {
+          if (seenPinIds.has(entry.id)) return false;
+          seenPinIds.add(entry.id);
+          return true;
+        });
+      });
     }
     setActiveVisualId(id);
 
