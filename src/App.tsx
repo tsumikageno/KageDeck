@@ -1161,17 +1161,20 @@ function PlayerApp() {
       }));
       // A re-linked folder/backup track resolves to a fresh `local:` id, so move any
       // favorite tag from the old placeholder id onto the newly linked track. Only
-      // trust the title/size fallback when it maps exactly one placeholder to one
-      // track; ambiguous matches would favorite the wrong file.
-      const titleSizeMatches = (p: LocalMediaPlaceholder, t: AudioTrack) =>
-        p.title === t.title && (!p.sizeBytes || p.sizeBytes === t.sizeBytes);
+      // audio placeholders participate (a same-name/size video pin must not block the
+      // match) and the title/size fallback is trusted only when it maps exactly one
+      // placeholder to one track; ambiguous matches would favorite the wrong file.
+      const audioTitleSizeMatches = (p: LocalMediaPlaceholder, t: AudioTrack) =>
+        p.mediaType === 'audio' &&
+        p.title === t.title &&
+        (!p.sizeBytes || p.sizeBytes === t.sizeBytes);
       const favoriteRemaps: Array<{ from: string; to: string }> = [];
       for (const p of localPlaceholders) {
-        if (addedIds.has(p.id)) continue;
-        const candidates = addedTracks.filter((t) => titleSizeMatches(p, t));
+        if (p.mediaType !== 'audio' || addedIds.has(p.id)) continue;
+        const candidates = addedTracks.filter((t) => audioTitleSizeMatches(p, t));
         if (candidates.length !== 1) continue;
         const match = candidates[0];
-        if (localPlaceholders.filter((q) => titleSizeMatches(q, match)).length !== 1) continue;
+        if (localPlaceholders.filter((q) => audioTitleSizeMatches(q, match)).length !== 1) continue;
         favoriteRemaps.push({ from: p.id, to: match.id });
       }
       setLocalSessionTracks((prev) => {
@@ -1185,10 +1188,11 @@ function PlayerApp() {
       setLocalPlaceholders((prev) =>
         prev.filter(
           (p) =>
-            !addedIds.has(p.id) &&
-            !addedTitleSizes.some(
-              (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
-            )
+            p.mediaType !== 'audio' ||
+            (!addedIds.has(p.id) &&
+              !addedTitleSizes.some(
+                (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
+              ))
         )
       );
       if (favoriteRemaps.length > 0) {
@@ -1436,22 +1440,30 @@ function PlayerApp() {
         });
       }
       // Rebuild Watch Later pins for device-local videos that were exported as
-      // pinned placeholders (their blob URLs are not part of the backup).
-      const pinnedPlaceholders = unresolved.filter((p) => p.mediaType === 'video' && p.pinned);
+      // pinned placeholders (their blob URLs are not part of the backup). This uses
+      // every pinned video placeholder, not just the unresolved ones, so a pin whose
+      // media is already present on this device (e.g. still in IndexedDB) is kept.
+      const pinnedPlaceholders = importedPlaceholders.filter((p) => p.mediaType === 'video' && p.pinned);
       if (pinnedPlaceholders.length > 0) {
         setPinnedVideos((prev) => {
           const merged = new Map(prev.map((item) => [item.id, item]));
           for (const p of pinnedPlaceholders) {
-            merged.set(p.id, {
-              id: p.id,
-              title: p.title,
-              kind: p.kind ?? 'video',
-              url: '',
-              source: p.source,
-              format: p.format,
-              path: p.path,
-              sizeBytes: p.sizeBytes,
-            });
+            const live = allVisualLoops.find((v) => v.id === p.id);
+            const pin: VideoLoopItem = live
+              ? live.url.startsWith('blob:')
+                ? { ...live, url: '' }
+                : live
+              : {
+                  id: p.id,
+                  title: p.title,
+                  kind: p.kind ?? 'video',
+                  url: '',
+                  source: p.source,
+                  format: p.format,
+                  path: p.path,
+                  sizeBytes: p.sizeBytes,
+                };
+            merged.set(p.id, pin);
           }
           return Array.from(merged.values());
         });
