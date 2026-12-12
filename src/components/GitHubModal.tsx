@@ -1158,7 +1158,7 @@ export function GitHubModal({
                     {radioRegionFilter === 'all' && !normalizedRadioSearch ? 'More stations' : 'Stations'}
                   </h4>
                   <span className="text-[10px] tabular-nums text-[var(--muted)]">
-                    {filteredRadioStations.length} {filteredRadioStations.length === 1 ? 'station' : 'stations'}
+                    {visibleRadioStations.length} {visibleRadioStations.length === 1 ? 'station' : 'stations'}
                   </span>
                 </div>
                 <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
