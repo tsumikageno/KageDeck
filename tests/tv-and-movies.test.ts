@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PRESET_TV_CHANNELS,
+  extractArchiveMp3Tracks,
+  parseArchiveDurationSec,
   parseIptvM3u,
   validateCustomVideoStreamUrl,
 } from '../src/utils/tvAndMovies';
@@ -51,4 +53,34 @@ test('convertSrtToVtt converts SRT timestamps to WebVTT and preserves valid VTT'
 
   const alreadyVtt = `WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi`;
   assert.equal(convertSrtToVtt(alreadyVtt), `${alreadyVtt}\n`);
+});
+
+test('parseArchiveDurationSec handles mm:ss, hh:mm:ss, and numeric strings', () => {
+  assert.equal(parseArchiveDurationSec('04:29'), 269);
+  assert.equal(parseArchiveDurationSec('1:02:03'), 3723);
+  assert.equal(parseArchiveDurationSec('95.4'), 95);
+  assert.equal(parseArchiveDurationSec('invalid'), undefined);
+});
+
+test('extractArchiveMp3Tracks deduplicates stems preferring VBR MP3 and sorts tracks numerically', () => {
+  const tracks = extractArchiveMp3Tracks(
+    'gd1977-05-08',
+    [
+      { name: '01_minglewood_64kb.mp3', format: '64Kbps MP3', track: '1', title: 'New Minglewood Blues' },
+      { name: '10_scarlet_begonias.mp3', format: 'VBR MP3', track: '10', title: 'Scarlet Begonias', length: '09:15' },
+      { name: '02_loser.mp3', format: 'VBR MP3', track: '2', title: 'Loser', length: '07:05' },
+      { name: '01_minglewood.mp3', format: 'VBR MP3', track: '1', title: 'New Minglewood Blues', length: '04:50' },
+      { name: 'info.txt', format: 'Text' },
+    ],
+    { title: 'Cornell 1977', artist: 'Grateful Dead' }
+  );
+
+  assert.equal(tracks.length, 3);
+  assert.deepEqual(
+    tracks.map((t) => t.title),
+    ['New Minglewood Blues', 'Loser', 'Scarlet Begonias']
+  );
+  assert.equal(tracks[0]?.url, 'https://archive.org/download/gd1977-05-08/01_minglewood.mp3');
+  assert.equal(tracks[0]?.source, 'url');
+  assert.equal(tracks[0]?.durationSec, 290);
 });

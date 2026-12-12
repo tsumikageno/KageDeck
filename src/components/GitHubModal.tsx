@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Disc3,
   Film,
   FolderGit2,
   FolderSync,
@@ -26,9 +27,13 @@ import {
 import {
   type ArchiveCategory,
   type ArchiveMovieItem,
+  type ArchiveMusicAlbum,
+  type ArchiveMusicCategory,
   PRESET_TV_CHANNELS,
   resolveArchiveMovieMp4,
+  resolveArchiveMusicAlbum,
   searchArchiveMovies,
+  searchArchiveMusic,
   type TvCategory,
   validateCustomVideoStreamUrl,
 } from '../utils/tvAndMovies';
@@ -40,6 +45,7 @@ export type SourceModalTab =
   | 'folder'
   | 'radio'
   | 'tv'
+  | 'music'
   | 'cloud'
   | 'direct';
 
@@ -83,6 +89,8 @@ interface GitHubModalProps {
   }) => void;
   // Cloud storage (Dropbox / R2 / S3) props
   onAddCloudStorageUrl: (url: string, title?: string) => Promise<{ tracks: number; videos: number }>;
+  // Archive.org bands & CC music props
+  onImportArchiveMusicTracks: (tracks: AudioTrack[]) => void;
 }
 
 export function GitHubModal({
@@ -107,6 +115,7 @@ export function GitHubModal({
   onAddRadioStream,
   onWatchTvOrMovie,
   onAddCloudStorageUrl,
+  onImportArchiveMusicTracks,
   initialTab = 'github',
 }: GitHubModalProps) {
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
@@ -167,6 +176,14 @@ export function GitHubModal({
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [resolvingMovieId, setResolvingMovieId] = useState<string | null>(null);
 
+  // Archive.org Bands & CC Music state
+  const [musicQuery, setMusicQuery] = useState('');
+  const [musicCategory, setMusicCategory] = useState<ArchiveMusicCategory>('etree');
+  const [musicResults, setMusicResults] = useState<ArchiveMusicAlbum[]>([]);
+  const [musicLoading, setMusicLoading] = useState(false);
+  const [musicError, setMusicError] = useState<string | null>(null);
+  const [resolvingAlbumId, setResolvingAlbumId] = useState<string | null>(null);
+
   const runArchiveSearch = async (queryText: string, cat: ArchiveCategory) => {
     setArchiveLoading(true);
     setArchiveError(null);
@@ -182,6 +199,21 @@ export function GitHubModal({
     }
   };
 
+  const runMusicSearch = async (queryText: string, cat: ArchiveMusicCategory) => {
+    setMusicLoading(true);
+    setMusicError(null);
+    try {
+      const items = await searchArchiveMusic(queryText, cat);
+      setMusicResults(items);
+    } catch (err) {
+      setMusicError(
+        err instanceof Error ? err.message : 'Could not search Archive.org music archive.'
+      );
+    } finally {
+      setMusicLoading(false);
+    }
+  };
+
   useEffect(() => {
     if (
       isOpen &&
@@ -194,6 +226,18 @@ export function GitHubModal({
       void runArchiveSearch('', archiveCategory);
     }
   }, [isOpen, activeTab, tvSubTab, archiveCategory, archiveResults.length, archiveLoading, archiveError]);
+
+  useEffect(() => {
+    if (
+      isOpen &&
+      activeTab === 'music' &&
+      musicResults.length === 0 &&
+      !musicLoading &&
+      !musicError
+    ) {
+      void runMusicSearch('', musicCategory);
+    }
+  }, [isOpen, activeTab, musicCategory, musicResults.length, musicLoading, musicError]);
 
 
   if (!isOpen) return null;
@@ -375,48 +419,83 @@ export function GitHubModal({
     }
   };
 
-  const tabItems: Array<{
-    id: SourceModalTab;
-    label: string;
-    icon: React.ReactNode;
+  const handleLoadMusicAlbum = async (album: ArchiveMusicAlbum) => {
+    setMusicError(null);
+    setResolvingAlbumId(album.identifier);
+    try {
+      const tracks = await resolveArchiveMusicAlbum(album.identifier, {
+        title: album.year ? `${album.title} (${album.year})` : album.title,
+        artist: album.artist,
+      });
+      onImportArchiveMusicTracks(tracks);
+      onClose();
+    } catch (err) {
+      setMusicError(
+        err instanceof Error ? err.message : 'Unable to load tracks for this release.'
+      );
+    } finally {
+      setResolvingAlbumId(null);
+    }
+  };
+
+  const tabGroups: Array<{
+    heading: string;
+    items: Array<{
+      id: SourceModalTab;
+      label: string;
+      icon: React.ReactNode;
+    }>;
   }> = [
-    { id: 'github', label: 'GitHub', icon: <SourceIcon source="github" className="h-3.5 w-3.5" /> },
-    { id: 'gdrive', label: 'Google Drive', icon: <SourceIcon source="gdrive" className="h-3.5 w-3.5" /> },
-    { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-3.5 w-3.5" /> },
-    { id: 'radio', label: 'Radio Live', icon: <SourceIcon source="radio" className="h-3.5 w-3.5" /> },
-    { id: 'tv', label: 'Live TV & Movies', icon: <Tv className="h-3.5 w-3.5 text-[var(--pink)]" /> },
     {
-      id: 'cloud',
-      label: 'Dropbox / R2 / S3',
-      icon: (
-        <span className="inline-flex items-center gap-1">
-          <SourceIcon source="cloud" cloudProvider="dropbox" className="h-3.5 w-3.5" />
-          <SourceIcon source="cloud" cloudProvider="r2" className="h-3.5 w-3.5" />
-        </span>
-      ),
+      heading: 'My Media & Cloud',
+      items: [
+        { id: 'github', label: 'GitHub', icon: <SourceIcon source="github" className="h-4 w-4" /> },
+        { id: 'gdrive', label: 'Google Drive', icon: <SourceIcon source="gdrive" className="h-4 w-4" /> },
+        { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-4 w-4" /> },
+        {
+          id: 'cloud',
+          label: 'Dropbox / R2 / S3',
+          icon: (
+            <span className="inline-flex items-center gap-1">
+              <SourceIcon source="cloud" cloudProvider="dropbox" className="h-4 w-4" />
+              <SourceIcon source="cloud" cloudProvider="r2" className="h-4 w-4" />
+            </span>
+          ),
+        },
+        { id: 'direct', label: 'Files & URL', icon: <SourceIcon source="local" className="h-4 w-4" /> },
+      ],
     },
-    { id: 'direct', label: 'Files & URL', icon: <SourceIcon source="local" className="h-3.5 w-3.5" /> },
+    {
+      heading: 'Free Streams & Archives',
+      items: [
+        { id: 'radio', label: 'Radio Live', icon: <SourceIcon source="radio" className="h-4 w-4" /> },
+        { id: 'tv', label: 'Live TV & Movies', icon: <Tv className="h-4 w-4 text-[var(--pink)]" /> },
+        { id: 'music', label: 'Bands & Music', icon: <Disc3 className="h-4 w-4 text-[var(--pink)]" /> },
+      ],
+    },
   ];
+
+  const allTabItems = tabGroups.flatMap((g) => g.items);
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="sources-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[var(--border)] bg-[var(--card)] p-5 sm:p-6"
+        className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
           <div>
             <h2 id="sources-modal-title" className="font-display text-lg font-semibold text-[var(--text)]">
-              Music &amp; Video Sources
+              Media &amp; Stream Sources
             </h2>
-            <p className="mt-1 text-xs text-[var(--muted)]">
-              Connect GitHub, Google Drive, a local folder, live internet radio, or Dropbox / R2 / S3 links.
+            <p className="mt-0.5 text-xs text-[var(--muted)]">
+              Connect personal libraries, live radio, legal TV &amp; movies, or concert &amp; album archives.
             </p>
           </div>
           <button
@@ -429,13 +508,13 @@ export function GitHubModal({
           </button>
         </div>
 
-        {/* Icon-Badged Source Tabs */}
+        {/* Mobile horizontal tabs */}
         <div
           role="tablist"
           aria-label="Media source integrations"
-          className="mt-5 flex flex-wrap gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1.5"
+          className="flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 md:hidden"
         >
-          {tabItems.map((tab) => {
+          {allTabItems.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -444,10 +523,10 @@ export function GitHubModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex flex-1 min-w-[125px] items-center justify-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   active
-                    ? 'bg-[var(--card)] text-[var(--pink)] border border-[var(--border)]'
-                    : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
+                    ? 'border-[var(--rose)]/60 bg-[var(--card)] text-[var(--pink)]'
+                    : 'border-transparent text-[var(--muted)] hover:text-[var(--text)]'
                 }`}
               >
                 {tab.icon}
@@ -457,9 +536,50 @@ export function GitHubModal({
           })}
         </div>
 
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          {/* Desktop sidebar navigation */}
+          <aside
+            role="tablist"
+            aria-label="Media source integrations"
+            aria-orientation="vertical"
+            className="hidden md:flex md:w-56 shrink-0 flex-col gap-5 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)]/50 p-3.5"
+          >
+            {tabGroups.map((group) => (
+              <div key={group.heading}>
+                <p className="px-2 text-[10px] font-semibold tracking-[0.12em] uppercase text-[var(--muted)]/80">
+                  {group.heading}
+                </p>
+                <div className="mt-1.5 space-y-1">
+                  {group.items.map((tab) => {
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`flex w-full items-center gap-2.5 rounded-lg border px-3 py-2 text-left text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? 'border-[var(--rose)]/50 bg-[var(--card)] text-[var(--pink)]'
+                            : 'border-transparent text-[var(--muted)] hover:bg-[var(--card)]/50 hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {tab.icon}
+                        <span className="truncate">{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </aside>
+
+          {/* Right active panel */}
+          <div className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">
         {/* 1. GitHub Repository */}
         {activeTab === 'github' && (
-          <div className="mt-5 space-y-6">
+          <div className="space-y-6">
             <form onSubmit={handleSubmitRepo} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-medium text-[var(--text)]/90">
@@ -590,7 +710,7 @@ export function GitHubModal({
 
         {/* 2. Google Drive Integration */}
         {activeTab === 'gdrive' && (
-          <div className="mt-5 space-y-4">
+          <div className="space-y-4">
             {!driveToken && !driveUser ? (
               <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
                 <SourceIcon source="gdrive" className="mb-3 h-9 w-9" />
@@ -749,7 +869,7 @@ export function GitHubModal({
 
         {/* 3. Local Folder Sync */}
         {activeTab === 'folder' && (
-          <div className="mt-5 space-y-4">
+          <div className="space-y-4">
             <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
               <SourceIcon source="folder" className="mb-3 h-9 w-9" />
               <h3 className="text-sm font-semibold text-[var(--text)]">
@@ -797,7 +917,7 @@ export function GitHubModal({
 
         {/* 4. Internet Radio / Live Streams */}
         {activeTab === 'radio' && (
-          <div className="mt-5 space-y-5">
+          <div className="space-y-5">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-[var(--text)]">
@@ -827,7 +947,7 @@ export function GitHubModal({
                   ))}
                 </div>
               </div>
-              <div className="mt-2.5 max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+              <div className="mt-2.5 max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
                 {PRESET_RADIO_STATIONS.filter(
                   (station) =>
                     radioRegionFilter === 'all' || station.region === radioRegionFilter
@@ -916,7 +1036,7 @@ export function GitHubModal({
 
         {/* 4b. Live Television & Public-Domain Archive Movies */}
         {activeTab === 'tv' && (
-          <div className="mt-5 space-y-4">
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
                 <button
@@ -983,7 +1103,7 @@ export function GitHubModal({
                   </div>
                 </div>
 
-                <div className="max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
                   {PRESET_TV_CHANNELS.filter(
                     (ch) => tvCategoryFilter === 'all' || ch.category === tvCategoryFilter
                   ).map((ch) => (
@@ -1127,7 +1247,7 @@ export function GitHubModal({
                   </div>
                 )}
 
-                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
                   {archiveLoading && archiveResults.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--muted)]">
                       <Loader2 className="h-4 w-4 animate-spin text-[var(--pink)]" />
@@ -1189,9 +1309,138 @@ export function GitHubModal({
           </div>
         )}
 
+        {/* 4c. Bands & Music Archive (Archive.org Live Concerts + CC Netlabels) */}
+        {activeTab === 'music' && (
+          <div className="space-y-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-[var(--muted)]">
+                Stream full live concerts &amp; Creative Commons albums from Archive.org into your queue.
+              </p>
+              <span className="text-[11px] text-[var(--muted)]">
+                WebAudio EQ &amp; Visualizers supported
+              </span>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runMusicSearch(musicQuery, musicCategory);
+              }}
+              className="flex gap-2"
+            >
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+                <input
+                  type="text"
+                  value={musicQuery}
+                  onChange={(e) => setMusicQuery(e.target.value)}
+                  placeholder="Search bands, live shows, lo-fi albums (e.g. Grateful Dead, Smashing Pumpkins, ProleteR)..."
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={musicLoading}
+                className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {musicLoading ? 'Searching...' : 'Search'}
+              </button>
+            </form>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: 'etree', label: 'Live Concerts & Bands' },
+                  { id: 'netlabels', label: 'Electronic & Lo-Fi' },
+                  { id: 'fma', label: 'Free Music Archive' },
+                  { id: 'jazz', label: 'Vintage Jazz & Classics' },
+                ] as const
+              ).map((cat) => (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setMusicCategory(cat.id);
+                    void runMusicSearch(musicQuery, cat.id);
+                  }}
+                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                    musicCategory === cat.id
+                      ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                      : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
+            </div>
+
+            {musicError && (
+              <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                {musicError}
+              </div>
+            )}
+
+            <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+              {musicLoading && musicResults.length === 0 ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--muted)]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--pink)]" />
+                  <span>Loading bands &amp; music archive...</span>
+                </div>
+              ) : musicResults.length === 0 ? (
+                <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] py-8 text-center text-xs text-[var(--muted)]">
+                  No matching releases found. Try another band name or category.
+                </div>
+              ) : (
+                musicResults.map((album) => {
+                  const isResolving = resolvingAlbumId === album.identifier;
+                  return (
+                    <div
+                      key={album.identifier}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <img
+                          src={album.posterUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-12 w-12 shrink-0 rounded bg-black object-cover"
+                        />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-[var(--text)]">
+                            {album.title}
+                          </p>
+                          <p className="mt-0.5 truncate text-[11px] text-[var(--pink)]/90">
+                            {album.artist}
+                          </p>
+                          <p className="mt-0.5 text-[11px] text-[var(--muted)] tabular-nums">
+                            {album.year ? `${album.year} · ` : ''}
+                            Archive.org MP3
+                            {album.downloads
+                              ? ` · ${album.downloads.toLocaleString()} plays`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={Boolean(resolvingAlbumId)}
+                        onClick={() => void handleLoadMusicAlbum(album)}
+                        className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {isResolving && <Loader2 className="h-3 w-3 animate-spin" />}
+                        <span>{isResolving ? 'Loading...' : 'Load & Play'}</span>
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
+
         {/* 5. Dropbox & Cloud Object Storage (R2 / S3) */}
         {activeTab === 'cloud' && (
-          <div className="mt-5 space-y-4">
+          <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs text-[var(--muted)]">
               <SourceIcon source="cloud" cloudProvider="dropbox" className="h-4 w-4" />
               <SourceIcon source="cloud" cloudProvider="r2" className="h-4 w-4" />
@@ -1253,7 +1502,7 @@ export function GitHubModal({
 
         {/* 6. Direct URL or Local Files */}
         {activeTab === 'direct' && (
-          <div className="mt-5 space-y-5">
+          <div className="space-y-5">
             <form onSubmit={handleDirectSubmit} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[var(--text)]/90">
@@ -1316,6 +1565,8 @@ export function GitHubModal({
             </div>
           </div>
         )}
+          </div>
+        </div>
       </div>
     </div>
   );

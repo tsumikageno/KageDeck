@@ -84,7 +84,8 @@ export function LibraryPanel({
         track.source !== 'github' &&
         track.source !== 'gdrive' &&
         track.source !== 'radio' &&
-        track.source !== 'cloud'
+        track.source !== 'cloud' &&
+        track.source !== 'url'
       ) {
         return false;
       }
@@ -198,7 +199,7 @@ export function LibraryPanel({
               { id: 'all', label: `All (${tracks.length})` },
               {
                 id: 'online',
-                label: `Cloud (${tracks.filter((t) => t.source === 'github' || t.source === 'gdrive' || t.source === 'radio' || t.source === 'cloud').length})`,
+                label: `Cloud (${tracks.filter((t) => t.source === 'github' || t.source === 'gdrive' || t.source === 'radio' || t.source === 'cloud' || t.source === 'url').length})`,
               },
               { id: 'favorites', label: `Saved (${favoriteIds.size})` },
             ] as Array<{ id: LibraryTab; label: string }>

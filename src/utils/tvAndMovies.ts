@@ -1,3 +1,5 @@
+import type { AudioTrack } from '../types/media';
+import { formatTrackTitle } from './githubLoader';
 import { validateHttpUrl } from './securityValidation';
 
 export type TvCategory = 'anime' | 'docs' | 'movies' | 'ph' | 'news' | 'chill';
@@ -451,3 +453,213 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
   }
   return channels;
 }
+
+export type ArchiveMusicCategory = 'etree' | 'netlabels' | 'fma' | 'jazz';
+
+export interface ArchiveMusicAlbum {
+  identifier: string;
+  title: string;
+  artist: string;
+  year?: string;
+  downloads?: number;
+  posterUrl: string;
+}
+
+const ARCHIVE_MUSIC_QUERY: Record<ArchiveMusicCategory, string> = {
+  etree: 'mediatype:etree AND format:"VBR MP3"',
+  netlabels: 'collection:netlabels AND mediatype:audio AND format:"VBR MP3"',
+  fma: 'collection:freemusicarchive AND mediatype:audio AND format:"VBR MP3"',
+  jazz:
+    'collection:audio_music AND mediatype:audio AND format:"VBR MP3" AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain*)',
+};
+
+export async function searchArchiveMusic(
+  rawQuery: string,
+  category: ArchiveMusicCategory = 'etree'
+): Promise<ArchiveMusicAlbum[]> {
+  const baseQuery = ARCHIVE_MUSIC_QUERY[category] || ARCHIVE_MUSIC_QUERY.etree;
+  const cleanSearch = sanitizeArchiveQueryText(rawQuery);
+  const parts = [baseQuery, '-title:sex', '-subject:adult'];
+  if (cleanSearch) {
+    parts.unshift(`(${cleanSearch})`);
+  }
+
+  const params = new URLSearchParams();
+  params.set('q', parts.join(' AND '));
+  params.append('fl[]', 'identifier');
+  params.append('fl[]', 'title');
+  params.append('fl[]', 'creator');
+  params.append('fl[]', 'year');
+  params.append('fl[]', 'downloads');
+  params.append('sort[]', 'downloads desc');
+  params.set('output', 'json');
+  params.set('rows', '24');
+
+  const res = await fetch(`https://archive.org/advancedsearch.php?${params.toString()}`);
+  if (!res.ok) {
+    throw new Error(`Archive.org music search failed (${res.status}).`);
+  }
+
+  const data = (await res.json()) as {
+    response?: {
+      docs?: Array<{
+        identifier?: string;
+        title?: string | string[];
+        creator?: string | string[];
+        year?: string | number;
+        downloads?: number;
+      }>;
+    };
+  };
+
+  const docs = data?.response?.docs || [];
+  return docs
+    .filter((doc): doc is typeof doc & { identifier: string } => Boolean(doc.identifier))
+    .map((doc) => {
+      const titleRaw = Array.isArray(doc.title) ? doc.title[0] : doc.title;
+      const creatorRaw = Array.isArray(doc.creator) ? doc.creator[0] : doc.creator;
+      return {
+        identifier: doc.identifier,
+        title: titleRaw?.trim() || doc.identifier,
+        artist: creatorRaw?.trim() || 'Archive.org Artist',
+        year: doc.year ? String(doc.year) : undefined,
+        downloads: typeof doc.downloads === 'number' ? doc.downloads : undefined,
+        posterUrl: `https://archive.org/services/img/${encodeURIComponent(doc.identifier)}`,
+      };
+    });
+}
+
+export interface ArchiveAudioFileEntry extends ArchiveFileEntry {
+  title?: string;
+  creator?: string;
+  artist?: string;
+  album?: string;
+  track?: string;
+  length?: string;
+}
+
+export function parseArchiveDurationSec(lengthRaw?: string): number | undefined {
+  if (!lengthRaw) return undefined;
+  const trimmed = lengthRaw.trim();
+  if (/^\d+(\.\d+)?$/.test(trimmed)) {
+    const num = Math.round(Number(trimmed));
+    return Number.isFinite(num) && num > 0 ? num : undefined;
+  }
+  const parts = trimmed.split(':').map((p) => Number(p));
+  if (parts.some((p) => !Number.isFinite(p) || p < 0)) return undefined;
+  if (parts.length === 2) {
+    return Math.round(parts[0] * 60 + parts[1]);
+  }
+  if (parts.length === 3) {
+    return Math.round(parts[0] * 3600 + parts[1] * 60 + parts[2]);
+  }
+  return undefined;
+}
+
+export function extractArchiveMp3Tracks(
+  identifier: string,
+  files: ArchiveAudioFileEntry[],
+  albumFallback?: { title?: string; artist?: string }
+): AudioTrack[] {
+  const safeId = encodeURIComponent(identifier);
+  const mp3Files = files.filter((f) => f.name && f.name.toLowerCase().endsWith('.mp3'));
+  if (mp3Files.length === 0) return [];
+
+  // Prefer VBR MP3 or original over 64Kbps/sample derivatives when both exist for same stem
+  const byStem = new Map<string, ArchiveAudioFileEntry>();
+  const rank = (f: ArchiveAudioFileEntry): number => {
+    const fmt = (f.format || '').toLowerCase();
+    const name = (f.name || '').toLowerCase();
+    if (name.includes('_64kb') || fmt.includes('64kbps')) return 1;
+    if (fmt === 'vbr mp3') return 3;
+    return 2;
+  };
+
+  for (const f of mp3Files) {
+    const name = f.name || '';
+    const stem = name.replace(/_(64kb|vbr)\.mp3$/i, '.mp3').toLowerCase();
+    const existing = byStem.get(stem);
+    if (!existing || rank(f) > rank(existing)) {
+      byStem.set(stem, f);
+    }
+  }
+
+  const parseTrackNum = (val?: string): number => {
+    if (!val) return Number.MAX_SAFE_INTEGER;
+    const match = val.match(/\d+/);
+    return match ? Number(match[0]) : Number.MAX_SAFE_INTEGER;
+  };
+
+  const sorted = Array.from(byStem.values()).sort((a, b) => {
+    const diff = parseTrackNum(a.track) - parseTrackNum(b.track);
+    if (diff !== 0) return diff;
+    return (a.name || '').localeCompare(b.name || '');
+  });
+
+  return sorted.map((file) => {
+    const rawName = file.name || 'track.mp3';
+    const filename = rawName.split('/').pop() || rawName;
+    const encodedPath = rawName
+      .split('/')
+      .map((seg) => encodeURIComponent(seg))
+      .join('/');
+    const url = validateHttpUrl(
+      `https://archive.org/download/${safeId}/${encodedPath}`
+    ).toString();
+    const sizeNum = file.size ? Number(file.size) : undefined;
+
+    return {
+      id: `archive-audio:${identifier}:${rawName}`,
+      title: file.title?.trim() || formatTrackTitle(filename),
+      artist:
+        file.artist?.trim() ||
+        file.creator?.trim() ||
+        albumFallback?.artist ||
+        'Archive.org Artist',
+      album: file.album?.trim() || albumFallback?.title || identifier,
+      path: rawName,
+      url,
+      source: 'url',
+      format: 'MP3',
+      sizeBytes: sizeNum && Number.isFinite(sizeNum) ? sizeNum : undefined,
+      durationSec: parseArchiveDurationSec(file.length),
+    };
+  });
+}
+
+export async function resolveArchiveMusicAlbum(
+  identifier: string,
+  albumFallback?: { title?: string; artist?: string }
+): Promise<AudioTrack[]> {
+  const safeId = identifier.trim();
+  if (!safeId) throw new Error('Invalid Archive.org audio identifier.');
+
+  const res = await fetch(`https://archive.org/metadata/${encodeURIComponent(safeId)}`);
+  if (!res.ok) {
+    throw new Error(`Could not load album metadata (${res.status}).`);
+  }
+
+  const data = (await res.json()) as {
+    files?: ArchiveAudioFileEntry[];
+    metadata?: { title?: string | string[]; creator?: string | string[] };
+  };
+
+  const metaTitle = Array.isArray(data.metadata?.title)
+    ? data.metadata?.title[0]
+    : data.metadata?.title;
+  const metaArtist = Array.isArray(data.metadata?.creator)
+    ? data.metadata?.creator[0]
+    : data.metadata?.creator;
+
+  const tracks = extractArchiveMp3Tracks(safeId, data.files || [], {
+    title: metaTitle?.trim() || albumFallback?.title,
+    artist: metaArtist?.trim() || albumFallback?.artist,
+  });
+
+  if (tracks.length === 0) {
+    throw new Error('This Archive.org release does not have browser-playable MP3 tracks.');
+  }
+
+  return tracks;
+}
+

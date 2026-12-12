@@ -930,6 +930,15 @@ function PlayerApp() {
     void playSpecificTrack(newTrack);
   };
 
+  const handleImportArchiveMusicTracks = (tracks: AudioTrack[]) => {
+    if (tracks.length === 0) return;
+    setDirectTracks((prev) => {
+      const ids = new Set(tracks.map((t) => t.id));
+      return [...tracks, ...prev.filter((t) => !ids.has(t.id))];
+    });
+    void playSpecificTrack(tracks[0]);
+  };
+
   const handleUploadLocalFiles = async (files: FileList) => {
     const addedTracks: AudioTrack[] = [];
     for (const file of Array.from(files)) {
@@ -1509,6 +1518,7 @@ function PlayerApp() {
         onAddRadioStream={handleAddRadioStream}
         onWatchTvOrMovie={handleWatchTvOrMovie}
         onAddCloudStorageUrl={handleAddCloudStorageUrl}
+        onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
       />
 
       <ShortcutsModal
