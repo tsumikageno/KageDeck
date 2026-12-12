@@ -165,6 +165,7 @@ export function GitHubModal({
   const [radioUrl, setRadioUrl] = useState('');
   const [radioTitle, setRadioTitle] = useState('');
   const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep'>('all');
+  const [radioSearch, setRadioSearch] = useState('');
   const [radioLoading, setRadioLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
 
@@ -496,6 +497,30 @@ export function GitHubModal({
     : presentation === 'archive' ? 'Explore films, animation, documentaries, concerts, and music.'
     : presentation === 'integrations' ? 'Connect your personal libraries and cloud media.'
     : 'Connect your personal libraries and cloud media.';
+
+  const radioCategoryOptions = [
+    { id: 'all', label: 'All stations' },
+    { id: 'ph', label: 'Philippines' },
+    { id: 'en', label: 'Focus & Electronic' },
+    { id: 'sleep', label: 'Sleep & Spa' },
+  ] as const;
+  const featuredRadioIds = ['radio:ph-monsterrx', 'radio:en-nightride', 'radio:sleep-nature-rain'];
+  const featuredRadioStations = PRESET_RADIO_STATIONS.filter((station) =>
+    featuredRadioIds.includes(station.id)
+  );
+  const normalizedRadioSearch = radioSearch.trim().toLowerCase();
+  const filteredRadioStations = PRESET_RADIO_STATIONS.filter((station) => {
+    const matchesCategory = radioRegionFilter === 'all' || station.region === radioRegionFilter;
+    const matchesSearch = !normalizedRadioSearch || [
+      station.title,
+      station.genre,
+      station.format,
+    ].some((value) => value.toLowerCase().includes(normalizedRadioSearch));
+    return matchesCategory && matchesSearch;
+  });
+  const visibleRadioStations = radioRegionFilter === 'all' && !normalizedRadioSearch
+    ? filteredRadioStations.filter((station) => !featuredRadioIds.includes(station.id))
+    : filteredRadioStations;
 
   return (
     <div
@@ -1037,80 +1062,149 @@ export function GitHubModal({
         {/* 4. Internet Radio / Live Streams */}
         {activeTab === 'radio' && (
           <div className="space-y-5">
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-[var(--text)]">
-                  Live Radio Stations
-                </h3>
-                <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'ph', label: 'PH' },
-                      { id: 'en', label: 'English / Focus' },
-                      { id: 'sleep', label: 'Rain / Sleep & Spa' },
-                    ] as const
-                  ).map((opt) => (
+            <section aria-labelledby="radio-stations-heading" className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h3 id="radio-stations-heading" className="text-sm font-semibold text-[var(--text)]">
+                    Find your frequency
+                  </h3>
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                    {PRESET_RADIO_STATIONS.length} stations · curated sounds from home and around the world
+                  </p>
+                </div>
+                <span className="text-[10px] tracking-[0.12em] text-[var(--faint)] uppercase">
+                  Live radio directory
+                </span>
+              </div>
+
+              <label className="relative block">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+                <input
+                  type="search"
+                  value={radioSearch}
+                  onChange={(e) => setRadioSearch(e.target.value)}
+                  placeholder="Search stations, genres, or sounds..."
+                  aria-label="Search radio stations"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2.5 pl-9 pr-3 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter radio stations">
+                {radioCategoryOptions.map((opt) => {
+                  const count = opt.id === 'all'
+                    ? PRESET_RADIO_STATIONS.length
+                    : PRESET_RADIO_STATIONS.filter((station) => station.region === opt.id).length;
+                  const active = radioRegionFilter === opt.id;
+                  return (
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setRadioRegionFilter(opt.id)}
-                      className={`rounded px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                        radioRegionFilter === opt.id
-                          ? 'bg-[var(--card)] text-[var(--pink)]'
-                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                      className={`rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[var(--rose)]/70 bg-[var(--pink)] text-black'
+                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
                       }`}
                     >
-                      {opt.label}
+                      {opt.label} <span className={active ? 'opacity-70' : 'opacity-60'}>{count}</span>
                     </button>
-                  ))}
+                  );
+                })}
+              </div>
+
+              {radioRegionFilter === 'all' && !normalizedRadioSearch && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold text-[var(--text)]">Featured frequencies</h4>
+                    <span className="text-[10px] text-[var(--muted)]">A little something to start with</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {featuredRadioStations.map((station) => (
+                      <article key={station.id} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3">
+                        <div className="flex items-start gap-2.5">
+                          <span className="mt-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] p-2 text-[var(--pink)]">
+                            <Radio className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-[var(--text)]">{station.title}</p>
+                            <p className="mt-1 line-clamp-2 text-[11px] text-[var(--muted)]">{station.genre}</p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={radioLoading}
+                          onClick={() => {
+                            setRadioError(null);
+                            setRadioLoading(true);
+                            void onAddRadioStream(station.url, station.title)
+                              .then(() => onClose())
+                              .catch((err) => setRadioError(err instanceof Error ? err.message : 'Failed to load radio stream.'))
+                              .finally(() => setRadioLoading(false));
+                          }}
+                          className="w-full rounded-lg bg-[var(--pink)] px-3 py-2 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                        >
+                          Tune In
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-semibold text-[var(--text)]">
+                    {radioRegionFilter === 'all' && !normalizedRadioSearch ? 'More stations' : 'Stations'}
+                  </h4>
+                  <span className="text-[10px] tabular-nums text-[var(--muted)]">
+                    {filteredRadioStations.length} {filteredRadioStations.length === 1 ? 'station' : 'stations'}
+                  </span>
+                </div>
+                <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                  {visibleRadioStations.length > 0 ? visibleRadioStations.map((station) => (
+                    <div key={station.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Radio className="h-4 w-4 shrink-0 text-[var(--pink)]" />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-[var(--text)]">{station.title}</p>
+                          <p className="truncate text-[11px] text-[var(--muted)]">{station.genre} · {station.format}</p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={radioLoading}
+                        onClick={() => {
+                          setRadioError(null);
+                          setRadioLoading(true);
+                          void onAddRadioStream(station.url, station.title)
+                            .then(() => onClose())
+                            .catch((err) => setRadioError(err instanceof Error ? err.message : 'Failed to load radio stream.'))
+                            .finally(() => setRadioLoading(false));
+                        }}
+                        className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                      >
+                        Tune In
+                      </button>
+                    </div>
+                  )) : (
+                    <div className="px-4 py-8 text-center">
+                      <Radio className="mx-auto h-5 w-5 text-[var(--muted)]" />
+                      <p className="mt-2 text-xs font-medium text-[var(--text)]">No stations found</p>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">Try another search or switch to a different category.</p>
+                      <button
+                        type="button"
+                        onClick={() => { setRadioSearch(''); setRadioRegionFilter('all'); }}
+                        className="mt-3 text-xs font-medium text-[var(--pink)] hover:underline cursor-pointer"
+                      >
+                        Clear filters
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
-              <div className="mt-2.5 max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
-                {PRESET_RADIO_STATIONS.filter(
-                  (station) =>
-                    radioRegionFilter === 'all' || station.region === radioRegionFilter
-                ).map((station) => (
-                  <div
-                    key={station.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <SourceIcon source="radio" className="h-4 w-4" />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-[var(--text)]">
-                          {station.title}
-                        </p>
-                        <p className="truncate text-[11px] text-[var(--muted)]">
-                          {station.genre} · {station.format}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={radioLoading}
-                      onClick={() => {
-                        setRadioError(null);
-                        setRadioLoading(true);
-                        void onAddRadioStream(station.url, station.title)
-                          .then(() => onClose())
-                          .catch((err) => {
-                            setRadioError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Failed to load radio stream.'
-                            );
-                          })
-                          .finally(() => setRadioLoading(false));
-                      }}
-                      className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Tune In
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
+              {radioError && <p role="alert" className="text-xs text-red-400">{radioError}</p>}
+            </section>
 
             <form onSubmit={handleRadioSubmit} className="space-y-3 border-t border-[var(--border)] pt-4">
               <div>
@@ -1152,7 +1246,7 @@ export function GitHubModal({
             </form>
           </div>
         )}
-
+        
         {/* 4b. Live Television & Archive Discoveries */}
         {activeTab === 'tv' && (
           <div className="space-y-4">
