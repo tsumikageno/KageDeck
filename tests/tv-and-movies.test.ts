@@ -29,7 +29,7 @@ test('validateCustomVideoStreamUrl classifies HLS vs MP4 streams safely', () => 
   assert.throws(() => validateCustomVideoStreamUrl('http://localhost:8080/live.m3u8'));
 });
 
-test('parseIptvM3u extracts only HTTPS m3u8 streams and ignores HTTP/non-HLS entries', () => {
+test('parseIptvM3u extracts only safe HTTPS m3u8 streams and ignores HTTP, non-HLS, and private entries', () => {
   const sampleM3u = `#EXTM3U
 #EXTINF:-1 group-title="Movies",Sample Movie TV
 https://cdn.example.com/movies/playlist.m3u8
@@ -37,6 +37,12 @@ https://cdn.example.com/movies/playlist.m3u8
 http://insecure.example.com/live.m3u8
 #EXTINF:-1 group-title="DASH",MPD Channel
 https://cdn.example.com/live/manifest.mpd
+#EXTINF:-1 group-title="Local",Localhost Channel
+https://localhost/live.m3u8
+#EXTINF:-1 group-title="LAN",Private LAN Channel
+https://192.168.1.1/live.m3u8
+#EXTINF:-1 group-title="Creds",Credentialed Channel
+https://user:pass@cdn.example.com/live.m3u8
 `;
   const channels = parseIptvM3u(sampleM3u);
   assert.equal(channels.length, 1);

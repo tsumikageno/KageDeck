@@ -12,8 +12,13 @@ export type StreamProbeStatus = 'unknown' | 'checking' | 'online' | 'unavailable
 export function probeStreamAvailability(
   url: string,
   kind: StreamProbeKind,
-  timeoutMs = 9000
+  timeoutMs = 9000,
+  signal?: AbortSignal
 ): Promise<Exclude<StreamProbeStatus, 'unknown' | 'checking'>> {
+  if (signal?.aborted) {
+    return Promise.resolve('unavailable');
+  }
+
   return new Promise((resolve) => {
     const media = document.createElement(kind);
     media.preload = 'none';
@@ -27,6 +32,7 @@ export function probeStreamAvailability(
       if (settled) return;
       settled = true;
       window.clearTimeout(timeoutId);
+      signal?.removeEventListener('abort', onAbort);
       media.pause();
       media.removeAttribute('src');
       media.load();
@@ -34,8 +40,11 @@ export function probeStreamAvailability(
       resolve(status);
     };
 
+    const onAbort = () => finish('unavailable');
+
     media.addEventListener('playing', () => finish('online'), { once: true });
     media.addEventListener('error', () => finish('unavailable'), { once: true });
+    signal?.addEventListener('abort', onAbort, { once: true });
     timeoutId = window.setTimeout(() => finish('unavailable'), timeoutMs);
 
     if (url.toLowerCase().includes('.m3u8') && Hls.isSupported()) {

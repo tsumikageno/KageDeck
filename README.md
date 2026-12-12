@@ -23,13 +23,13 @@ Verify types, run unit tests, and build for production:
 
 ```bash
 npm run typecheck
-npx tsx --test tests/audio-engine.test.ts tests/error-boundary.test.ts tests/security-validation.test.ts tests/tv-and-movies.test.ts
+npm test
 npm run build
 ```
 
 ## Adding Media
 
-- **In the app**: Open **Integrations** (top bar) or **Add Sources** (Library) to connect cloud sources or browse live streams and archives.
+- **In the app**: Open **Integrations** (top bar) or **All Sources** (Library) to connect cloud sources or browse live streams and archives.
 - **Local repo folders**: Drop files into `media/audio/` (`.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.opus`, `.weba`) or `media/video/` (`.mp4`, `.webm`, `.mov`, `.m4v`, `.gif`) for automatic discovery.
 
 ## Keyboard Shortcuts
@@ -49,7 +49,7 @@ npm run build
 <details>
 <summary><strong>Google Drive Picker Setup (for self-hosting)</strong></summary>
 
-KageDeck uses the **Google Picker API** with the least-privilege `drive.file` scope (tokens stay in memory only):
+KageDeck uses the **Google Picker API** with the least-privilege `drive.file` scope (tokens stay in memory only, with progressive Service Worker HTTP Range streaming via `public/drive-stream-sw.js` and automatic blob fallback):
 
 1. Enable **Google Drive API** and **Google Picker API** in your Google Cloud project and declare `https://www.googleapis.com/auth/drive.file` under OAuth Data Access.
 2. Keep your OAuth web client authorized for your deployed origins and Firebase Auth handler.

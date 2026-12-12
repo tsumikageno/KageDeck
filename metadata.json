@@ -1,5 +1,5 @@
 {
-  "name": "KuroDeck",
+  "name": "KageDeck",
   "description": "Gaming background music deck with GitHub repository streaming and looping video visualizer.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

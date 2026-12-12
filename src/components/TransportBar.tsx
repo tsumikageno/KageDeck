@@ -89,7 +89,7 @@ export function TransportBar({
   })();
 
   return (
-    <footer className="sticky bottom-16 z-30 border-t md:bottom-0 border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md">
+    <footer className="sticky bottom-[calc(3.375rem+env(safe-area-inset-bottom))] z-30 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md md:bottom-0">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-1.5 px-3 py-2 sm:px-6 sm:py-2.5 lg:flex-row lg:items-center lg:gap-6">
         {/* Track Info (hidden on very small viewports to respect mobile sticky height cap) */}
         <div className="hidden min-w-0 lg:flex lg:w-64 lg:items-center lg:gap-2.5">
@@ -116,13 +116,14 @@ export function TransportBar({
 
         {/* Center Controls + Seek Bar */}
         <div className="flex flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-4">
-          <div className="flex items-center justify-center gap-2 shrink-0">
+          <div className="flex items-center justify-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={onToggleShuffle}
               aria-label="Toggle shuffle"
+              aria-pressed={shuffle}
               title="Shuffle (S)"
-              className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+              className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors cursor-pointer ${
                 shuffle ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
@@ -134,7 +135,7 @@ export function TransportBar({
               onClick={onPrev}
               aria-label="Previous track"
               title="Previous (P)"
-              className="rounded-md p-1.5 text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
             >
               <SkipBack className="h-4 w-4" />
             </button>
@@ -144,7 +145,7 @@ export function TransportBar({
               onClick={onTogglePlay}
               aria-label={loadingStatus?.loading ? 'Loading track' : isPlaying ? 'Pause' : 'Play'}
               title="Play / Pause (Space)"
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
             >
               {loadingStatus?.loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -160,7 +161,7 @@ export function TransportBar({
               onClick={onNext}
               aria-label="Next track"
               title="Next (N)"
-              className="rounded-md p-1.5 text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
+              className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
             >
               <SkipForward className="h-4 w-4" />
             </button>
@@ -170,7 +171,7 @@ export function TransportBar({
               onClick={onCycleLoopMode}
               aria-label={`Loop mode: ${loopMode}`}
               title={`Loop: ${loopMode} (L)`}
-              className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+              className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors cursor-pointer ${
                 loopMode !== 'off' ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
@@ -214,42 +215,53 @@ export function TransportBar({
           )}
         </div>
 
-        {/* Right Audio Utilities */}
-        <div className="hidden items-center justify-end gap-3 sm:flex shrink-0">
-          <button
-            type="button"
-            onClick={onToggleBassBoost}
-            title="Toggle warm low-end boost (B)"
-            className={`rounded-md border px-2 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
-              bassBoost
-                ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
-                : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            Bass
-          </button>
+        {/* Audio Utilities (accessible on both mobile and desktop) */}
+        <div className="flex items-center justify-between gap-2 border-t border-[var(--border)]/50 pt-1.5 sm:justify-end sm:gap-3 sm:border-t-0 sm:pt-0 shrink-0">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onToggleBassBoost}
+              aria-label="Toggle warm bass boost"
+              aria-pressed={bassBoost}
+              title="Toggle warm low-end boost (B)"
+              className={`min-h-8 rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+                bassBoost
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              Bass
+            </button>
 
-          <button
-            type="button"
-            onClick={onCycleSleepTimer}
-            title="Cycle sleep fade-out timer"
-            className={`flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
-              sleepMinutesLeft !== null
-                ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
-                : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Timer className="h-3 w-3" />
-            <span>{sleepMinutesLeft !== null ? `${sleepMinutesLeft}m` : 'Timer'}</span>
-          </button>
+            <button
+              type="button"
+              onClick={onCycleSleepTimer}
+              aria-label={
+                sleepMinutesLeft !== null
+                  ? `Sleep timer: ${sleepMinutesLeft} minutes remaining`
+                  : 'Cycle sleep timer'
+              }
+              aria-pressed={sleepMinutesLeft !== null}
+              title="Cycle sleep fade-out timer"
+              className={`flex min-h-8 items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
+                sleepMinutesLeft !== null
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <Timer className="h-3 w-3" />
+              <span>{sleepMinutesLeft !== null ? `${sleepMinutesLeft}m` : 'Timer'}</span>
+            </button>
+          </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onToggleMute}
-              aria-label={muted ? 'Unmute' : 'Mute'}
+              aria-label={muted ? 'Unmute audio' : 'Mute audio'}
+              aria-pressed={muted}
               title="Mute (M)"
-              className="text-[var(--muted)] transition-colors hover:text-[var(--text)] cursor-pointer"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:text-[var(--text)] cursor-pointer"
             >
               {muted || volume === 0 ? (
                 <VolumeX className="h-4 w-4 text-[var(--muted)]" />
@@ -265,7 +277,7 @@ export function TransportBar({
               value={muted ? 0 : volume}
               onChange={(e) => onChangeVolume(parseFloat(e.target.value))}
               aria-label="Master volume"
-              className="kuro-slider w-20"
+              className="kuro-slider w-20 sm:w-20"
             />
           </div>
         </div>

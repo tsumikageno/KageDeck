@@ -3,4 +3,10 @@
   <url>
     <loc>https://kagedeck.vercel.app/</loc>
   </url>
+  <url>
+    <loc>https://kagedeck.vercel.app/privacy</loc>
+  </url>
+  <url>
+    <loc>https://kagedeck.vercel.app/terms</loc>
+  </url>
 </urlset>
