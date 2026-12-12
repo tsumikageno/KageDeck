@@ -377,7 +377,7 @@ export async function loadCloudStorageUrl(
       ? 'Cloudflare R2'
       : provider === 's3'
       ? 'Amazon S3'
-      : 'Cloud Storage';
+      : 'Public URL';
 
   // Single direct file link (Dropbox file, R2 object, S3 object)
   if (isVideoExtension(ext) || isGifExtension(ext)) {
