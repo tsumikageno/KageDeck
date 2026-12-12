@@ -116,6 +116,7 @@ export function LibraryPanel({
   const handleExportPins = () => {
     const exportablePins = pinnedVideos.filter((item) => {
       try {
+        if (!item.url.trim()) return false;
         const url = new URL(item.url, window.location.origin);
         return (url.protocol === 'http:' || url.protocol === 'https:') &&
           !item.url.startsWith('blob:') && !item.url.startsWith('data:');
@@ -160,7 +161,7 @@ export function LibraryPanel({
         if (
           typeof candidate.id !== 'string' || !candidate.id.trim() ||
           typeof candidate.title !== 'string' || !candidate.title.trim() ||
-          typeof candidate.url !== 'string' ||
+          typeof candidate.url !== 'string' || !candidate.url.trim() ||
           typeof candidate.format !== 'string' ||
           !['video', 'gif', 'backdrop'].includes(candidate.kind || '') ||
           !['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '')
