@@ -299,7 +299,7 @@ export async function searchArchiveMovies(
   const collectionFilter = ARCHIVE_CATEGORY_QUERY[category] || ARCHIVE_CATEGORY_QUERY.all;
   const cleanSearch = sanitizeArchiveQueryText(rawQuery);
   const parts = [
-    collectionFilter,
+    ...(collectionFilter ? [collectionFilter] : []),
     'mediatype:movies',
     'format:"MPEG4"',
     '-title:sex',
