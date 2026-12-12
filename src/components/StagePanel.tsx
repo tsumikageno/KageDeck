@@ -1145,7 +1145,7 @@ export function StagePanel({
                       id="stage-video-sound-popover"
                       role="dialog"
                       aria-label="Video sound settings"
-                      className="absolute bottom-full left-1/2 z-50 mb-2 w-60 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)]/85 p-3 text-[var(--text)] shadow-2xl backdrop-blur-xl"
+                      className="absolute left-1/2 top-full z-50 mt-2 w-60 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)]/85 p-3 text-[var(--text)] shadow-2xl backdrop-blur-xl"
                     >
                       <div className="mb-3 flex items-center justify-between">
                         <span className="text-xs font-semibold tracking-wide">Video audio</span>
