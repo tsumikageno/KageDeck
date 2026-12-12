@@ -1785,12 +1785,13 @@ function PlayerApp() {
 
     try {
       await saveLocalVideoLoop(id, title, formatLabel, file);
+      // Retire the pre-fix IndexedDB record only once the replacement is safely
+      // stored, so a failed save (e.g. quota full) can't drop the only copy.
+      if (migrateLegacyId) {
+        void deleteLocalVideoLoop(legacyId);
+      }
     } catch {
       // Keep in-memory session playback even if IndexedDB quota is full
-    }
-    // Retire the pre-fix IndexedDB record so it can't surface as a duplicate visual.
-    if (migrateLegacyId) {
-      void deleteLocalVideoLoop(legacyId);
     }
   };
 
