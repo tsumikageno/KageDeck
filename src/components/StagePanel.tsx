@@ -1357,7 +1357,10 @@ export function StagePanel({
           >
             {!isWatchMode && (
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-              {VISUALIZER_OPTIONS.map((opt) => (
+                <span className="mr-1 shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
+                  Visualizer
+                </span>
+                {VISUALIZER_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
