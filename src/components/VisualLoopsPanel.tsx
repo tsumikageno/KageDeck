@@ -191,6 +191,24 @@ export function VisualLoopsPanel({
                         {item.format}
                       </span>
                     </div>
+                  ) : item.posterUrl ? (
+                    <img
+                      src={item.posterUrl}
+                      alt={item.title}
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    />
+                  ) : item.isLiveStream || item.url.toLowerCase().includes('.m3u8') ? (
+                    <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 bg-gradient-to-br from-[#1B1016] via-[var(--card)] to-black">
+                      <SourceIcon
+                        source={item.source}
+                        cloudProvider={item.cloudProvider}
+                        className="h-6 w-6 text-[var(--pink)]"
+                      />
+                      <span className="font-mono text-[10px] font-semibold tracking-wider text-[var(--rose)]">
+                        {item.format || 'LIVE TV'}
+                      </span>
+                    </div>
                   ) : item.kind === 'backdrop' || item.kind === 'gif' ? (
                     <img
                       src={item.url}

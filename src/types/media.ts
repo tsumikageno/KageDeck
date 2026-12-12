@@ -49,6 +49,9 @@ export interface VideoLoopItem {
   driveFileId?: string;
   localDbKey?: string;
   playbackRate?: number;
+  isLiveStream?: boolean;
+  posterUrl?: string;
+  videoCategory?: 'loop' | 'tv' | 'movie';
 }
 
 export interface SavedGitHubRepo {

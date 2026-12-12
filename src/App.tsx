@@ -73,6 +73,7 @@ interface StoredPrefs {
   visualizerOpacity?: number;
   lowPowerFps?: boolean;
   videoSpeed?: number;
+  videoVolume?: number;
   theaterMode?: boolean;
   volume?: number;
   shuffle?: boolean;
@@ -208,6 +209,8 @@ function PlayerApp() {
 
   const [volume, setVolume] = useState<number>(initialPrefs.volume ?? 0.78);
   const [muted, setMuted] = useState(false);
+  const [videoMuted, setVideoMuted] = useState(true);
+  const [videoVolume, setVideoVolume] = useState<number>(initialPrefs.videoVolume ?? 0.85);
   const [shuffle, setShuffle] = useState<boolean>(initialPrefs.shuffle ?? false);
   const [loopMode, setLoopMode] = useState<LoopMode>(initialPrefs.loopMode ?? 'all');
   const [bassBoost, setBassBoost] = useState<boolean>(initialPrefs.bassBoost ?? false);
@@ -295,6 +298,7 @@ function PlayerApp() {
         visualizerOpacity,
         lowPowerFps,
         videoSpeed,
+        videoVolume,
         theaterMode: isTheaterMode,
         volume,
         shuffle,
@@ -314,6 +318,7 @@ function PlayerApp() {
     visualizerOpacity,
     lowPowerFps,
     videoSpeed,
+    videoVolume,
     isTheaterMode,
     volume,
     shuffle,
@@ -490,6 +495,7 @@ function PlayerApp() {
     async (track: AudioTrack, overrideDriveToken?: string | null) => {
       setAudioError(null);
       setAudioErrorNeedsDriveReconnect(false);
+      setVideoMuted(true);
       pendingDriveTrackRef.current = null;
       setCurrentTrackId(track.id);
       setCurrentTime(0);
@@ -558,6 +564,10 @@ function PlayerApp() {
     if (currentTime === 0 && !isPlaying && duration === 0) {
       await playSpecificTrack(currentTrack);
       return;
+    }
+
+    if (!isPlaying) {
+      setVideoMuted(true);
     }
 
     try {
@@ -1105,6 +1115,44 @@ function PlayerApp() {
     void playSpecificTrack(track);
   };
 
+  // Live TV & Public-Domain Movie watch handler
+  const handleWatchTvOrMovie = (params: {
+    url: string;
+    title: string;
+    format: string;
+    isLiveStream: boolean;
+    posterUrl?: string;
+    videoCategory: 'tv' | 'movie';
+  }) => {
+    const item: VideoLoopItem = {
+      id: `${params.videoCategory}:${params.url}`,
+      title: params.title,
+      kind: 'video',
+      url: params.url,
+      source: 'url',
+      format: params.format,
+      isLiveStream: params.isLiveStream,
+      posterUrl: params.posterUrl,
+      videoCategory: params.videoCategory,
+    };
+
+    setCustomUrlVideos((prev) => [item, ...prev.filter((v) => v.url !== item.url)]);
+    setActiveVisualId(item.id);
+    audioEngine.pause();
+    setVideoMuted(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleToggleVideoMute = () => {
+    setVideoMuted((prev) => {
+      const nextMuted = !prev;
+      if (!nextMuted) {
+        audioEngine.pause();
+      }
+      return nextMuted;
+    });
+  };
+
   // Dropbox / R2 / S3 Cloud Storage handler
   const handleAddCloudStorageUrl = async (rawUrl: string, title?: string) => {
     const res = await loadCloudStorageUrl(rawUrl, title);
@@ -1297,6 +1345,10 @@ function PlayerApp() {
               onSetTheaterMode={setIsTheaterMode}
               githubToken={githubToken}
               driveToken={driveToken}
+              videoMuted={videoMuted}
+              onToggleVideoMute={handleToggleVideoMute}
+              videoVolume={videoVolume}
+              onChangeVideoVolume={setVideoVolume}
             />
 
             {/* Mobile Panel Switcher beneath the Video Stage */}
@@ -1381,7 +1433,15 @@ function PlayerApp() {
             <VisualLoopsPanel
               visualLoops={allVisualLoops}
               activeVisual={activeVisual}
-              onSelectVisual={(item) => setActiveVisualId(item.id)}
+              onSelectVisual={(item) => {
+                setActiveVisualId(item.id);
+                if (item.videoCategory === 'tv' || item.videoCategory === 'movie') {
+                  audioEngine.pause();
+                  setVideoMuted(false);
+                } else {
+                  setVideoMuted(true);
+                }
+              }}
               onAddVideoUrl={handleAddVideoUrl}
               onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
               onDeleteCustomVisual={handleDeleteCustomVisual}
@@ -1447,6 +1507,7 @@ function PlayerApp() {
         onPickDirectory={handlePickDirectory}
         onPickDirectoryFallback={handlePickDirectoryFallback}
         onAddRadioStream={handleAddRadioStream}
+        onWatchTvOrMovie={handleWatchTvOrMovie}
         onAddCloudStorageUrl={handleAddCloudStorageUrl}
       />
 

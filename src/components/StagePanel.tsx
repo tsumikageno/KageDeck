@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import Hls from 'hls.js';
 import {
   Activity,
   Film,
+  Loader2,
   Maximize2,
   Minimize2,
   Monitor,
@@ -11,6 +13,9 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Tv,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type {
   AudioTrack,
@@ -53,6 +58,10 @@ interface StagePanelProps {
   onSetTheaterMode: (enabled: boolean) => void;
   githubToken: string;
   driveToken?: string | null;
+  videoMuted: boolean;
+  onToggleVideoMute: () => void;
+  videoVolume: number;
+  onChangeVideoVolume: (volume: number) => void;
 }
 
 const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
@@ -157,6 +166,18 @@ function getPortraitAspectClass(dims: { width: number; height: number } | null):
   return 'aspect-[3/4]';
 }
 
+function formatVideoTime(sec: number): string {
+  if (!Number.isFinite(sec) || sec < 0) return '0:00';
+  const total = Math.floor(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function StagePanel({
   currentTrack,
   isPlaying,
@@ -181,10 +202,15 @@ export function StagePanel({
   onSetTheaterMode,
   githubToken,
   driveToken,
+  videoMuted,
+  onToggleVideoMute,
+  videoVolume,
+  onChangeVideoVolume,
 }: StagePanelProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const backdropVideoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
   const pulseGlowRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -197,6 +223,18 @@ export function StagePanel({
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
+  const [videoPaused, setVideoPaused] = useState(false);
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [videoBuffering, setVideoBuffering] = useState(false);
+
+  const isCinemaSource =
+    activeVisual.videoCategory === 'tv' || activeVisual.videoCategory === 'movie';
+  const isWatchMode = isCinemaSource || (!videoMuted && activeVisual.kind === 'video');
+  const isHlsStream =
+    activeVisual.kind === 'video' &&
+    (activeVisual.format?.toUpperCase().includes('HLS') ||
+      resolvedVideoUrl.toLowerCase().includes('.m3u8'));
 
   const inFullscreen = isFullscreen || isCssFullscreenFallback;
   const isPortraitSource = videoDims ? videoDims.height > videoDims.width : false;
@@ -284,21 +322,109 @@ export function StagePanel({
     };
   }, [activeVisual, githubToken, driveToken]);
 
-  // Apply playback speed to primary and ambient looping video
+  // Reset watch state when visual source changes
+  useEffect(() => {
+    setVideoPaused(false);
+    setVideoCurrentTime(0);
+    setVideoDuration(0);
+    setVideoBuffering(activeVisual.kind === 'video');
+  }, [activeVisual.id, activeVisual.kind]);
+
+  // Attach HLS.js for .m3u8 live TV streams
+  useEffect(() => {
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    const videoEl = videoRef.current;
+    if (activeVisual.kind !== 'video' || !isHlsStream || !videoEl || !resolvedVideoUrl) {
+      return;
+    }
+
+    let cancelled = false;
+    setVideoBuffering(true);
+
+    if (Hls.isSupported()) {
+      const hls = new Hls({
+        enableWorker: true,
+        lowLatencyMode: true,
+      });
+      hlsRef.current = hls;
+      hls.loadSource(resolvedVideoUrl);
+      hls.attachMedia(videoEl);
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        if (cancelled) return;
+        setVideoBuffering(false);
+        videoEl.play().catch(() => {
+          // Autoplay policy handled gracefully
+        });
+      });
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (cancelled || !data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls.startLoad();
+          return;
+        }
+        if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls.recoverMediaError();
+          return;
+        }
+        hls.destroy();
+        hlsRef.current = null;
+        setVideoBuffering(false);
+        setVideoError('Live TV stream could not be loaded or is temporarily offline.');
+      });
+
+      return () => {
+        cancelled = true;
+        hls.destroy();
+        if (hlsRef.current === hls) hlsRef.current = null;
+      };
+    }
+
+    if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+      videoEl.src = resolvedVideoUrl;
+      videoEl.play().catch(() => {});
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setVideoError('HLS video streaming is not supported in this browser.');
+    return () => {
+      cancelled = true;
+    };
+  }, [activeVisual.kind, isHlsStream, resolvedVideoUrl]);
+
+  // Apply playback speed, mute, and volume to primary and ambient looping video
   useEffect(() => {
     if (videoRef.current) {
-      videoRef.current.playbackRate = videoSpeed;
-      videoRef.current.play().catch(() => {
-        // Autoplay policy handled gracefully
-      });
+      videoRef.current.playbackRate = activeVisual.isLiveStream ? 1 : videoSpeed;
+      videoRef.current.muted = videoMuted;
+      videoRef.current.volume = Math.max(0, Math.min(1, videoVolume));
+      if (!videoPaused) {
+        videoRef.current.play().catch(() => {
+          // Autoplay policy handled gracefully
+        });
+      }
     }
     if (backdropVideoRef.current) {
-      backdropVideoRef.current.playbackRate = videoSpeed;
+      backdropVideoRef.current.playbackRate = activeVisual.isLiveStream ? 1 : videoSpeed;
+      backdropVideoRef.current.muted = true;
       backdropVideoRef.current.play().catch(() => {
         // Autoplay policy handled gracefully
       });
     }
-  }, [resolvedVideoUrl, videoSpeed, effectivePortrait]);
+  }, [
+    resolvedVideoUrl,
+    videoSpeed,
+    effectivePortrait,
+    videoMuted,
+    videoVolume,
+    videoPaused,
+    activeVisual.isLiveStream,
+  ]);
 
   // Track browser fullscreen state
   useEffect(() => {
@@ -484,6 +610,25 @@ export function StagePanel({
     }
   };
 
+  const handleToggleVideoPlay = () => {
+    const el = videoRef.current;
+    if (!el) return;
+    if (el.paused) {
+      setVideoPaused(false);
+      void el.play().catch(() => {});
+    } else {
+      setVideoPaused(true);
+      el.pause();
+    }
+  };
+
+  const handleSeekVideo = (sec: number) => {
+    const el = videoRef.current;
+    if (!el || activeVisual.isLiveStream) return;
+    el.currentTime = sec;
+    setVideoCurrentTime(sec);
+  };
+
   return (
     <section id="stage" className="flex flex-col gap-3 sm:gap-5">
       {/* Looping Visual & Visualizer Stage (Default, Theater Mode, or Fullscreen) */}
@@ -516,12 +661,12 @@ export function StagePanel({
       >
         {/* Ambient blurred flanks when rendering a portrait frame inside a widescreen stage */}
         {effectivePortrait && !videoError && !imgFailed && (
-          activeVisual.kind === 'video' ? (
+          activeVisual.kind === 'video' && !isHlsStream ? (
             <video
               ref={backdropVideoRef}
               key={`ambient-${resolvedVideoUrl}`}
               src={resolvedVideoUrl}
-              loop
+              loop={!activeVisual.isLiveStream}
               muted
               autoPlay
               playsInline
@@ -542,7 +687,7 @@ export function StagePanel({
             />
           ) : (
             <img
-              src={activeVisual.url}
+              src={activeVisual.posterUrl || activeVisual.url}
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
@@ -564,17 +709,21 @@ export function StagePanel({
               : 'h-full w-full'
           }`}
         >
-          {/* Background Layer: Looping Video, Animated GIF, OR Ambient Backdrop */}
+          {/* Background Layer: Looping Video, Live TV / Archive Movie, Animated GIF, OR Ambient Backdrop */}
           {activeVisual.kind === 'video' ? (
             videoError ? (
               <div
                 data-stage-surface="true"
                 className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
               >
-                <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
+                {activeVisual.videoCategory === 'tv' ? (
+                  <Tv className="mb-3 h-8 w-8 text-[var(--rose)]" />
+                ) : (
+                  <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />
+                )}
                 <p className="text-sm font-medium text-[var(--text)]">{videoError}</p>
                 <p className="mt-1 text-xs text-[var(--muted)]">
-                  Try another MP4/WebM/GIF loop or switch to another visual below.
+                  Try another stream, MP4/WebM/GIF loop, or switch to another visual below.
                 </p>
               </div>
             ) : (
@@ -582,9 +731,10 @@ export function StagePanel({
                 ref={videoRef}
                 data-stage-surface="true"
                 key={resolvedVideoUrl}
-                src={resolvedVideoUrl}
-                loop
-                muted
+                src={isHlsStream ? undefined : resolvedVideoUrl}
+                poster={activeVisual.posterUrl}
+                loop={!activeVisual.isLiveStream && activeVisual.videoCategory !== 'movie'}
+                muted={videoMuted}
                 autoPlay
                 playsInline
                 onLoadedMetadata={(e) => {
@@ -592,8 +742,26 @@ export function StagePanel({
                   if (el.videoWidth > 0 && el.videoHeight > 0) {
                     setVideoDims({ width: el.videoWidth, height: el.videoHeight });
                   }
+                  if (Number.isFinite(el.duration) && el.duration > 0) {
+                    setVideoDuration(el.duration);
+                  }
+                  setVideoBuffering(false);
                 }}
+                onTimeUpdate={(e) => {
+                  const el = e.currentTarget;
+                  setVideoCurrentTime(el.currentTime);
+                  if (Number.isFinite(el.duration) && el.duration > 0) {
+                    setVideoDuration(el.duration);
+                  }
+                }}
+                onWaiting={() => setVideoBuffering(true)}
+                onPlaying={() => {
+                  setVideoBuffering(false);
+                  setVideoPaused(false);
+                }}
+                onPause={() => setVideoPaused(true)}
                 onError={() => {
+                  if (isHlsStream) return;
                   if (
                     activeVisual.source === 'gdrive' &&
                     activeVisual.driveFileId &&
@@ -612,12 +780,15 @@ export function StagePanel({
                     return;
                   }
                   setVideoDims(null);
+                  setVideoBuffering(false);
                   setVideoError(
-                    'Video stream could not be decoded. Make sure the file is a direct MP4, WebM, or GIF link.'
+                    'Video stream could not be decoded. Make sure the file is a direct MP4, WebM, HLS .m3u8, or GIF link.'
                   );
                 }}
                 style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
-                className="h-full w-full object-cover transition-[filter] duration-200"
+                className={`h-full w-full transition-[filter] duration-200 ${
+                  isCinemaSource ? 'object-contain bg-black' : 'object-cover'
+                }`}
               />
             )
           ) : videoError ? (
@@ -771,12 +942,19 @@ export function StagePanel({
               ·
             </span>
             <span className="hidden font-mono text-[var(--muted)] sm:inline whitespace-nowrap">
-              {activeVisual.kind === 'video'
+              {activeVisual.isLiveStream
+                ? 'LIVE TV'
+                : activeVisual.videoCategory === 'movie'
+                ? 'Archive Movie'
+                : activeVisual.kind === 'video'
                 ? `Loop ${videoSpeed}×`
                 : activeVisual.kind === 'gif'
                 ? `GIF ${videoSpeed}×`
                 : 'Ambient Stage'}
             </span>
+            {videoBuffering && activeVisual.kind === 'video' && !videoError && (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--pink)] shrink-0" />
+            )}
             {videoDims && (
               <>
                 <span aria-hidden="true" className="hidden text-[var(--muted)] md:inline">
@@ -890,64 +1068,181 @@ export function StagePanel({
           </div>
         </div>
 
-        {/* Bottom Stage Info & Desktop Visualizer Switcher */}
+        {/* Bottom Stage Info, Watch Controls & Desktop Visualizer Switcher */}
         <div
-          className={`absolute inset-x-0 bottom-0 flex flex-col gap-3 p-3 transition-opacity duration-300 sm:flex-row sm:items-end sm:justify-between sm:p-5 ${
+          className={`absolute inset-x-0 bottom-0 flex flex-col gap-2.5 p-3 transition-opacity duration-300 sm:p-5 ${
             idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
           }`}
         >
-          {/* Current Track Readout */}
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onTogglePlay();
-              }}
-              aria-label={isPlaying ? 'Pause audio' : 'Play audio'}
-              className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
-            >
-              {isPlaying ? (
-                <Pause className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
-              ) : (
-                <Play className="h-4 w-4 sm:h-5 sm:w-5 translate-x-0.5 fill-current" />
-              )}
-            </button>
-
-            <div className="min-w-0">
-              <h1 className="font-display truncate text-base font-semibold tracking-tight text-[var(--text)] sm:text-xl">
-                {currentTrack ? currentTrack.title : 'Select a Track to Begin'}
-              </h1>
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text)]/80">
-                {currentTrack && (
-                  <SourceIcon
-                    source={currentTrack.source}
-                    cloudProvider={currentTrack.cloudProvider}
-                    className="h-3.5 w-3.5"
-                  />
-                )}
-                <span className="truncate">
-                  {currentTrack ? currentTrack.artist : 'No track loaded'}
+          {/* VOD Movie / MP4 Timeline when in Watch Mode */}
+          {isWatchMode &&
+            activeVisual.kind === 'video' &&
+            !activeVisual.isLiveStream &&
+            videoDuration > 0 && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center gap-2.5 text-[11px] font-mono tabular-nums text-[var(--text)]/90"
+              >
+                <span className="w-11 text-right text-[var(--muted)]">
+                  {formatVideoTime(videoCurrentTime)}
                 </span>
-                {currentTrack && (
-                  <>
-                    <span aria-hidden="true" className="text-[var(--muted)]">
-                      ·
-                    </span>
-                    <span className="hidden truncate text-[var(--muted)] sm:inline">
-                      {currentTrack.album}
-                    </span>
-                    <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
-                      ·
-                    </span>
-                    <span className="font-mono text-[11px] text-[var(--rose)]">
-                      {currentTrack.format}
-                    </span>
-                  </>
-                )}
+                <input
+                  type="range"
+                  min={0}
+                  max={videoDuration}
+                  step={1}
+                  value={Math.min(videoCurrentTime, videoDuration)}
+                  onChange={(e) => handleSeekVideo(parseFloat(e.target.value))}
+                  aria-label="Seek video timeline"
+                  className="kuro-slider flex-1"
+                />
+                <span className="w-11 text-[var(--muted)]">
+                  {formatVideoTime(videoDuration)}
+                </span>
               </div>
+            )}
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+            {/* Primary Readout: Video Watch Controls OR Current Audio Track */}
+            <div className="flex min-w-0 items-center justify-between gap-3 sm:justify-start">
+              <div className="flex min-w-0 items-center gap-3">
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (isWatchMode) {
+                      handleToggleVideoPlay();
+                    } else {
+                      onTogglePlay();
+                    }
+                  }}
+                  aria-label={
+                    isWatchMode
+                      ? videoPaused
+                        ? 'Play video'
+                        : 'Pause video'
+                      : isPlaying
+                      ? 'Pause audio'
+                      : 'Play audio'
+                  }
+                  className="flex h-10 w-10 sm:h-11 sm:w-11 shrink-0 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
+                >
+                  {(isWatchMode ? !videoPaused : isPlaying) ? (
+                    <Pause className="h-4 w-4 sm:h-5 sm:w-5 fill-current" />
+                  ) : (
+                    <Play className="h-4 w-4 sm:h-5 sm:w-5 translate-x-0.5 fill-current" />
+                  )}
+                </button>
+
+                <div className="min-w-0">
+                  <h1 className="font-display truncate text-base font-semibold tracking-tight text-[var(--text)] sm:text-xl">
+                    {isWatchMode
+                      ? activeVisual.title
+                      : currentTrack
+                      ? currentTrack.title
+                      : 'Select a Track to Begin'}
+                  </h1>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--text)]/80">
+                    {isWatchMode ? (
+                      <>
+                        <SourceIcon
+                          source={activeVisual.source}
+                          cloudProvider={activeVisual.cloudProvider}
+                          className="h-3.5 w-3.5"
+                        />
+                        <span className="truncate">
+                          {activeVisual.videoCategory === 'tv'
+                            ? 'Live Television'
+                            : activeVisual.videoCategory === 'movie'
+                            ? 'Public-Domain Cinema'
+                            : 'Video Audio Active'}
+                        </span>
+                        <span aria-hidden="true" className="text-[var(--muted)]">
+                          ·
+                        </span>
+                        <span className="font-mono text-[11px] text-[var(--rose)]">
+                          {activeVisual.isLiveStream ? 'LIVE' : activeVisual.format}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {currentTrack && (
+                          <SourceIcon
+                            source={currentTrack.source}
+                            cloudProvider={currentTrack.cloudProvider}
+                            className="h-3.5 w-3.5"
+                          />
+                        )}
+                        <span className="truncate">
+                          {currentTrack ? currentTrack.artist : 'No track loaded'}
+                        </span>
+                        {currentTrack && (
+                          <>
+                            <span aria-hidden="true" className="text-[var(--muted)]">
+                              ·
+                            </span>
+                            <span className="hidden truncate text-[var(--muted)] sm:inline">
+                              {currentTrack.album}
+                            </span>
+                            <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
+                              ·
+                            </span>
+                            <span className="font-mono text-[11px] text-[var(--rose)]">
+                              {currentTrack.format}
+                            </span>
+                          </>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Video Sound Toggle & Volume Slider (shown for any video visual) */}
+              {activeVisual.kind === 'video' && (
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-black/75 px-2 py-1.5 backdrop-blur-sm shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={onToggleVideoMute}
+                    aria-label={videoMuted ? 'Unmute video sound' : 'Mute video sound'}
+                    title={
+                      videoMuted
+                        ? 'Watch with video audio (pauses background music)'
+                        : 'Mute video sound'
+                    }
+                    className={`flex items-center gap-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                      !videoMuted
+                        ? 'text-[var(--pink)]'
+                        : 'text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {videoMuted ? (
+                      <VolumeX className="h-3.5 w-3.5" />
+                    ) : (
+                      <Volume2 className="h-3.5 w-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {videoMuted ? 'Video Sound' : 'Audio On'}
+                    </span>
+                  </button>
+                  {!videoMuted && (
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.02}
+                      value={videoVolume}
+                      onChange={(e) => onChangeVideoVolume(parseFloat(e.target.value))}
+                      aria-label="Video sound volume"
+                      className="kuro-slider w-14 sm:w-20"
+                    />
+                  )}
+                </div>
+              )}
             </div>
-          </div>
 
           {/* Visualizer Engine Switcher, Color Filter Popover & Opacity (Desktop/Tablet overlay; rendered below video on mobile) */}
           <div
@@ -1083,6 +1378,7 @@ export function StagePanel({
                 />
               </label>
             )}
+          </div>
           </div>
         </div>
       </div>

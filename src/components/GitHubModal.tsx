@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Film,
   FolderGit2,
   FolderSync,
+  Loader2,
   LogOut,
   Radio,
   RefreshCw,
+  Search,
   Trash2,
+  Tv,
   Upload,
   X,
 } from 'lucide-react';
@@ -19,9 +23,25 @@ import {
   PRESET_RADIO_STATIONS,
   supportsDirectoryPicker,
 } from '../utils/mediaSources';
+import {
+  type ArchiveCategory,
+  type ArchiveMovieItem,
+  PRESET_TV_CHANNELS,
+  resolveArchiveMovieMp4,
+  searchArchiveMovies,
+  type TvCategory,
+  validateCustomVideoStreamUrl,
+} from '../utils/tvAndMovies';
 import { SourceIcon } from './SourceIcon';
 
-export type SourceModalTab = 'github' | 'gdrive' | 'folder' | 'radio' | 'cloud' | 'direct';
+export type SourceModalTab =
+  | 'github'
+  | 'gdrive'
+  | 'folder'
+  | 'radio'
+  | 'tv'
+  | 'cloud'
+  | 'direct';
 
 interface GitHubModalProps {
   isOpen: boolean;
@@ -52,6 +72,15 @@ interface GitHubModalProps {
   onPickDirectoryFallback: (files: FileList) => { folderName: string; trackCount: number; videoCount: number };
   // Radio props
   onAddRadioStream: (url: string, title?: string) => Promise<void>;
+  // Live TV & Archive Movie props
+  onWatchTvOrMovie: (item: {
+    url: string;
+    title: string;
+    format: string;
+    isLiveStream: boolean;
+    posterUrl?: string;
+    videoCategory: 'tv' | 'movie';
+  }) => void;
   // Cloud storage (Dropbox / R2 / S3) props
   onAddCloudStorageUrl: (url: string, title?: string) => Promise<{ tracks: number; videos: number }>;
 }
@@ -76,6 +105,7 @@ export function GitHubModal({
   onPickDirectory,
   onPickDirectoryFallback,
   onAddRadioStream,
+  onWatchTvOrMovie,
   onAddCloudStorageUrl,
   initialTab = 'github',
 }: GitHubModalProps) {
@@ -122,6 +152,48 @@ export function GitHubModal({
   const [cloudLoading, setCloudLoading] = useState(false);
   const [cloudError, setCloudError] = useState<string | null>(null);
   const [cloudStatus, setCloudStatus] = useState<string | null>(null);
+
+  // Live TV & Archive Movies state
+  const [tvSubTab, setTvSubTab] = useState<'livetv' | 'movies'>('livetv');
+  const [tvCategoryFilter, setTvCategoryFilter] = useState<'all' | TvCategory>('all');
+  const [customTvUrl, setCustomTvUrl] = useState('');
+  const [customTvTitle, setCustomTvTitle] = useState('');
+  const [tvError, setTvError] = useState<string | null>(null);
+
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [archiveCategory, setArchiveCategory] = useState<ArchiveCategory>('all');
+  const [archiveResults, setArchiveResults] = useState<ArchiveMovieItem[]>([]);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState<string | null>(null);
+  const [resolvingMovieId, setResolvingMovieId] = useState<string | null>(null);
+
+  const runArchiveSearch = async (queryText: string, cat: ArchiveCategory) => {
+    setArchiveLoading(true);
+    setArchiveError(null);
+    try {
+      const items = await searchArchiveMovies(queryText, cat);
+      setArchiveResults(items);
+    } catch (err) {
+      setArchiveError(
+        err instanceof Error ? err.message : 'Could not search Archive.org movies.'
+      );
+    } finally {
+      setArchiveLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      isOpen &&
+      activeTab === 'tv' &&
+      tvSubTab === 'movies' &&
+      archiveResults.length === 0 &&
+      !archiveLoading &&
+      !archiveError
+    ) {
+      void runArchiveSearch('', archiveCategory);
+    }
+  }, [isOpen, activeTab, tvSubTab, archiveCategory, archiveResults.length, archiveLoading, archiveError]);
 
 
   if (!isOpen) return null;
@@ -253,6 +325,56 @@ export function GitHubModal({
     }
   };
 
+  const handleCustomTvSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customTvUrl.trim()) return;
+    setTvError(null);
+    try {
+      const validated = validateCustomVideoStreamUrl(customTvUrl.trim());
+      let fallbackTitle = 'Custom TV Stream';
+      try {
+        fallbackTitle = new URL(validated.url).hostname.replace(/^www\./, '');
+      } catch {
+        // ignore
+      }
+      onWatchTvOrMovie({
+        url: validated.url,
+        title: customTvTitle.trim() || fallbackTitle,
+        format: validated.format,
+        isLiveStream: validated.isLiveStream,
+        videoCategory: validated.isLiveStream ? 'tv' : 'movie',
+      });
+      setCustomTvUrl('');
+      setCustomTvTitle('');
+      onClose();
+    } catch (err) {
+      setTvError(err instanceof Error ? err.message : 'Invalid video stream URL.');
+    }
+  };
+
+  const handleWatchArchiveMovie = async (movie: ArchiveMovieItem) => {
+    setArchiveError(null);
+    setResolvingMovieId(movie.identifier);
+    try {
+      const resolved = await resolveArchiveMovieMp4(movie.identifier);
+      onWatchTvOrMovie({
+        url: resolved.url,
+        title: movie.year ? `${movie.title} (${movie.year})` : movie.title,
+        format: resolved.format,
+        isLiveStream: false,
+        posterUrl: resolved.posterUrl,
+        videoCategory: 'movie',
+      });
+      onClose();
+    } catch (err) {
+      setArchiveError(
+        err instanceof Error ? err.message : 'Unable to load this movie stream.'
+      );
+    } finally {
+      setResolvingMovieId(null);
+    }
+  };
+
   const tabItems: Array<{
     id: SourceModalTab;
     label: string;
@@ -262,6 +384,7 @@ export function GitHubModal({
     { id: 'gdrive', label: 'Google Drive', icon: <SourceIcon source="gdrive" className="h-3.5 w-3.5" /> },
     { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-3.5 w-3.5" /> },
     { id: 'radio', label: 'Radio Live', icon: <SourceIcon source="radio" className="h-3.5 w-3.5" /> },
+    { id: 'tv', label: 'Live TV & Movies', icon: <Tv className="h-3.5 w-3.5 text-[var(--pink)]" /> },
     {
       id: 'cloud',
       label: 'Dropbox / R2 / S3',
@@ -310,7 +433,7 @@ export function GitHubModal({
         <div
           role="tablist"
           aria-label="Media source integrations"
-          className="mt-5 grid grid-cols-2 gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1.5 sm:grid-cols-3"
+          className="mt-5 flex flex-wrap gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1.5"
         >
           {tabItems.map((tab) => {
             const active = activeTab === tab.id;
@@ -321,7 +444,7 @@ export function GitHubModal({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center justify-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                className={`flex flex-1 min-w-[125px] items-center justify-center gap-2 rounded-md px-2.5 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                   active
                     ? 'bg-[var(--card)] text-[var(--pink)] border border-[var(--border)]'
                     : 'border border-transparent text-[var(--muted)] hover:text-[var(--text)]'
@@ -788,6 +911,277 @@ export function GitHubModal({
                 </button>
               </div>
             </form>
+          </div>
+        )}
+
+        {/* 4b. Live Television & Public-Domain Archive Movies */}
+        {activeTab === 'tv' && (
+          <div className="mt-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
+                <button
+                  type="button"
+                  onClick={() => setTvSubTab('livetv')}
+                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    tvSubTab === 'livetv'
+                      ? 'bg-[var(--card)] text-[var(--pink)]'
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Tv className="h-3.5 w-3.5" />
+                  <span>Live TV Channels</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTvSubTab('movies')}
+                  className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    tvSubTab === 'movies'
+                      ? 'bg-[var(--card)] text-[var(--pink)]'
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  <Film className="h-3.5 w-3.5" />
+                  <span>Free Movies (Archive.org)</span>
+                </button>
+              </div>
+              <span className="text-[11px] text-[var(--muted)]">
+                Auto-pauses music &amp; plays on Stage
+              </span>
+            </div>
+
+            {tvSubTab === 'livetv' ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-[var(--text)]">
+                    Free Live Television (HLS)
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'all', label: 'All' },
+                        { id: 'movies', label: 'Movies' },
+                        { id: 'ph', label: 'PH' },
+                        { id: 'news', label: 'News' },
+                        { id: 'chill', label: 'Music & Chill' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setTvCategoryFilter(opt.id)}
+                        className={`rounded px-2 py-0.5 font-medium transition-colors cursor-pointer ${
+                          tvCategoryFilter === opt.id
+                            ? 'bg-[var(--card)] text-[var(--pink)]'
+                            : 'text-[var(--muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                  {PRESET_TV_CHANNELS.filter(
+                    (ch) => tvCategoryFilter === 'all' || ch.category === tvCategoryFilter
+                  ).map((ch) => (
+                    <div
+                      key={ch.id}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-[var(--text)]">
+                            {ch.title}
+                          </p>
+                          <p className="truncate text-[11px] text-[var(--muted)]">
+                            {ch.genre} · {ch.format}
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onWatchTvOrMovie({
+                            url: ch.url,
+                            title: ch.title,
+                            format: ch.format,
+                            isLiveStream: true,
+                            videoCategory: 'tv',
+                          });
+                          onClose();
+                        }}
+                        className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        Watch
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={handleCustomTvSubmit}
+                  className="space-y-3 border-t border-[var(--border)] pt-4"
+                >
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text)]/90">
+                      Custom Live TV / Video Stream URL (.m3u8 HLS or direct .mp4)
+                    </label>
+                    <input
+                      type="url"
+                      required
+                      value={customTvUrl}
+                      onChange={(e) => setCustomTvUrl(e.target.value)}
+                      placeholder="https://example.com/live/channel.m3u8"
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-[var(--text)]/90">
+                      Channel or Movie Title (optional)
+                    </label>
+                    <input
+                      type="text"
+                      value={customTvTitle}
+                      onChange={(e) => setCustomTvTitle(e.target.value)}
+                      placeholder="Cinema TV"
+                      className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                    />
+                  </div>
+                  {tvError && <p className="text-xs text-red-400">{tvError}</p>}
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
+                    >
+                      <Tv className="h-3.5 w-3.5" />
+                      <span>Watch Stream</span>
+                    </button>
+                  </div>
+                </form>
+              </div>
+            ) : (
+              <div className="space-y-3.5">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void runArchiveSearch(archiveQuery, archiveCategory);
+                  }}
+                  className="flex gap-2"
+                >
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+                    <input
+                      type="text"
+                      value={archiveQuery}
+                      onChange={(e) => setArchiveQuery(e.target.value)}
+                      placeholder="Search public-domain movies (e.g. Chaplin, Dracula, Sci-Fi)..."
+                      className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={archiveLoading}
+                    className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {archiveLoading ? 'Searching...' : 'Search'}
+                  </button>
+                </form>
+
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { id: 'all', label: 'All Classics' },
+                      { id: 'scifi', label: 'Sci-Fi & Horror' },
+                      { id: 'cartoons', label: 'Classic Cartoons' },
+                      { id: 'comedy', label: 'Comedy' },
+                      { id: 'noir', label: 'Action & Noir' },
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        setArchiveCategory(cat.id);
+                        void runArchiveSearch(archiveQuery, cat.id);
+                      }}
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                        archiveCategory === cat.id
+                          ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  ))}
+                </div>
+
+                {archiveError && (
+                  <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
+                    {archiveError}
+                  </div>
+                )}
+
+                <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                  {archiveLoading && archiveResults.length === 0 ? (
+                    <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--muted)]">
+                      <Loader2 className="h-4 w-4 animate-spin text-[var(--pink)]" />
+                      <span>Loading public-domain catalog...</span>
+                    </div>
+                  ) : archiveResults.length === 0 ? (
+                    <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] py-8 text-center text-xs text-[var(--muted)]">
+                      No matching MP4 movies found. Try another keyword or category.
+                    </div>
+                  ) : (
+                    archiveResults.map((movie) => {
+                      const isResolving = resolvingMovieId === movie.identifier;
+                      return (
+                        <div
+                          key={movie.identifier}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5"
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <img
+                              src={movie.posterUrl}
+                              alt=""
+                              referrerPolicy="no-referrer"
+                              className="h-14 w-10 shrink-0 rounded bg-black object-cover"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-medium text-[var(--text)]">
+                                {movie.title}
+                              </p>
+                              <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                                {movie.year ? `${movie.year} · ` : ''}
+                                Archive.org MP4
+                                {movie.downloads
+                                  ? ` · ${movie.downloads.toLocaleString()} views`
+                                  : ''}
+                              </p>
+                              {movie.description && (
+                                <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--muted)]/80">
+                                  {movie.description}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={Boolean(resolvingMovieId)}
+                            onClick={() => void handleWatchArchiveMovie(movie)}
+                            className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {isResolving && <Loader2 className="h-3 w-3 animate-spin" />}
+                            <span>{isResolving ? 'Loading...' : 'Watch'}</span>
+                          </button>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
