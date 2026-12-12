@@ -1373,23 +1373,25 @@ export function StagePanel({
                 <span className="mr-1 shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
                   Visualizer
                 </span>
-                {VISUALIZER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeVisualizerStyle(opt.id)}
-                  aria-pressed={visualizerStyle === opt.id}
-                  aria-label={`${opt.label} visualizer`}
-                  title={`${opt.label} visualizer`}
-                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
-                    visualizerStyle === opt.id
-                      ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
-                      : 'border-[var(--border)] bg-black/55 text-[var(--muted)] backdrop-blur-sm hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
-                  }`}
-                >
-                  <opt.icon className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ))}
+                <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                  {VISUALIZER_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onChangeVisualizerStyle(opt.id)}
+                      aria-pressed={visualizerStyle === opt.id}
+                      aria-label={`${opt.label} visualizer`}
+                      title={`${opt.label} visualizer`}
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
+                        visualizerStyle === opt.id
+                          ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
+                          : 'border-[var(--border)] bg-black/55 text-[var(--muted)] backdrop-blur-sm hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <opt.icon className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
               {/* Compact video sound popover and subtitle controls */}
