@@ -103,7 +103,7 @@ test('audio engine loads and starts a direct audio track', async () => {
     await assert.rejects(audioEngine.playTrack(track), /Autoplay was blocked/);
     assert.equal(audioElement.paused, true);
     assert.equal((audioEngine as unknown as {isPlayingState: boolean}).isPlayingState, false);
-    assert.equal(playStates.at(-1), false);
+    assert.equal(playStates[playStates.length - 1], false);
   } finally {
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
