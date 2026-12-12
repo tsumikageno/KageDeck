@@ -107,18 +107,27 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 /**
- * Device-local media are keyed by a path + byte size. Dragged-in files have no
- * `webkitRelativePath`, so fold in `lastModified` as a discriminator. When even
- * that collides (copies that preserve timestamps), `seen` assigns an occurrence
- * suffix within the batch so no two files in a drop share an id. Folder-picker
- * paths are used verbatim so their ids keep matching backups from other devices.
+ * Stable, cross-batch identity for a device-local file: the folder-relative path
+ * when the picker provides one, otherwise name + modification time (the only
+ * attributes a dropped file exposes). It is what re-link matching compares, so it
+ * must never depend on the order files were selected.
  */
-function buildLocalMediaPath(file: File, seen?: Map<string, number>): string {
-  const base = file.webkitRelativePath || `${file.name}::${file.lastModified}`;
-  if (!seen) return base;
-  const count = (seen.get(base) ?? 0) + 1;
-  seen.set(base, count);
-  return count === 1 ? base : `${base}::#${count}`;
+function stableLocalPath(file: File): string {
+  return file.webkitRelativePath || `${file.name}::${file.lastModified}`;
+}
+
+/**
+ * Primary key for a device-local file. Two files can share a stable path (e.g.
+ * timestamp-preserved copies dropped together), so append a per-batch occurrence
+ * suffix when that happens to keep their keys — and their IndexedDB records —
+ * from colliding. The suffix guarantees uniqueness only; because it follows
+ * selection order it is never used for re-link matching, so such files stay
+ * unresolved until a stable discriminator exists.
+ */
+function uniqueLocalKey(stablePath: string, seen: Map<string, number>): string {
+  const count = (seen.get(stablePath) ?? 0) + 1;
+  seen.set(stablePath, count);
+  return count === 1 ? stablePath : `${stablePath}::#${count}`;
 }
 
 /** True when a dropped/picked file should be handled as a visual (video/GIF). */
@@ -1168,14 +1177,14 @@ function PlayerApp() {
       if (isVideoFile(file)) {
         await handleUploadLocalVideo(file, batchVideoFiles, seenPaths);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
-        const relPath = buildLocalMediaPath(file, seenPaths);
+        const stable = stableLocalPath(file);
         const objectUrl = URL.createObjectURL(file);
         addedTracks.push({
-          id: `local:${relPath}:${file.size}`,
+          id: `local:${uniqueLocalKey(stable, seenPaths)}:${file.size}`,
           title: formatTrackTitle(file.name),
           artist: 'Local File',
           album: 'Dropped Audio',
-          path: relPath,
+          path: stable,
           url: objectUrl,
           source: 'local',
           format: ext ? ext.toUpperCase() : 'AUDIO',
@@ -1197,7 +1206,13 @@ function PlayerApp() {
         (!p.sizeBytes || p.sizeBytes === t.sizeBytes);
       const resolveAddedTrack = (p: LocalMediaPlaceholder): AudioTrack | null => {
         if (p.mediaType !== 'audio') return null;
-        if (addedIds.has(p.id)) return addedTracks.find((t) => t.id === p.id) ?? null;
+        // Match on the stable path first; fall back to title/size only when it maps
+        // exactly one placeholder to one freshly added track. Order-derived keys are
+        // never compared, so ambiguous uploads stay unresolved.
+        const pathMatches = addedTracks.filter(
+          (t) => p.path !== undefined && t.path === p.path && (!p.sizeBytes || p.sizeBytes === t.sizeBytes)
+        );
+        if (pathMatches.length === 1) return pathMatches[0];
         const candidates = addedTracks.filter((t) => audioTitleSizeMatches(p, t));
         if (candidates.length !== 1) return null;
         const match = candidates[0];
@@ -1210,7 +1225,7 @@ function PlayerApp() {
         const match = resolveAddedTrack(p);
         if (!match) continue;
         resolvedPlaceholderIds.add(p.id);
-        if (!addedIds.has(p.id)) favoriteRemaps.push({ from: p.id, to: match.id });
+        if (match.id !== p.id) favoriteRemaps.push({ from: p.id, to: match.id });
       }
       setLocalSessionTracks((prev) => {
         for (const existing of prev) {
@@ -1628,8 +1643,8 @@ function PlayerApp() {
     batch?: Array<{ title: string; sizeBytes: number }>,
     seenPaths?: Map<string, number>
   ) => {
-    const relPath = buildLocalMediaPath(file, seenPaths);
-    const id = `local-vid:${relPath}:${file.size}`;
+    const stable = stableLocalPath(file);
+    const id = `local-vid:${seenPaths ? uniqueLocalKey(stable, seenPaths) : stable}:${file.size}`;
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
     const formatLabel = isGif ? 'GIF' : ext ? ext.toUpperCase() : 'MP4';
@@ -1645,7 +1660,7 @@ function PlayerApp() {
       format: formatLabel,
       localDbKey: id,
       sizeBytes: file.size,
-      path: relPath,
+      path: stable,
     };
 
     setLocalDbVideos((prev) => {
@@ -1666,7 +1681,7 @@ function PlayerApp() {
       (p) =>
         p.mediaType === 'video' &&
         p.id !== id &&
-        p.path === relPath &&
+        p.path === stable &&
         (!p.sizeBytes || p.sizeBytes === file.size)
     );
     const titleSizeMatches = localPlaceholders.filter(
