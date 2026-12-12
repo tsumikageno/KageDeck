@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Film,
+  Heart,
   FolderGit2,
   FolderSync,
   Loader2,
@@ -82,6 +83,8 @@ interface GitHubModalProps {
   // Radio props
   onAddRadioStream: (url: string, title?: string) => Promise<void>;
   // Live TV & Archive Movie props
+  pinnedVideoIds: Set<string>;
+  onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchTvOrMovie: (item: {
     url: string;
     title: string;
@@ -117,6 +120,8 @@ export function GitHubModal({
   onPickDirectoryFallback,
   onAddRadioStream,
   onWatchTvOrMovie,
+  pinnedVideoIds,
+  onTogglePinnedVideo,
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
   initialTab = 'github',
@@ -164,7 +169,25 @@ export function GitHubModal({
   // Radio state
   const [radioUrl, setRadioUrl] = useState('');
   const [radioTitle, setRadioTitle] = useState('');
-  const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep'>('all');
+  const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep' | 'favorites'>('all');
+  const [radioSearch, setRadioSearch] = useState('');
+  const [favoriteRadioIds, setFavoriteRadioIds] = useState<string[]>(() => {
+    try {
+      const stored = window.localStorage.getItem('kagedeck.radioFavorites');
+      const parsed: unknown = stored ? JSON.parse(stored) : [];
+      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('kagedeck.radioFavorites', JSON.stringify(favoriteRadioIds));
+    } catch {
+      // Favorites remain available for the current session if browser storage is unavailable.
+    }
+  }, [favoriteRadioIds]);
   const [radioLoading, setRadioLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
 
@@ -191,7 +214,7 @@ export function GitHubModal({
 
   // Archive.org Bands & CC Music state
   const [musicQuery, setMusicQuery] = useState('');
-  const [musicCategory, setMusicCategory] = useState<ArchiveMusicCategory>('etree');
+  const [musicCategory, setMusicCategory] = useState<ArchiveMusicCategory>('all');
   const [musicResults, setMusicResults] = useState<ArchiveMusicAlbum[]>([]);
   const [musicLoading, setMusicLoading] = useState(false);
   const [musicError, setMusicError] = useState<string | null>(null);
@@ -409,6 +432,17 @@ export function GitHubModal({
     }
   };
 
+  const handlePinArchiveMovie = async (movie: ArchiveMovieItem) => {
+    const id = `archive:${movie.identifier}`;
+    if (pinnedVideoIds.has(id)) { onTogglePinnedVideo({ id, title: movie.title, kind: 'video', url: '', source: 'url', format: 'MP4', videoCategory: 'movie' }); return; }
+    setArchiveError(null); setResolvingMovieId(movie.identifier);
+    try {
+      const resolved = await resolveArchiveMovieMp4(movie.identifier);
+      onTogglePinnedVideo({ id, title: movie.year ? `${movie.title} (${movie.year})` : movie.title, kind: 'video', url: resolved.url, source: 'url', format: resolved.format, posterUrl: resolved.posterUrl || movie.posterUrl, videoCategory: 'movie' });
+    } catch (err) { setArchiveError(err instanceof Error ? err.message : 'Unable to pin this movie.'); }
+    finally { setResolvingMovieId(null); }
+  };
+
   const handleWatchArchiveMovie = async (movie: ArchiveMovieItem) => {
     setArchiveError(null);
     setResolvingMovieId(movie.identifier);
@@ -496,6 +530,39 @@ export function GitHubModal({
     : presentation === 'archive' ? 'Explore films, animation, documentaries, concerts, and music.'
     : presentation === 'integrations' ? 'Connect your personal libraries and cloud media.'
     : 'Connect your personal libraries and cloud media.';
+
+  const radioCategoryOptions = [
+    { id: 'all', label: 'All stations' },
+    { id: 'favorites', label: 'Favorites' },
+    { id: 'ph', label: 'Philippines' },
+    { id: 'en', label: 'Focus & Electronic' },
+    { id: 'sleep', label: 'Sleep & Spa' },
+  ] as const;
+  const featuredRadioIds = ['radio:ph-monsterrx', 'radio:en-nightride', 'radio:sleep-nature-rain'];
+  const featuredRadioStations = PRESET_RADIO_STATIONS.filter((station) =>
+    featuredRadioIds.includes(station.id)
+  );
+  const normalizedRadioSearch = radioSearch.trim().toLowerCase();
+  const toggleRadioFavorite = (stationId: string) => {
+    setFavoriteRadioIds((current) => current.includes(stationId)
+      ? current.filter((id) => id !== stationId)
+      : [...current, stationId]);
+  };
+  const filteredRadioStations = PRESET_RADIO_STATIONS.filter((station) => {
+    const matchesCategory = radioRegionFilter === 'all'
+      || (radioRegionFilter === 'favorites'
+        ? favoriteRadioIds.includes(station.id)
+        : station.region === radioRegionFilter);
+    const matchesSearch = !normalizedRadioSearch || [
+      station.title,
+      station.genre,
+      station.format,
+    ].some((value) => value.toLowerCase().includes(normalizedRadioSearch));
+    return matchesCategory && matchesSearch;
+  });
+  const visibleRadioStations = radioRegionFilter === 'all' && !normalizedRadioSearch
+    ? filteredRadioStations.filter((station) => !featuredRadioIds.includes(station.id))
+    : filteredRadioStations;
 
   return (
     <div
@@ -1037,80 +1104,175 @@ export function GitHubModal({
         {/* 4. Internet Radio / Live Streams */}
         {activeTab === 'radio' && (
           <div className="space-y-5">
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-xs font-semibold text-[var(--text)]">
-                  Live Radio Stations
-                </h3>
-                <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
-                  {(
-                    [
-                      { id: 'all', label: 'All' },
-                      { id: 'ph', label: 'PH' },
-                      { id: 'en', label: 'English / Focus' },
-                      { id: 'sleep', label: 'Rain / Sleep & Spa' },
-                    ] as const
-                  ).map((opt) => (
+            <section aria-labelledby="radio-stations-heading" className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <h3 id="radio-stations-heading" className="text-sm font-semibold text-[var(--text)]">
+                    Find your frequency
+                  </h3>
+                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                    {PRESET_RADIO_STATIONS.length} stations · curated sounds from home and around the world
+                  </p>
+                </div>
+                <span className="text-[10px] tracking-[0.12em] text-[var(--faint)] uppercase">
+                  Live radio directory
+                </span>
+              </div>
+
+              <label className="relative block">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
+                <input
+                  type="search"
+                  value={radioSearch}
+                  onChange={(e) => setRadioSearch(e.target.value)}
+                  placeholder="Search stations, genres, or sounds..."
+                  aria-label="Search radio stations"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2.5 pl-9 pr-3 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                />
+              </label>
+
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter radio stations">
+                {radioCategoryOptions.map((opt) => {
+                  const count = opt.id === 'all'
+                    ? PRESET_RADIO_STATIONS.length
+                    : opt.id === 'favorites'
+                      ? favoriteRadioIds.length
+                      : PRESET_RADIO_STATIONS.filter((station) => station.region === opt.id).length;
+                  const active = radioRegionFilter === opt.id;
+                  return (
                     <button
                       key={opt.id}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => setRadioRegionFilter(opt.id)}
-                      className={`rounded px-2 py-0.5 font-medium transition-colors cursor-pointer ${
-                        radioRegionFilter === opt.id
-                          ? 'bg-[var(--card)] text-[var(--pink)]'
-                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                      className={`rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                        active
+                          ? 'border-[var(--rose)]/70 bg-[var(--pink)] text-black'
+                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
                       }`}
                     >
-                      {opt.label}
+                      {opt.label} <span className={active ? 'opacity-70' : 'opacity-60'}>{count}</span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-              <div className="mt-2.5 max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
-                {PRESET_RADIO_STATIONS.filter(
-                  (station) =>
-                    radioRegionFilter === 'all' || station.region === radioRegionFilter
-                ).map((station) => (
-                  <div
-                    key={station.id}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <SourceIcon source="radio" className="h-4 w-4" />
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-medium text-[var(--text)]">
-                          {station.title}
-                        </p>
-                        <p className="truncate text-[11px] text-[var(--muted)]">
-                          {station.genre} · {station.format}
-                        </p>
+
+              {radioRegionFilter === 'all' && !normalizedRadioSearch && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold text-[var(--text)]">Featured frequencies</h4>
+                    <span className="text-[10px] text-[var(--muted)]">A little something to start with</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {featuredRadioStations.map((station) => (
+                      <article key={station.id} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3">
+                        <div className="flex items-start gap-2.5">
+                          <span className="mt-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] p-2 text-[var(--pink)]">
+                            <Radio className="h-4 w-4" />
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-[var(--text)]">{station.title}</p>
+                            <p className="mt-1 line-clamp-2 text-[11px] text-[var(--muted)]">{station.genre}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleRadioFavorite(station.id)}
+                            aria-label={favoriteRadioIds.includes(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
+                            aria-pressed={favoriteRadioIds.includes(station.id)}
+                            title={favoriteRadioIds.includes(station.id) ? 'Remove from favorites' : 'Add to favorites'}
+                            className={`rounded-lg border border-[var(--border)] p-2 transition-colors hover:border-[var(--rose)] cursor-pointer ${favoriteRadioIds.includes(station.id) ? 'text-[var(--pink)]' : 'text-[var(--muted)]'}`}
+                          >
+                            <Heart className="h-4 w-4" fill={favoriteRadioIds.includes(station.id) ? 'currentColor' : 'none'} />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={radioLoading}
+                            onClick={() => {
+                              setRadioError(null);
+                              setRadioLoading(true);
+                              void onAddRadioStream(station.url, station.title)
+                                .then(() => onClose())
+                                .catch((err) => setRadioError(err instanceof Error ? err.message : 'Failed to load radio stream.'))
+                                .finally(() => setRadioLoading(false));
+                            }}
+                            className="flex-1 rounded-lg bg-[var(--pink)] px-3 py-2 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                          >
+                            Tune In
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-semibold text-[var(--text)]">
+                    {radioRegionFilter === 'all' && !normalizedRadioSearch ? 'More stations' : 'Stations'}
+                  </h4>
+                  <span className="text-[10px] tabular-nums text-[var(--muted)]">
+                    {visibleRadioStations.length} {visibleRadioStations.length === 1 ? 'station' : 'stations'}
+                  </span>
+                </div>
+                <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                  {visibleRadioStations.length > 0 ? visibleRadioStations.map((station) => (
+                    <div key={station.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Radio className="h-4 w-4 shrink-0 text-[var(--pink)]" />
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-medium text-[var(--text)]">{station.title}</p>
+                          <p className="truncate text-[11px] text-[var(--muted)]">{station.genre} · {station.format}</p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => toggleRadioFavorite(station.id)}
+                          aria-label={favoriteRadioIds.includes(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
+                          aria-pressed={favoriteRadioIds.includes(station.id)}
+                          title={favoriteRadioIds.includes(station.id) ? 'Remove from favorites' : 'Add to favorites'}
+                          className={`rounded-lg border border-[var(--border)] p-2 transition-colors hover:border-[var(--rose)] cursor-pointer ${favoriteRadioIds.includes(station.id) ? 'text-[var(--pink)]' : 'text-[var(--muted)]'}`}
+                        >
+                          <Heart className="h-4 w-4" fill={favoriteRadioIds.includes(station.id) ? 'currentColor' : 'none'} />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={radioLoading}
+                          onClick={() => {
+                            setRadioError(null);
+                            setRadioLoading(true);
+                            void onAddRadioStream(station.url, station.title)
+                              .then(() => onClose())
+                              .catch((err) => setRadioError(err instanceof Error ? err.message : 'Failed to load radio stream.'))
+                              .finally(() => setRadioLoading(false));
+                          }}
+                          className="shrink-0 whitespace-nowrap rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                        >
+                          Tune In
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      disabled={radioLoading}
-                      onClick={() => {
-                        setRadioError(null);
-                        setRadioLoading(true);
-                        void onAddRadioStream(station.url, station.title)
-                          .then(() => onClose())
-                          .catch((err) => {
-                            setRadioError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Failed to load radio stream.'
-                            );
-                          })
-                          .finally(() => setRadioLoading(false));
-                      }}
-                      className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Tune In
-                    </button>
-                  </div>
-                ))}
+                  )) : (
+                    <div className="px-4 py-8 text-center">
+                      <Radio className="mx-auto h-5 w-5 text-[var(--muted)]" />
+                      <p className="mt-2 text-xs font-medium text-[var(--text)]">No stations found</p>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">{radioRegionFilter === 'favorites' && favoriteRadioIds.length === 0 ? 'Save stations with the heart button and they will appear here.' : 'Try another search or switch to a different category.'}</p>
+                      <button
+                        type="button"
+                        onClick={() => { setRadioSearch(''); setRadioRegionFilter('all'); }}
+                        className="mt-3 text-xs font-medium text-[var(--pink)] hover:underline cursor-pointer"
+                      >
+                        Clear filters
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+              {radioError && <p role="alert" className="text-xs text-red-400">{radioError}</p>}
+            </section>
 
             <form onSubmit={handleRadioSubmit} className="space-y-3 border-t border-[var(--border)] pt-4">
               <div>
@@ -1138,7 +1300,6 @@ export function GitHubModal({
                   className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                 />
               </div>
-              {radioError && <p className="text-xs text-red-400">{radioError}</p>}
               <div className="flex justify-end">
                 <button
                   type="submit"
@@ -1152,7 +1313,7 @@ export function GitHubModal({
             </form>
           </div>
         )}
-
+        
         {/* 4b. Live Television & Archive Discoveries */}
         {activeTab === 'tv' && (
           <div className="space-y-4">
@@ -1241,6 +1402,8 @@ export function GitHubModal({
                           </p>
                         </div>
                       </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onClick={() => onTogglePinnedVideo({ id: `tv:${ch.id}`, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={pinnedVideoIds.has(`tv:${ch.id}`) ? `Unpin ${ch.title}` : `Pin ${ch.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`tv:${ch.id}`) ? 'Pinned' : 'Pin'}</button>
                       <button
                         type="button"
                         onClick={() => {
@@ -1257,6 +1420,7 @@ export function GitHubModal({
                       >
                         Watch
                       </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1317,7 +1481,7 @@ export function GitHubModal({
                       type="text"
                       value={archiveQuery}
                       onChange={(e) => setArchiveQuery(e.target.value)}
-                      placeholder="Search movies, animation, and documentaries..."
+                      placeholder="Search films, animation, documentaries, and more..."
                       className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                     />
                   </div>
@@ -1333,13 +1497,10 @@ export function GitHubModal({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
-                      { id: 'all', label: 'All Classics' },
+                      { id: 'all', label: 'All Videos' },
                       { id: 'anime', label: 'PD Anime & Open Animation' },
                       { id: 'docs', label: 'Documentaries' },
-                      { id: 'scifi', label: 'Sci-Fi & Horror' },
                       { id: 'cartoons', label: 'Classic Cartoons' },
-                      { id: 'comedy', label: 'Comedy' },
-                      { id: 'noir', label: 'Action & Noir' },
                     ] as const
                   ).map((cat) => (
                     <button
@@ -1374,7 +1535,7 @@ export function GitHubModal({
                     </div>
                   ) : archiveResults.length === 0 ? (
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] py-8 text-center text-xs text-[var(--muted)]">
-                      No matching MP4 movies found. Try another keyword or category.
+                      No matching videos found. Try another keyword or category.
                     </div>
                   ) : (
                     archiveResults.map((movie) => {
@@ -1409,6 +1570,8 @@ export function GitHubModal({
                               )}
                             </div>
                           </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                          <button type="button" disabled={Boolean(resolvingMovieId)} onClick={() => void handlePinArchiveMovie(movie)} aria-label={pinnedVideoIds.has(`archive:${movie.identifier}`) ? `Unpin ${movie.title}` : `Pin ${movie.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'Pinned' : 'Pin'}</button>
                           <button
                             type="button"
                             disabled={Boolean(resolvingMovieId)}
@@ -1418,6 +1581,7 @@ export function GitHubModal({
                             {isResolving && <Loader2 className="h-3 w-3 animate-spin" />}
                             <span>{isResolving ? 'Loading...' : 'Watch'}</span>
                           </button>
+                          </div>
                         </div>
                       );
                     })
@@ -1469,6 +1633,7 @@ export function GitHubModal({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
+                  { id: 'all', label: 'All Audio' },
                   { id: 'etree', label: 'Live Concerts & Bands' },
                   { id: 'netlabels', label: 'Electronic & Lo-Fi' },
                   { id: 'fma', label: 'Free Music Archive' },

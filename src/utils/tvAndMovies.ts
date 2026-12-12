@@ -274,7 +274,7 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
 ];
 
 const ARCHIVE_CATEGORY_QUERY: Record<ArchiveCategory, string> = {
-  all: 'collection:(feature_films OR classic_cartoons OR sci_fi_horror OR comedy_films)',
+  all: '',
   anime:
     '(licenseurl:*creativecommons* OR licenseurl:*publicdomain*) AND (identifier:(hanawa-hekonai-meito-no-maki-1917 OR namakura-gatana-1917 OR Sintel OR CosmosLaundromatFirstCycle OR ElephantsDream OR BigBuckBunnyFULLHD60FPS OR tearsofsteelblendervfxopenmovie800p) OR creator:"Blender Foundation" OR collection:classic_cartoons)',
   docs:
@@ -299,7 +299,7 @@ export async function searchArchiveMovies(
   const collectionFilter = ARCHIVE_CATEGORY_QUERY[category] || ARCHIVE_CATEGORY_QUERY.all;
   const cleanSearch = sanitizeArchiveQueryText(rawQuery);
   const parts = [
-    collectionFilter,
+    ...(collectionFilter ? [collectionFilter] : []),
     'mediatype:movies',
     'format:"MPEG4"',
     '-title:sex',
@@ -454,7 +454,7 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
   return channels;
 }
 
-export type ArchiveMusicCategory = 'etree' | 'netlabels' | 'fma' | 'jazz';
+export type ArchiveMusicCategory = 'all' | 'etree' | 'netlabels' | 'fma' | 'jazz';
 
 export interface ArchiveMusicAlbum {
   identifier: string;
@@ -466,6 +466,7 @@ export interface ArchiveMusicAlbum {
 }
 
 const ARCHIVE_MUSIC_QUERY: Record<ArchiveMusicCategory, string> = {
+  all: 'mediatype:audio AND format:"VBR MP3"',
   etree: 'mediatype:etree AND format:"VBR MP3"',
   netlabels: 'collection:netlabels AND mediatype:audio AND format:"VBR MP3"',
   fma: 'collection:freemusicarchive AND mediatype:audio AND format:"VBR MP3"',

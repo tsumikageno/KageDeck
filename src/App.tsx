@@ -54,6 +54,7 @@ const STORAGE_KEYS = {
   REPOS: 'kurodeck_saved_repos_v1',
   TOKEN: 'kurodeck_github_token_v1',
   FAVORITES: 'kurodeck_favorites_v1',
+  PINNED_VIDEOS: 'kurodeck_pinned_videos_v1',
   CUSTOM_VIDEOS: 'kurodeck_custom_videos_v1',
   DIRECT_TRACKS: 'kurodeck_direct_tracks_v1',
   RADIO_TRACKS: 'kurodeck_radio_tracks_v1',
@@ -149,6 +150,7 @@ function PlayerApp() {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(
     () => new Set(readJson<string[]>(STORAGE_KEYS.FAVORITES, []))
   );
+  const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
 
   const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
   const directoryVideos = useMemo(() => getDirectoryVideoLoops(), []);
@@ -232,6 +234,28 @@ function PlayerApp() {
 
   const loopsSectionRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
+  const destinationRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!activeDestination) return;
+
+    // Wait for the destination layout to settle before calculating its page position.
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        const destination = destinationRef.current;
+        if (!destination) return;
+
+        const top = destination.getBoundingClientRect().top + window.scrollY - 88;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
+  }, [activeDestination]);
 
   const allTracks = useMemo(
     () => [
@@ -342,6 +366,10 @@ function PlayerApp() {
       // Ignore
     }
   }, [favoriteIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEYS.PINNED_VIDEOS, JSON.stringify(pinnedVideos)); } catch { /* Ignore storage quota errors. */ }
+  }, [pinnedVideos]);
 
   useEffect(() => {
     try {
@@ -1125,7 +1153,32 @@ function PlayerApp() {
     void playSpecificTrack(track);
   };
 
+  const handleImportPinnedVideos = (items: VideoLoopItem[]) => {
+    setPinnedVideos((prev) => {
+      const merged = new Map(prev.map((item) => [item.id, item]));
+      for (const item of items) merged.set(item.id, item);
+      return Array.from(merged.values());
+    });
+  };
+
+  const handleTogglePinnedVideo = (item: VideoLoopItem) => {
+    setPinnedVideos((prev) => prev.some((saved) => saved.id === item.id) ? prev.filter((saved) => saved.id !== item.id) : [item, ...prev]);
+  };
+
   // Live TV & Public-Domain Movie watch handler
+  const handleWatchPinnedVideo = (item: VideoLoopItem) => {
+    if (item.videoCategory === 'tv' || item.videoCategory === 'movie') {
+      handleWatchTvOrMovie({ url: item.url, title: item.title, format: item.format, isLiveStream: Boolean(item.isLiveStream), posterUrl: item.posterUrl, videoCategory: item.videoCategory });
+      return;
+    }
+    if (!allVisualLoops.some((visual) => visual.id === item.id)) {
+      setCustomUrlVideos((prev) => [item, ...prev.filter((saved) => saved.id !== item.id)]);
+    }
+    setActiveVisualId(item.id);
+    setVideoMuted(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleWatchTvOrMovie = (params: {
     url: string;
     title: string;
@@ -1451,6 +1504,10 @@ function PlayerApp() {
               currentTrackId={currentTrack?.id || null}
               isPlaying={isPlaying}
               favoriteIds={favoriteIds}
+              pinnedVideos={pinnedVideos}
+              onTogglePinnedVideo={handleTogglePinnedVideo}
+              onWatchPinnedVideo={handleWatchPinnedVideo}
+              onImportPinnedVideos={handleImportPinnedVideos}
               onSelectTrack={(track) => {
                 if (track.id === currentTrack?.id) {
                   void handleTogglePlay();
@@ -1504,10 +1561,13 @@ function PlayerApp() {
               onAddVideoUrl={handleAddVideoUrl}
               onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
               onDeleteCustomVisual={handleDeleteCustomVisual}
+              pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
+              onTogglePinnedVideo={handleTogglePinnedVideo}
               loopsSectionRef={loopsSectionRef}
             />
           </div>
         </div>
+      <div ref={destinationRef} className="scroll-mt-20">
       <GitHubModal
         isOpen={isConnectOpen || Boolean(activeDestination)}
         presentation={activeDestination}
@@ -1536,9 +1596,12 @@ function PlayerApp() {
         onPickDirectoryFallback={handlePickDirectoryFallback}
         onAddRadioStream={handleAddRadioStream}
         onWatchTvOrMovie={handleWatchTvOrMovie}
+        pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
+        onTogglePinnedVideo={handleTogglePinnedVideo}
         onAddCloudStorageUrl={handleAddCloudStorageUrl}
         onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
       />
+      </div>
       </main>
 
       <TransportBar

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   FolderGit2,
   Pause,
@@ -6,10 +6,11 @@ import {
   RefreshCw,
   Search,
   Star,
+  Bookmark,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AudioTrack, SavedGitHubRepo, TrackSource } from '../types/media';
+import type { AudioTrack, SavedGitHubRepo, TrackSource, VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
 export type LibraryTab = 'all' | 'online' | 'favorites';
@@ -19,6 +20,10 @@ interface LibraryPanelProps {
   currentTrackId: string | null;
   isPlaying: boolean;
   favoriteIds: Set<string>;
+  pinnedVideos: VideoLoopItem[];
+  onTogglePinnedVideo: (item: VideoLoopItem) => void;
+  onWatchPinnedVideo: (item: VideoLoopItem) => void;
+  onImportPinnedVideos: (items: VideoLoopItem[]) => void;
   onSelectTrack: (track: AudioTrack) => void;
   onToggleFavorite: (trackId: string) => void;
   onRemoveTrack?: (trackId: string) => void;
@@ -43,6 +48,10 @@ export function LibraryPanel({
   currentTrackId,
   isPlaying,
   favoriteIds,
+  pinnedVideos,
+  onTogglePinnedVideo,
+  onWatchPinnedVideo,
+  onImportPinnedVideos,
   onSelectTrack,
   onToggleFavorite,
   onRemoveTrack,
@@ -61,6 +70,8 @@ export function LibraryPanel({
   const [selectedSource, setSelectedSource] = useState<'all' | TrackSource>('all');
   const [quickRepoInput, setQuickRepoInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [pinImportMessage, setPinImportMessage] = useState('');
+  const pinFileInputRef = useRef<HTMLInputElement>(null);
 
   const folders = useMemo(() => {
     const set = new Set<string>();
@@ -101,6 +112,80 @@ export function LibraryPanel({
       );
     });
   }, [tracks, activeTab, searchQuery, selectedFolder, selectedSource, favoriteIds]);
+
+  const handleExportPins = () => {
+    const exportablePins = pinnedVideos.filter((item) => {
+      try {
+        if (!item.url.trim()) return false;
+        const url = new URL(item.url, window.location.origin);
+        return (url.protocol === 'http:' || url.protocol === 'https:') &&
+          !item.url.startsWith('blob:') && !item.url.startsWith('data:');
+      } catch {
+        return false;
+      }
+    });
+    const backup = {
+      app: 'KageDeck',
+      type: 'pinned-watchlist',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      items: exportablePins,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `kagedeck-pins-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+    setPinImportMessage(exportablePins.length === pinnedVideos.length
+      ? `Exported ${exportablePins.length} pinned items.`
+      : `Exported ${exportablePins.length} items. ${pinnedVideos.length - exportablePins.length} temporary or unsupported local item(s) were skipped because their URLs cannot be restored from a backup.`);
+  };
+
+  const handleImportPins = async (file?: File) => {
+    if (!file) return;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const rawItems = parsed && typeof parsed === 'object' && !Array.isArray(parsed) &&
+        'app' in parsed && parsed.app === 'KageDeck' &&
+        'type' in parsed && parsed.type === 'pinned-watchlist' &&
+        'version' in parsed && parsed.version === 1 &&
+        'items' in parsed && Array.isArray(parsed.items)
+        ? parsed.items
+        : null;
+      if (!rawItems) throw new Error('Choose a valid KageDeck pins backup (version 1).');
+      const validItems = rawItems.filter((item): item is VideoLoopItem => {
+        if (!item || typeof item !== 'object') return false;
+        const candidate = item as Partial<VideoLoopItem>;
+        if (
+          typeof candidate.id !== 'string' || !candidate.id.trim() ||
+          typeof candidate.title !== 'string' || !candidate.title.trim() ||
+          typeof candidate.url !== 'string' || !candidate.url.trim() ||
+          typeof candidate.format !== 'string' ||
+          !['video', 'gif', 'backdrop'].includes(candidate.kind || '') ||
+          !['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '')
+        ) return false;
+        try {
+          const url = new URL(candidate.url, window.location.origin);
+          return (url.protocol === 'http:' || url.protocol === 'https:') &&
+            !url.username && !url.password;
+        } catch {
+          return false;
+        }
+      });
+      if (validItems.length === 0 && rawItems.length > 0) {
+        throw new Error('No restorable pinned items were found in that file.');
+      }
+      onImportPinnedVideos(validItems);
+      const skipped = rawItems.length - validItems.length;
+      setPinImportMessage(`Imported ${validItems.length} item(s). Existing pins were kept; duplicates were updated.${skipped > 0 ? ` Skipped ${skipped} invalid or temporary item(s).` : ''}`);
+    } catch (error) {
+      setPinImportMessage(error instanceof Error ? error.message : 'Could not import that JSON file.');
+    } finally {
+      if (pinFileInputRef.current) pinFileInputRef.current.value = '';
+    }
+  };
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -201,7 +286,7 @@ export function LibraryPanel({
                 id: 'online',
                 label: `Cloud (${tracks.filter((t) => t.source === 'github' || t.source === 'gdrive' || t.source === 'radio' || t.source === 'cloud' || t.source === 'url').length})`,
               },
-              { id: 'favorites', label: `Saved (${favoriteIds.size})` },
+              { id: 'favorites', label: `Saved (${favoriteIds.size + pinnedVideos.length})` },
             ] as Array<{ id: LibraryTab; label: string }>
           ).map((tab) => (
             <button
@@ -277,15 +362,13 @@ export function LibraryPanel({
               />
             ))}
           </div>
-        ) : filteredTracks.length === 0 ? (
+        ) : filteredTracks.length === 0 && activeTab !== 'favorites' ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
             <p className="text-sm font-medium text-[var(--text)]">
               {tracks.length === 0
                 ? 'No audio tracks loaded yet'
                 : activeTab === 'online'
                 ? 'No cloud or radio tracks loaded yet'
-                : activeTab === 'favorites'
-                ? 'No saved tracks yet'
                 : 'No matching tracks'}
             </p>
             <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">
@@ -293,8 +376,6 @@ export function LibraryPanel({
                 ? 'Drop audio files here, place tracks in media/audio, or add a cloud or radio source.'
                 : activeTab === 'online'
                 ? 'Connect GitHub, Google Drive, Dropbox / R2 / S3, or tune into a live radio stream.'
-                : activeTab === 'favorites'
-                ? 'Click the star icon on any track to pin it to your quick favorites.'
                 : 'Clear your search filter or drop local audio files here.'}
             </p>
             {(activeTab === 'online' || tracks.length === 0) && (
@@ -308,6 +389,7 @@ export function LibraryPanel({
             )}
           </div>
         ) : (
+          <>
           <ul className="space-y-0.5">
             {filteredTracks.map((track, idx) => {
               const isCurrent = track.id === currentTrackId;
@@ -400,6 +482,8 @@ export function LibraryPanel({
               );
             })}
           </ul>
+          {activeTab === 'favorites' && <section className="mt-4 border-t border-[var(--border)] pt-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2"><h3 className="text-xs font-semibold text-[var(--text)]">Pinned to Watch Later</h3><div className="flex gap-1.5"><button type="button" onClick={handleExportPins} disabled={pinnedVideos.length === 0} className="rounded-md border border-[var(--border)] px-2 py-1 text-[10px] font-medium text-[var(--text)] hover:border-[var(--rose)] disabled:opacity-40 cursor-pointer">Export JSON</button><button type="button" onClick={() => pinFileInputRef.current?.click()} className="rounded-md border border-[var(--border)] px-2 py-1 text-[10px] font-medium text-[var(--text)] hover:border-[var(--rose)] cursor-pointer">Import JSON</button><input ref={pinFileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={(event) => void handleImportPins(event.target.files?.[0])} /></div></div>{pinImportMessage && <p role="status" className="mb-2 px-2 text-[11px] text-[var(--muted)]">{pinImportMessage}</p>}{pinnedVideos.length > 0 ? <ul className="space-y-1">{pinnedVideos.map((item) => <li key={item.id} className="group flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2"><button type="button" onClick={() => onWatchPinnedVideo(item)} className="min-w-0 flex-1 text-left cursor-pointer"><span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span><span className="block text-[11px] text-[var(--muted)]">{item.videoCategory === 'tv' ? 'Live TV channel' : item.videoCategory === 'movie' ? 'Archive video' : 'Visualizer video / scene'}</span></button><button type="button" onClick={() => onTogglePinnedVideo(item)} title={`Unpin ${item.title}`} aria-label={`Unpin ${item.title}`} className="rounded-md p-1.5 text-[var(--pink)] transition-colors hover:text-[var(--rose)] cursor-pointer"><Bookmark className="h-3.5 w-3.5 fill-current" /></button></li>)}</ul> : <p className="px-2 py-3 text-[11px] text-[var(--muted)]">No pinned videos yet. Pin a TV channel, Archive pick, or visualizer scene to save it here.</p>}</section>}
+          </>
         )}
       </div>
 
