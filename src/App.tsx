@@ -1153,6 +1153,14 @@ function PlayerApp() {
     void playSpecificTrack(track);
   };
 
+  const handleImportPinnedVideos = (items: VideoLoopItem[]) => {
+    setPinnedVideos((prev) => {
+      const merged = new Map(prev.map((item) => [item.id, item]));
+      for (const item of items) merged.set(item.id, item);
+      return Array.from(merged.values());
+    });
+  };
+
   const handleTogglePinnedVideo = (item: VideoLoopItem) => {
     setPinnedVideos((prev) => prev.some((saved) => saved.id === item.id) ? prev.filter((saved) => saved.id !== item.id) : [item, ...prev]);
   };
@@ -1499,6 +1507,7 @@ function PlayerApp() {
               pinnedVideos={pinnedVideos}
               onTogglePinnedVideo={handleTogglePinnedVideo}
               onWatchPinnedVideo={handleWatchPinnedVideo}
+              onImportPinnedVideos={handleImportPinnedVideos}
               onSelectTrack={(track) => {
                 if (track.id === currentTrack?.id) {
                   void handleTogglePlay();
