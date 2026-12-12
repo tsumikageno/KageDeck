@@ -116,6 +116,47 @@
   }
 }
 
+/* Fullscreen HUD respects device cutouts and keeps a keyboard/touch reveal affordance reachable. */
+.stage-hud-safe-top {
+  padding: max(env(safe-area-inset-top), 0.75rem)
+    max(env(safe-area-inset-right), 0.75rem) 0
+    max(env(safe-area-inset-left), 0.75rem);
+}
+
+.stage-hud-safe-bottom {
+  padding: 0.75rem
+    max(env(safe-area-inset-right), 0.75rem)
+    max(env(safe-area-inset-bottom), 0.75rem)
+    max(env(safe-area-inset-left), 0.75rem);
+}
+
+.stage-hud-reveal {
+  position: absolute;
+  left: 50%;
+  bottom: max(env(safe-area-inset-bottom), 1rem);
+  transform: translateX(-50%);
+}
+
+@media (min-width: 640px) {
+  .stage-hud-safe-top {
+    padding-top: max(env(safe-area-inset-top), 1.25rem);
+    padding-right: max(env(safe-area-inset-right), 1.25rem);
+    padding-left: max(env(safe-area-inset-left), 1.25rem);
+  }
+
+  .stage-hud-safe-bottom {
+    padding-right: max(env(safe-area-inset-right), 1.25rem);
+    padding-bottom: max(env(safe-area-inset-bottom), 1.25rem);
+    padding-left: max(env(safe-area-inset-left), 1.25rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-hud-transition {
+    transition-duration: 0ms;
+  }
+}
+
 /* Range sliders */
 input[type="range"].kuro-slider {
   -webkit-appearance: none;
