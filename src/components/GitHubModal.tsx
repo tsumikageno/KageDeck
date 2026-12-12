@@ -462,7 +462,6 @@ export function GitHubModal({
     {
       heading: 'Integrations',
       items: [
-        { id: 'overview', label: 'Overview', icon: <FolderGit2 className="h-4 w-4" /> },
         { id: 'github', label: 'GitHub', icon: <SourceIcon source="github" className="h-4 w-4" /> },
         { id: 'gdrive', label: 'Google Drive', icon: <SourceIcon source="gdrive" className="h-4 w-4" /> },
         { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-4 w-4" /> },
@@ -481,7 +480,15 @@ export function GitHubModal({
     },
   ];
 
-  const visibleTabGroups = presentation === 'integrations' ? [tabGroups[0]] : tabGroups;
+  const visibleTabGroups = presentation === 'integrations'
+    ? [{
+        ...tabGroups[0],
+        items: [
+          { id: 'overview' as const, label: 'Overview', icon: <FolderGit2 className="h-4 w-4" /> },
+          ...tabGroups[0].items,
+        ],
+      }]
+    : tabGroups;
   const visibleTabItems = visibleTabGroups.flatMap((g) => g.items);
   const pageTitle = presentation === 'radio' ? 'Live Radio'
     : presentation === 'tv' ? 'Live TV'
