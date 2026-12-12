@@ -37,6 +37,7 @@ class KuroAudioEngine {
   private listeners: EngineListener = {};
   private blobUrlCache = new Map<string, string>();
   private hlsInstance: Hls | null = null;
+  private cancelHlsLoad: (() => void) | null = null;
   private currentLoadId = 0;
   private corsDisabledForCurrent = false;
   private activeDriveContext: {
@@ -47,6 +48,9 @@ class KuroAudioEngine {
   } | null = null;
 
   private destroyHls() {
+    const cancelLoad = this.cancelHlsLoad;
+    this.cancelHlsLoad = null;
+    cancelLoad?.();
     if (this.hlsInstance) {
       this.hlsInstance.destroy();
       this.hlsInstance = null;
@@ -295,12 +299,29 @@ class KuroAudioEngine {
         hls.loadSource(resolvedUrl);
         hls.attachMedia(el);
         await new Promise<void>((resolve, reject) => {
+          let settled = false;
+          const settle = (complete: () => void) => {
+            if (settled) return;
+            settled = true;
+            if (this.cancelHlsLoad === cancelLoad) this.cancelHlsLoad = null;
+            complete();
+          };
+          const cancelLoad = () => settle(() => reject(new DOMException('HLS load superseded.', 'AbortError')));
+          this.cancelHlsLoad = cancelLoad;
+
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            el.play().then(resolve).catch(reject);
+            if (loadId !== this.currentLoadId) {
+              settle(() => reject(new DOMException('HLS load superseded.', 'AbortError')));
+              return;
+            }
+            el.play().then(
+              () => settle(resolve),
+              (err) => settle(() => reject(err))
+            );
           });
           hls.on(Hls.Events.ERROR, (_ev, data) => {
             if (data.fatal) {
-              reject(new Error('Unable to connect to HLS live audio stream.'));
+              settle(() => reject(new Error('Unable to connect to HLS live audio stream.')));
             }
           });
         }).catch((err) => {
