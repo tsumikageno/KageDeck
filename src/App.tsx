@@ -188,7 +188,7 @@ function PlayerApp() {
     initialPrefs.visualizerStyle || 'horizon'
   );
   const [colorFilter, setColorFilter] = useState<StageColorFilter>(
-    initialPrefs.colorFilter || 'kage'
+    initialPrefs.colorFilter || 'raw'
   );
   const [filterIntensity, setFilterIntensity] = useState<number>(
     initialPrefs.filterIntensity ?? 0.85
@@ -1254,7 +1254,7 @@ function PlayerApp() {
 
   const handleResetVisualDefaults = () => {
     setVisualizerStyle('horizon');
-    setColorFilter('kage');
+    setColorFilter('raw');
     setFilterIntensity(0.85);
     setFilterPulse(true);
     setVisualizerOpacity(0.85);
