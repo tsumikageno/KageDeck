@@ -28,8 +28,10 @@ test('GitHub parser rejects lookalike hosts and insecure URLs', () => {
   assert.equal(parseGitHubInput('https://user@github.com/octocat/repo'), null);
 });
 
-test('cloud URLs are restricted to supported HTTPS providers', () => {
+test('public media URLs accept any safe HTTPS host and preserve Dropbox normalization', () => {
   assert.equal(normalizeCloudMediaUrl('https://www.dropbox.com/s/example/file.mp3?dl=0').url.includes('raw=1'), true);
-  assert.throws(() => normalizeCloudMediaUrl('https://example.com/file.mp3'));
+  assert.equal(normalizeCloudMediaUrl('https://media.example.net/audio/song.mp3').provider, 'cloud');
+  assert.equal(normalizeCloudMediaUrl('https://cdn.other-site.org/video/loop.mp4').url, 'https://cdn.other-site.org/video/loop.mp4');
   assert.throws(() => normalizeCloudMediaUrl('http://s3.amazonaws.com/bucket/file.mp3'));
+  assert.throws(() => normalizeCloudMediaUrl('https://localhost/audio.mp3'));
 });
