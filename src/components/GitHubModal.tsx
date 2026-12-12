@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import type { AudioTrack, SavedGitHubRepo, VideoLoopItem } from '../types/media';
+import type { PresetRadioStation } from '../utils/mediaSources';
 import {
   DriveApiError,
   pickDriveMedia,
@@ -82,6 +83,8 @@ interface GitHubModalProps {
   onPickDirectoryFallback: (files: FileList) => { folderName: string; trackCount: number; videoCount: number };
   // Radio props
   onAddRadioStream: (url: string, title?: string) => Promise<void>;
+  favoriteRadioIds: Set<string>;
+  onToggleRadioFavorite: (station: PresetRadioStation) => void;
   // Live TV & Archive Movie props
   pinnedVideoIds: Set<string>;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
@@ -119,6 +122,8 @@ export function GitHubModal({
   onPickDirectory,
   onPickDirectoryFallback,
   onAddRadioStream,
+  favoriteRadioIds,
+  onToggleRadioFavorite,
   onWatchTvOrMovie,
   pinnedVideoIds,
   onTogglePinnedVideo,
@@ -171,24 +176,7 @@ export function GitHubModal({
   const [radioTitle, setRadioTitle] = useState('');
   const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep' | 'favorites'>('all');
   const [radioSearch, setRadioSearch] = useState('');
-  const [favoriteRadioIds, setFavoriteRadioIds] = useState<string[]>(() => {
-    try {
-      const stored = window.localStorage.getItem('kagedeck.radioFavorites');
-      const parsed: unknown = stored ? JSON.parse(stored) : [];
-      return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
-    } catch {
-      return [];
-    }
-  });
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem('kagedeck.radioFavorites', JSON.stringify(favoriteRadioIds));
-    } catch {
-      // Favorites remain available for the current session if browser storage is unavailable.
-    }
-  }, [favoriteRadioIds]);
-  const [radioLoading, setRadioLoading] = useState(false);
+undefined  const [radioLoading, setRadioLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
 
   // Cloud storage (Dropbox / R2 / S3) state
@@ -543,15 +531,11 @@ export function GitHubModal({
     featuredRadioIds.includes(station.id)
   );
   const normalizedRadioSearch = radioSearch.trim().toLowerCase();
-  const toggleRadioFavorite = (stationId: string) => {
-    setFavoriteRadioIds((current) => current.includes(stationId)
-      ? current.filter((id) => id !== stationId)
-      : [...current, stationId]);
-  };
+  const favoriteRadioCount = PRESET_RADIO_STATIONS.filter((station) => favoriteRadioIds.has(station.id)).length;
   const filteredRadioStations = PRESET_RADIO_STATIONS.filter((station) => {
     const matchesCategory = radioRegionFilter === 'all'
       || (radioRegionFilter === 'favorites'
-        ? favoriteRadioIds.includes(station.id)
+        ? favoriteRadioIds.has(station.id)
         : station.region === radioRegionFilter);
     const matchesSearch = !normalizedRadioSearch || [
       station.title,
@@ -1136,7 +1120,7 @@ export function GitHubModal({
                   const count = opt.id === 'all'
                     ? PRESET_RADIO_STATIONS.length
                     : opt.id === 'favorites'
-                      ? favoriteRadioIds.length
+                      ? favoriteRadioCount
                       : PRESET_RADIO_STATIONS.filter((station) => station.region === opt.id).length;
                   const active = radioRegionFilter === opt.id;
                   return (
@@ -1178,7 +1162,7 @@ export function GitHubModal({
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => toggleRadioFavorite(station.id)}
+                            onClick={() => onToggleRadioFavorite(station)}
                             aria-label={favoriteRadioIds.includes(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
                             aria-pressed={favoriteRadioIds.includes(station.id)}
                             title={favoriteRadioIds.includes(station.id) ? 'Remove from favorites' : 'Add to favorites'}
