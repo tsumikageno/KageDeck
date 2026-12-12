@@ -39,6 +39,8 @@ import {
   pickLocalFolderMedia,
   resolveRadioStreamUrl,
   scanDirectoryFileList,
+  PRESET_RADIO_STATIONS,
+  type PresetRadioStation,
 } from './utils/mediaSources';
 import {
   deleteLocalVideoLoop,
@@ -147,9 +149,10 @@ function PlayerApp() {
   );
   const [localDbVideos, setLocalDbVideos] = useState<VideoLoopItem[]>([]);
 
-  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(
-    () => new Set(readJson<string[]>(STORAGE_KEYS.FAVORITES, []))
-  );
+  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set([
+    ...readJson<string[]>(STORAGE_KEYS.FAVORITES, []),
+    ...readJson<string[]>('kagedeck.radioFavorites', []),
+  ]));
   const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
 
   const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
@@ -358,6 +361,31 @@ function PlayerApp() {
       // Ignore
     }
   }, [savedRepos]);
+
+  useEffect(() => {
+    try { localStorage.removeItem('kagedeck.radioFavorites'); } catch { /* Ignore unavailable storage. */ }
+  }, []);
+
+  useEffect(() => {
+    const favoriteStations = PRESET_RADIO_STATIONS.filter((station) => favoriteIds.has(station.id));
+    if (favoriteStations.length === 0) return;
+    setRadioTracks((prev) => {
+      const existingIds = new Set(prev.map((track) => track.id));
+      const missing = favoriteStations
+        .filter((station) => !existingIds.has(station.id))
+        .map((station): AudioTrack => ({
+          id: station.id,
+          title: station.title,
+          artist: station.genre,
+          album: 'Live Radio',
+          url: station.url,
+          source: 'radio',
+          format: station.format,
+          isLiveStream: true,
+        }));
+      return missing.length > 0 ? [...missing, ...prev] : prev;
+    });
+  }, [favoriteIds]);
 
   useEffect(() => {
     try {
@@ -1340,6 +1368,24 @@ function PlayerApp() {
     }
   };
 
+  const handleToggleRadioFavorite = (station: PresetRadioStation) => {
+    setRadioTracks((prev) => {
+      if (prev.some((track) => track.id === station.id)) return prev;
+      const track: AudioTrack = {
+        id: station.id,
+        title: station.title,
+        artist: station.genre,
+        album: 'Live Radio',
+        url: station.url,
+        source: 'radio',
+        format: station.format,
+        isLiveStream: true,
+      };
+      return [track, ...prev];
+    });
+    handleToggleFavorite(station.id);
+  };
+
   const handleToggleFavorite = (trackId: string) => {
     setFavoriteIds((prev) => {
       const next = new Set(prev);
@@ -1595,6 +1641,8 @@ function PlayerApp() {
         onPickDirectory={handlePickDirectory}
         onPickDirectoryFallback={handlePickDirectoryFallback}
         onAddRadioStream={handleAddRadioStream}
+        favoriteRadioIds={favoriteIds}
+        onToggleRadioFavorite={handleToggleRadioFavorite}
         onWatchTvOrMovie={handleWatchTvOrMovie}
         pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
         onTogglePinnedVideo={handleTogglePinnedVideo}
