@@ -1134,7 +1134,7 @@ export function StagePanel({
                     aria-expanded={videoSoundOpen}
                     aria-controls="stage-video-sound-popover"
                     title="Video sound settings"
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 backdrop-blur-sm transition-colors hover:border-[var(--rose)] hover:text-[var(--text)] ${
+                    className={`flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] bg-black/65 backdrop-blur-sm transition-colors hover:border-[var(--rose)] hover:text-[var(--text)] ${
                       !videoMuted ? 'text-[var(--pink)]' : 'text-[var(--muted)]'
                     }`}
                   >
