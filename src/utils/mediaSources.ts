@@ -12,29 +12,113 @@ export interface PresetRadioStation {
   id: string;
   title: string;
   genre: string;
+  region: 'ph' | 'en';
   url: string;
   format: string;
 }
 
 export const PRESET_RADIO_STATIONS: PresetRadioStation[] = [
   {
+    id: 'radio:ph-monsterrx',
+    title: 'Monster RX 93.1 Manila',
+    genre: 'PH · Pop / Top 40',
+    region: 'ph',
+    url: 'https://in-icecast.eradioportal.com:8443/monsterrrx',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:ph-90s-pinoy-alt',
+    title: '90s Pinoy Alternative',
+    genre: 'PH · OPM Rock & Alt',
+    region: 'ph',
+    url: 'https://cast3.my-control-panel.com/proxy/ronald/stream',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:ph-pinoy-rap',
+    title: 'Pinoy Rap Radio',
+    genre: 'PH · OPM Hip-Hop',
+    region: 'ph',
+    url: 'https://stream.zeno.fm/0cdp55nqam0uv',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:ph-loveradio-dagupan',
+    title: '98.3 Love Radio Dagupan',
+    genre: 'PH · OPM & Pop',
+    region: 'ph',
+    url: 'https://loveradiodagupan.radioca.st/',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:ph-clubmix',
+    title: 'Clubmix PH',
+    genre: 'PH · Dance / Electronic',
+    region: 'ph',
+    url: 'https://stream.zeno.fm/vztn8ux96zhvv',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:en-nightride',
+    title: 'Nightride FM',
+    genre: 'Synthwave / Retrowave',
+    region: 'en',
+    url: 'https://stream.nightride.fm/nightride.mp3',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:en-plaza-one',
+    title: 'Nightwave Plaza',
+    genre: 'Vaporwave / Future Funk',
+    region: 'en',
+    url: 'https://radio.plaza.one/mp3',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:en-radioparadise',
+    title: 'Radio Paradise — Main Mix',
+    genre: 'US · Eclectic / Indie / Rock',
+    region: 'en',
+    url: 'https://stream.radioparadise.com/mp3-192',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:en-kexp',
+    title: 'KEXP 90.3 Seattle',
+    genre: 'US · Indie / Alternative',
+    region: 'en',
+    url: 'https://kexp-mp3-128.streamguys1.com/kexp128.mp3',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:en-nts-1',
+    title: 'NTS Radio 1',
+    genre: 'UK · Underground / Electronic',
+    region: 'en',
+    url: 'https://stream-relay-geo.ntslive.net/stream',
+    format: 'MP3 LIVE',
+  },
+  {
     id: 'radio:somafm-groovesalad',
     title: 'SomaFM — Groove Salad',
-    genre: 'Ambient Chill / Beats',
+    genre: 'US · Ambient Chill / Beats',
+    region: 'en',
     url: 'https://ice1.somafm.com/groovesalad-128-mp3',
     format: 'MP3 LIVE',
   },
   {
     id: 'radio:somafm-spacestation',
     title: 'SomaFM — Space Station Soma',
-    genre: 'Mid-tempo Electronic / Sci-Fi',
+    genre: 'US · Mid-tempo Electronic / Sci-Fi',
+    region: 'en',
     url: 'https://ice1.somafm.com/spacestation-128-mp3',
     format: 'MP3 LIVE',
   },
   {
     id: 'radio:somafm-defcon',
     title: 'SomaFM — DEF CON Radio',
-    genre: 'Cyber / Synth / Gaming Focus',
+    genre: 'US · Cyber / Synth / Gaming Focus',
+    region: 'en',
     url: 'https://ice1.somafm.com/defcon-128-mp3',
     format: 'MP3 LIVE',
   },

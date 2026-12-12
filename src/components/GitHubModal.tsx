@@ -112,6 +112,7 @@ export function GitHubModal({
   // Radio state
   const [radioUrl, setRadioUrl] = useState('');
   const [radioTitle, setRadioTitle] = useState('');
+  const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en'>('all');
   const [radioLoading, setRadioLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
 
@@ -675,11 +676,38 @@ export function GitHubModal({
         {activeTab === 'radio' && (
           <div className="mt-5 space-y-5">
             <div>
-              <h3 className="text-xs font-semibold text-[var(--text)]">
-                Live Focus &amp; Gaming Radio Stations
-              </h3>
-              <div className="mt-2.5 divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--bg)]">
-                {PRESET_RADIO_STATIONS.map((station) => (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-[var(--text)]">
+                  Live PH &amp; English Radio Stations
+                </h3>
+                <div className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'ph', label: 'PH' },
+                      { id: 'en', label: 'English / Focus' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setRadioRegionFilter(opt.id)}
+                      className={`rounded px-2 py-0.5 font-medium transition-colors cursor-pointer ${
+                        radioRegionFilter === opt.id
+                          ? 'bg-[var(--card)] text-[var(--pink)]'
+                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="mt-2.5 max-h-64 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
+                {PRESET_RADIO_STATIONS.filter(
+                  (station) =>
+                    radioRegionFilter === 'all' || station.region === radioRegionFilter
+                ).map((station) => (
                   <div
                     key={station.id}
                     className="flex items-center justify-between gap-3 px-3.5 py-2.5"
@@ -697,10 +725,22 @@ export function GitHubModal({
                     </div>
                     <button
                       type="button"
+                      disabled={radioLoading}
                       onClick={() => {
-                        void onAddRadioStream(station.url, station.title).then(() => onClose());
+                        setRadioError(null);
+                        setRadioLoading(true);
+                        void onAddRadioStream(station.url, station.title)
+                          .then(() => onClose())
+                          .catch((err) => {
+                            setRadioError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to load radio stream.'
+                            );
+                          })
+                          .finally(() => setRadioLoading(false));
                       }}
-                      className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap shrink-0 cursor-pointer"
+                      className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
                     >
                       Tune In
                     </button>
