@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import {
   Activity,
+  Eye,
   Film,
   Loader2,
   Maximize2,
@@ -230,6 +231,7 @@ export function StagePanel({
   const [stageViewMode, setStageViewMode] = useState<StageViewMode>(readSavedViewMode);
   const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
+  const [hudActivity, setHudActivity] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [confirmClearStreams, setConfirmClearStreams] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
@@ -537,15 +539,13 @@ export function StagePanel({
       timer = window.setTimeout(() => setIdleHidden(true), 2800);
     };
     window.addEventListener('mousemove', wake);
-    window.addEventListener('touchstart', wake);
     window.addEventListener('keydown', wake);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('mousemove', wake);
-      window.removeEventListener('touchstart', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, [inFullscreen, settingsOpen]);
+  }, [inFullscreen, settingsOpen, hudActivity]);
 
   // Close Stage Settings drawer on Escape and reset two-step clear confirmation
   useEffect(() => {
@@ -718,9 +718,14 @@ export function StagePanel({
       <div
         ref={stageRef}
         onClick={(e) => {
-          // On mobile/touch or fullscreen mode, tapping the backdrop toggles HUD visibility
-          if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.stageSurface) {
+          // Resolve clicks from nested canvas/video/image children to their Stage surface wrapper.
+          const target = e.target;
+          const isStageSurface =
+            target === e.currentTarget ||
+            (target instanceof Element && target.closest('[data-stage-surface="true"]'));
+          if (isStageSurface) {
             setIdleHidden((prev) => !prev);
+            setHudActivity((value) => value + 1);
           }
         }}
         onDoubleClick={(e) => {
@@ -730,7 +735,7 @@ export function StagePanel({
         }}
         className={`group relative flex items-center justify-center overflow-hidden bg-[var(--bg)] ${
           inFullscreen
-            ? 'fixed inset-0 z-50 h-[100dvh] w-screen rounded-none border-none'
+            ? 'fixed inset-0 z-50 h-[100dvh] w-[100dvw] rounded-none border-none'
             : isTheaterMode
             ? `w-full rounded-none border-y border-[var(--border)] bg-black ${
                 effectivePortrait
@@ -1050,9 +1055,16 @@ export function StagePanel({
 
         {/* Top Stage Bar: Visual Source Label, Auto/Mobile/Web View Toggle, FPS & Fullscreen */}
         <div
-          className={`absolute inset-x-0 top-0 flex items-center justify-between gap-2 p-3 transition-opacity duration-300 sm:gap-4 sm:p-5 ${
-            idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (inFullscreen) {
+              setIdleHidden(false);
+              setHudActivity((value) => value + 1);
+            }
+          }}
+          className={`stage-hud-transition absolute inset-x-0 top-0 flex items-center justify-between gap-2 ${
+            inFullscreen ? 'stage-hud-safe-top' : 'p-3 sm:p-5'
+          } sm:gap-4 ${idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
         >
           <div className="flex min-w-0 items-center gap-2 text-xs text-[var(--text)]/80">
             <SourceIcon
@@ -1148,9 +1160,16 @@ export function StagePanel({
 
         {/* Bottom Stage Info, Watch Controls & Desktop Visualizer Switcher */}
         <div
-          className={`absolute inset-x-0 bottom-0 flex flex-col gap-2.5 p-3 transition-opacity duration-300 sm:p-5 ${
-            idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'
-          }`}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            if (inFullscreen) {
+              setIdleHidden(false);
+              setHudActivity((value) => value + 1);
+            }
+          }}
+          className={`stage-hud-transition absolute inset-x-0 bottom-0 flex flex-col gap-2.5 ${
+            inFullscreen ? 'stage-hud-safe-bottom' : 'p-3 sm:p-5'
+          } ${idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
         >
           {/* VOD Movie / MP4 Timeline when in Watch Mode */}
           {isWatchMode &&
@@ -1422,6 +1441,24 @@ export function StagePanel({
           )}
           </div>
         </div>
+
+        {/* Accessible recovery control when fullscreen HUD auto-hides. */}
+        {inFullscreen && idleHidden && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIdleHidden(false);
+              setHudActivity((value) => value + 1);
+            }}
+            aria-label="Show Stage controls"
+            title="Show Stage controls"
+            className="stage-hud-reveal z-40 inline-flex min-h-10 items-center gap-2 rounded-full border border-white/15 bg-black/75 px-4 py-2 text-xs font-medium text-white/90 shadow-lg backdrop-blur-md transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
+          >
+            <Eye className="h-4 w-4" />
+            <span>Show controls</span>
+          </button>
+        )}
 
         {/* Unified Stage Settings Sheet / Drawer (works on Desktop, Mobile, Theater & Fullscreen) */}
         {settingsOpen && (
