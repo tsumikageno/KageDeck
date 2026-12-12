@@ -127,10 +127,13 @@ export function GitHubModal({
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
 
   useEffect(() => {
-    if (isOpen) {
-      setActiveTab(initialTab);
-    }
+    if (isOpen) setActiveTab(initialTab);
   }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (!isOpen || !presentation) return;
+    setActiveTab(presentation === 'radio' ? 'radio' : presentation === 'integrations' ? 'github' : 'tv');
+  }, [isOpen, presentation]);
 
   useEffect(() => {
     if (isOpen && (initialTab === 'tv' || presentation === 'archive' || presentation === 'tv')) {
@@ -487,7 +490,6 @@ export function GitHubModal({
     },
   ];
 
-  const allTabItems = tabGroups.flatMap((g) => g.items);
   const visibleTabGroups = presentation === 'integrations' ? [tabGroups[0]] : tabGroups;
   const visibleTabItems = visibleTabGroups.flatMap((g) => g.items);
   const pageTitle = presentation === 'radio' ? 'Live Radio'
@@ -505,7 +507,7 @@ export function GitHubModal({
       role={presentation ? undefined : 'dialog'}
       aria-modal={presentation ? undefined : true}
       aria-labelledby="sources-modal-title"
-      className={presentation ? 'w-full' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-sm'}
+      className={presentation ? 'mx-auto w-full max-w-[1440px] px-3 sm:px-6' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-sm'}
       onClick={presentation ? undefined : onClose}
     >
       <div

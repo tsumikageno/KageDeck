@@ -1377,7 +1377,7 @@ function PlayerApp() {
               : 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-12 lg:pt-6'
           }
         >
-          <div className={activeDestination ? 'lg:col-span-12' : isTheaterMode ? 'lg:col-span-4' : 'lg:col-span-8'}>
+          <div className={activeDestination ? 'lg:col-span-full' : isTheaterMode ? 'lg:col-span-4' : 'lg:col-span-8'}>
             <StagePanel
               currentTrack={currentTrack}
               isPlaying={isPlaying}
