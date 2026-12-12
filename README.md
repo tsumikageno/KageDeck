@@ -22,6 +22,10 @@ A dark gaming background music player, cinema stage, and looping video visualize
   - Stage color filters (`Kage Rose`, `Sakura Soft`, `Midnight Noir`, `Cinema Matte`, `Raw`) with adjustable intensity and beat-reactive pulse.
   - **Adaptive Mobile & Web Framing**: `Auto / Mobile / Web` stage framing (`9:16` or `16:9`), adjustable loop speed (`0.5×` – `1.25×`), Theater mode, Fullscreen mode, tap-to-hide mobile controls, favorites, shuffle/loop modes (`All` / `One` / `Off`), warm Bass Boost, and a Sleep Timer (`30` / `60` / `90` min).
 
+## Project Roadmap
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for completed milestones, active work, known follow-ups, and suggested next phases.
+
 ## Uploading Media Directly to the Directory
 
 Place your files inside the `media/` folders at the project root:
