@@ -485,7 +485,9 @@ export function GitHubModal({
         ...tabGroups[0],
         items: [
           { id: 'overview' as const, label: 'Overview', icon: <FolderGit2 className="h-4 w-4" /> },
-          ...tabGroups[0].items,
+          ...tabGroups[0].items
+            .filter((item) => item.id !== 'direct')
+            .map((item) => item.id === 'github' ? { ...item, label: 'GitHub & Files' } : item),
         ],
       }]
     : tabGroups;
@@ -545,7 +547,9 @@ export function GitHubModal({
           className="flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 md:hidden"
         >
           {visibleTabItems.map((tab) => {
-            const active = activeTab === tab.id;
+            const active = tab.id === 'github'
+              ? activeTab === 'github' || activeTab === 'direct'
+              : activeTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -581,7 +585,9 @@ export function GitHubModal({
                 </p>
                 <div className="mt-1.5 space-y-1">
                   {group.items.map((tab) => {
-                    const active = activeTab === tab.id;
+                    const active = tab.id === 'github'
+                      ? activeTab === 'github' || activeTab === 'direct'
+                      : activeTab === tab.id;
                     return (
                       <button
                         key={tab.id}
@@ -607,6 +613,26 @@ export function GitHubModal({
 
           {/* Right active panel */}
           <div className={presentation ? 'min-w-0 flex-1 p-4 sm:p-6' : 'min-w-0 flex-1 overflow-y-auto p-5 sm:p-6'}>
+        {presentation === 'integrations' && (activeTab === 'github' || activeTab === 'direct') && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-4" aria-label="GitHub and file media options">
+            <button
+              type="button"
+              aria-pressed={activeTab === 'github'}
+              onClick={() => setActiveTab('github')}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${activeTab === 'github' ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}
+            >
+              GitHub Repositories
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeTab === 'direct'}
+              onClick={() => setActiveTab('direct')}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${activeTab === 'direct' ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}
+            >
+              Local Files &amp; Direct URLs
+            </button>
+          </div>
+        )}
         {presentation === 'integrations' && activeTab === 'overview' && (
           <section className="space-y-5" aria-labelledby="integration-overview-title">
             <div>
@@ -627,9 +653,9 @@ export function GitHubModal({
                     {savedRepos.length > 0 ? `${savedRepos.length} saved` : 'Not connected'}
                   </span>
                 </div>
-                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">GitHub</h4>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Browse public or private repository folders for audio and visual loops.</p>
-                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Manage repositories →</span>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">GitHub &amp; Files</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Manage repository media, add local audio, video, and GIF files, or paste direct media URLs—all from one place.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Manage media sources →</span>
               </button>
 
               <button type="button" onClick={() => setActiveTab('gdrive')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
@@ -664,15 +690,6 @@ export function GitHubModal({
                 <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add cloud media →</span>
               </button>
 
-              <button type="button" onClick={() => setActiveTab('direct')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
-                <div className="flex items-center justify-between gap-3">
-                  <SourceIcon source="local" className="h-5 w-5" />
-                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Quick add</span>
-                </div>
-                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Files & direct URLs</h4>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Add individual files from your device or paste a direct media URL.</p>
-                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add media →</span>
-              </button>
             </div>
 
             <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-4 py-3">
