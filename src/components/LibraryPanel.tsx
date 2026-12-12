@@ -369,8 +369,6 @@ export function LibraryPanel({
                 ? 'No audio tracks loaded yet'
                 : activeTab === 'online'
                 ? 'No cloud or radio tracks loaded yet'
-                : activeTab === 'favorites'
-                ? 'No saved tracks yet'
                 : 'No matching tracks'}
             </p>
             <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">
@@ -378,8 +376,6 @@ export function LibraryPanel({
                 ? 'Drop audio files here, place tracks in media/audio, or add a cloud or radio source.'
                 : activeTab === 'online'
                 ? 'Connect GitHub, Google Drive, Dropbox / R2 / S3, or tune into a live radio stream.'
-                : activeTab === 'favorites'
-                ? 'Click the star icon on any track to pin it to your quick favorites.'
                 : 'Clear your search filter or drop local audio files here.'}
             </p>
             {(activeTab === 'online' || tracks.length === 0) && (
