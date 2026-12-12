@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Plus, Trash2, Upload } from 'lucide-react';
+import { Bookmark, Plus, Trash2, Upload } from 'lucide-react';
 import type { VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
@@ -10,6 +10,8 @@ interface VisualLoopsPanelProps {
   onAddVideoUrl: (url: string, title?: string) => void;
   onUploadLocalVideo: (file: File) => void;
   onDeleteCustomVisual: (id: string) => void;
+  pinnedVideoIds: Set<string>;
+  onTogglePinnedVideo: (item: VideoLoopItem) => void;
   loopsSectionRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -20,6 +22,8 @@ export function VisualLoopsPanel({
   onAddVideoUrl,
   onUploadLocalVideo,
   onDeleteCustomVisual,
+  pinnedVideoIds,
+  onTogglePinnedVideo,
   loopsSectionRef,
 }: VisualLoopsPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -131,6 +135,7 @@ export function VisualLoopsPanel({
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visualLoops.map((item) => {
           const isSelected = item.id === activeVisual.id;
+          const isPinned = pinnedVideoIds.has(item.id);
           const canDelete =
             Boolean(item.localDbKey) ||
             item.source === 'url' ||
@@ -223,6 +228,19 @@ export function VisualLoopsPanel({
                     <span className="shrink-0">{item.format}</span>
                   </p>
                 </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onTogglePinnedVideo(item);
+                }}
+                aria-label={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to Watch Later`}
+                title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'}
+                className={`absolute top-1.5 left-1.5 rounded-md bg-black/75 p-1.5 transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-white/80 hover:text-[var(--pink)]'}`}
+              >
+                <Bookmark className={`h-3 w-3 ${isPinned ? 'fill-current' : ''}`} />
               </button>
 
               {canDelete && (
