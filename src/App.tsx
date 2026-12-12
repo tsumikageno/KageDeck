@@ -234,6 +234,7 @@ function PlayerApp() {
   const [audioErrorNeedsDriveReconnect, setAudioErrorNeedsDriveReconnect] = useState(false);
   const [audioLoading, setAudioLoading] = useState<AudioLoadingStatus | null>(null);
   const pendingDriveTrackRef = useRef<AudioTrack | null>(null);
+  const playbackRequestRef = useRef(0);
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [activeDestination, setActiveDestination] = useState<'radio' | 'tv' | 'archive' | 'integrations' | null>(null);
@@ -567,6 +568,8 @@ function PlayerApp() {
   // Audio playback actions
   const playSpecificTrack = useCallback(
     async (track: AudioTrack, overrideDriveToken?: string | null) => {
+      const requestId = ++playbackRequestRef.current;
+      setIsPlaying(false);
       setAudioError(null);
       setAudioErrorNeedsDriveReconnect(false);
       setVideoMuted(true);
@@ -581,6 +584,8 @@ function PlayerApp() {
           overrideDriveToken !== undefined ? overrideDriveToken : driveToken
         );
       } catch (err) {
+        if (requestId !== playbackRequestRef.current) return;
+        setIsPlaying(false);
         const msg =
           err instanceof Error ? err.message : 'Unable to play this track.';
         const needsDriveReconnect =
@@ -603,10 +608,8 @@ function PlayerApp() {
     const currentIndex = allTracks.findIndex((t) => t.id === currentTrack?.id);
 
     if (shuffle && allTracks.length > 1) {
-      let nextIdx = currentIndex;
-      while (nextIdx === currentIndex) {
-        nextIdx = Math.floor(Math.random() * allTracks.length);
-      }
+      const offset = 1 + Math.floor(Math.random() * (allTracks.length - 1));
+      const nextIdx = (Math.max(currentIndex, 0) + offset) % allTracks.length;
       void playSpecificTrack(allTracks[nextIdx]);
       return;
     }
@@ -645,7 +648,12 @@ function PlayerApp() {
     }
 
     try {
-      await audioEngine.togglePlayPause();
+      const started = await audioEngine.togglePlayPause();
+      // The UI can retain a selected track after the underlying media element
+      // has no source (for example, after a failed or interrupted load).
+      if (!isPlaying && !started) {
+        await playSpecificTrack(currentTrack);
+      }
     } catch {
       await playSpecificTrack(currentTrack);
     }

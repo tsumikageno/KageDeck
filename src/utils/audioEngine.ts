@@ -37,6 +37,7 @@ class KuroAudioEngine {
   private listeners: EngineListener = {};
   private blobUrlCache = new Map<string, string>();
   private hlsInstance: Hls | null = null;
+  private cancelHlsLoad: (() => void) | null = null;
   private currentLoadId = 0;
   private corsDisabledForCurrent = false;
   private activeDriveContext: {
@@ -47,6 +48,9 @@ class KuroAudioEngine {
   } | null = null;
 
   private destroyHls() {
+    const cancelLoad = this.cancelHlsLoad;
+    this.cancelHlsLoad = null;
+    cancelLoad?.();
     if (this.hlsInstance) {
       this.hlsInstance.destroy();
       this.hlsInstance = null;
@@ -105,6 +109,8 @@ class KuroAudioEngine {
       });
 
       el.addEventListener('ended', () => {
+        // Ignore a delayed ended event after a newer source has replaced this one.
+        if (!el.ended) return;
         this.isPlayingState = false;
         this.listeners.onPlayStateChange?.(false);
         this.listeners.onEnded?.();
@@ -158,8 +164,7 @@ class KuroAudioEngine {
             })
             .catch((err) => {
               if (loadId !== this.currentLoadId) return;
-              this.isPlayingState = false;
-              this.listeners.onPlayStateChange?.(false);
+              this.reportPlaybackStopped();
               this.listeners.onError?.(
                 err instanceof Error ? err.message : 'Unable to stream Google Drive audio.'
               );
@@ -178,15 +183,15 @@ class KuroAudioEngine {
           const savedSrc = el.src;
           el.crossOrigin = null;
           el.src = savedSrc;
+          const loadId = this.currentLoadId;
           void el.play().catch(() => {
-            this.isPlayingState = false;
-            this.listeners.onPlayStateChange?.(false);
+            if (loadId !== this.currentLoadId) return;
+            this.reportPlaybackStopped();
             this.listeners.onError?.('Unable to stream this audio file. Check URL or format support.');
           });
           return;
         }
-        this.isPlayingState = false;
-        this.listeners.onPlayStateChange?.(false);
+        this.reportPlaybackStopped();
         this.listeners.onError?.('Audio failed to load. Verify the repository file URL or browser codec.');
       });
 
@@ -194,6 +199,11 @@ class KuroAudioEngine {
     }
 
     return this.audioEl;
+  }
+
+  private reportPlaybackStopped() {
+    this.isPlayingState = false;
+    this.listeners.onPlayStateChange?.(false);
   }
 
   private connectMediaElementToGraph() {
@@ -289,16 +299,34 @@ class KuroAudioEngine {
         hls.loadSource(resolvedUrl);
         hls.attachMedia(el);
         await new Promise<void>((resolve, reject) => {
+          let settled = false;
+          const settle = (complete: () => void) => {
+            if (settled) return;
+            settled = true;
+            if (this.cancelHlsLoad === cancelLoad) this.cancelHlsLoad = null;
+            complete();
+          };
+          const cancelLoad = () => settle(() => reject(new DOMException('HLS load superseded.', 'AbortError')));
+          this.cancelHlsLoad = cancelLoad;
+
           hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            el.play().then(resolve).catch(reject);
+            if (loadId !== this.currentLoadId) {
+              settle(() => reject(new DOMException('HLS load superseded.', 'AbortError')));
+              return;
+            }
+            el.play().then(
+              () => settle(resolve),
+              (err) => settle(() => reject(err))
+            );
           });
           hls.on(Hls.Events.ERROR, (_ev, data) => {
             if (data.fatal) {
-              reject(new Error('Unable to connect to HLS live audio stream.'));
+              settle(() => reject(new Error('Unable to connect to HLS live audio stream.')));
             }
           });
         }).catch((err) => {
           if (loadId !== this.currentLoadId) return;
+          this.destroyHls();
           if (err instanceof DOMException && err.name === 'AbortError') return;
           throw err;
         });
@@ -315,6 +343,12 @@ class KuroAudioEngine {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         throw err;
       }
+    } catch (err) {
+      if (loadId === this.currentLoadId) {
+        this.destroyHls();
+        this.reportPlaybackStopped();
+      }
+      throw err;
     } finally {
       if (loadId === this.currentLoadId) {
         this.listeners.onLoadingChange?.(null);
@@ -327,8 +361,13 @@ class KuroAudioEngine {
     if (!el || !el.src) return false;
     if (el.paused) {
       this.ensureContext();
-      await el.play();
-      return true;
+      try {
+        await el.play();
+        return true;
+      } catch (err) {
+        this.reportPlaybackStopped();
+        throw err;
+      }
     } else {
       el.pause();
       return false;
@@ -337,6 +376,7 @@ class KuroAudioEngine {
 
   public pause() {
     this.audioEl?.pause();
+    this.reportPlaybackStopped();
   }
 
   public seek(seconds: number) {

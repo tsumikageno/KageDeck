@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { probeStreamAvailability, type StreamProbeKind, type StreamProbeStatus } from '../utils/streamStatus';
 import type { User } from 'firebase/auth';
 import {
   Film,
@@ -178,6 +179,20 @@ export function GitHubModal({
   const [radioSearch, setRadioSearch] = useState('');
   const [radioLoading, setRadioLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
+  const [streamStatuses, setStreamStatuses] = useState<Record<string, StreamProbeStatus>>({});
+
+  const checkStreamStatus = async (id: string, url: string, kind: StreamProbeKind) => {
+    setStreamStatuses((current) => ({ ...current, [id]: 'checking' }));
+    const status = await probeStreamAvailability(url, kind);
+    setStreamStatuses((current) => ({ ...current, [id]: status }));
+  };
+
+  const renderStreamStatus = (id: string) => {
+    const status = streamStatuses[id] || 'unknown';
+    const label = status === 'checking' ? 'Checking' : status === 'online' ? 'Online' : status === 'unavailable' ? 'Unavailable' : 'Not checked';
+    const tone = status === 'online' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : status === 'unavailable' ? 'border-red-500/40 bg-red-500/10 text-red-300' : status === 'checking' ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-[var(--border)] text-[var(--muted)]';
+    return <span title={status === 'unavailable' ? 'The stream did not start. It may be offline or block browser playback.' : status === 'online' ? 'The stream started successfully.' : 'Check this stream to test availability.'} className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${tone}`}>{label}</span>;
+  };
 
   // Cloud storage (Dropbox / R2 / S3) state
   const [cloudUrl, setCloudUrl] = useState('');
@@ -1155,11 +1170,12 @@ export function GitHubModal({
                             <Radio className="h-4 w-4" />
                           </span>
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-[var(--text)]">{station.title}</p>
+                            <div className="flex items-center gap-2"> <p className="truncate text-xs font-semibold text-[var(--text)]">{station.title}</p>{renderStreamStatus(station.id)}</div>
                             <p className="mt-1 line-clamp-2 text-[11px] text-[var(--muted)]">{station.genre}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => void checkStreamStatus(station.id, station.url, 'audio')} disabled={streamStatuses[station.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-2 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[station.id] === 'checking' ? 'Checking…' : 'Check'}</button>
                           <button
                             type="button"
                             onClick={() => onToggleRadioFavorite(station)}
@@ -1207,11 +1223,12 @@ export function GitHubModal({
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Radio className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-[var(--text)]">{station.title}</p>
+                          <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{station.title}</p>{renderStreamStatus(station.id)}</div>
                           <p className="truncate text-[11px] text-[var(--muted)]">{station.genre} · {station.format}</p>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
+                        <button type="button" onClick={() => void checkStreamStatus(station.id, station.url, 'audio')} disabled={streamStatuses[station.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[station.id] === 'checking' ? '…' : 'Check'}</button>
                         <button
                           type="button"
                           onClick={() => onToggleRadioFavorite(station)}
@@ -1378,15 +1395,12 @@ export function GitHubModal({
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
-                          <p className="truncate text-xs font-medium text-[var(--text)]">
-                            {ch.title}
-                          </p>
-                          <p className="truncate text-[11px] text-[var(--muted)]">
-                            {ch.genre} · {ch.format}
-                          </p>
+                          <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{renderStreamStatus(`tv:${ch.id}`)}</div>
+                          <p className="truncate text-[11px] text-[var(--muted)]">{ch.genre} · {ch.format}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                      <button type="button" onClick={() => void checkStreamStatus(`tv:${ch.id}`, ch.url, 'video')} disabled={streamStatuses[`tv:${ch.id}`] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[`tv:${ch.id}`] === 'checking' ? '…' : 'Check'}</button>
                       <button type="button" onClick={() => onTogglePinnedVideo({ id: `tv:${ch.id}`, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={pinnedVideoIds.has(`tv:${ch.id}`) ? `Unpin ${ch.title}` : `Pin ${ch.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`tv:${ch.id}`) ? 'Pinned' : 'Pin'}</button>
                       <button
                         type="button"
