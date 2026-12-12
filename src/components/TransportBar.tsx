@@ -1,4 +1,5 @@
 import {
+  Loader2,
   Pause,
   Play,
   Repeat,
@@ -11,6 +12,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { AudioTrack, LoopMode } from '../types/media';
+import type { AudioLoadingStatus } from '../utils/audioEngine';
 import { SourceIcon } from './SourceIcon';
 
 interface TransportBarProps {
@@ -24,6 +26,7 @@ interface TransportBarProps {
   loopMode: LoopMode;
   bassBoost: boolean;
   sleepMinutesLeft: number | null;
+  loadingStatus?: AudioLoadingStatus | null;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -55,6 +58,7 @@ export function TransportBar({
   loopMode,
   bassBoost,
   sleepMinutesLeft,
+  loadingStatus = null,
   onTogglePlay,
   onPrev,
   onNext,
@@ -67,6 +71,22 @@ export function TransportBar({
   onCycleSleepTimer,
 }: TransportBarProps) {
   const safeDuration = duration > 0 ? duration : 0;
+
+  const loadingText = (() => {
+    if (!loadingStatus?.loading) return null;
+    const progress = loadingStatus.progress;
+    if (progress?.totalBytes && progress.totalBytes > 0) {
+      const pct = Math.min(100, Math.round((progress.loadedBytes / progress.totalBytes) * 100));
+      const loadedMb = (progress.loadedBytes / (1024 * 1024)).toFixed(1);
+      const totalMb = (progress.totalBytes / (1024 * 1024)).toFixed(1);
+      return `Buffering ${pct}% · ${loadedMb} / ${totalMb} MB`;
+    }
+    if (progress && progress.loadedBytes > 0) {
+      const loadedMb = (progress.loadedBytes / (1024 * 1024)).toFixed(1);
+      return `Downloading ${loadedMb} MB...`;
+    }
+    return 'Loading media...';
+  })();
 
   return (
     <footer className="sticky bottom-0 z-30 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md">
@@ -84,8 +104,10 @@ export function TransportBar({
             <p className="truncate text-xs font-semibold text-[var(--text)]">
               {currentTrack ? currentTrack.title : 'Ready to Play'}
             </p>
-            <p className="truncate text-[11px] text-[var(--muted)]">
-              {currentTrack
+            <p className={`truncate text-[11px] ${loadingText ? 'text-[var(--pink)] font-mono' : 'text-[var(--muted)]'}`}>
+              {loadingText
+                ? loadingText
+                : currentTrack
                 ? `${currentTrack.artist} · ${currentTrack.format}`
                 : 'Add GitHub, Google Drive, Radio, or local files'}
             </p>
@@ -120,11 +142,13 @@ export function TransportBar({
             <button
               type="button"
               onClick={onTogglePlay}
-              aria-label={isPlaying ? 'Pause' : 'Play'}
+              aria-label={loadingStatus?.loading ? 'Loading track' : isPlaying ? 'Pause' : 'Play'}
               title="Play / Pause (Space)"
               className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
             >
-              {isPlaying ? (
+              {loadingStatus?.loading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isPlaying ? (
                 <Pause className="h-4 w-4 fill-current" />
               ) : (
                 <Play className="h-4 w-4 translate-x-0.5 fill-current" />
@@ -182,6 +206,12 @@ export function TransportBar({
               )}
             </span>
           </div>
+
+          {loadingText && (
+            <p className="text-center font-mono text-[10px] text-[var(--pink)] lg:hidden">
+              {loadingText}
+            </p>
+          )}
         </div>
 
         {/* Right Audio Utilities */}

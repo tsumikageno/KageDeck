@@ -1,13 +1,19 @@
 import Hls from 'hls.js';
 import type { AudioTrack } from '../types/media';
 import { fetchPrivateMediaBlobUrl, parseGitHubInput } from './githubLoader';
-import { fetchDriveMediaBlobUrl } from './googleDrive';
+import { fetchDriveMediaBlobUrl, type DriveDownloadProgress } from './googleDrive';
+
+export interface AudioLoadingStatus {
+  loading: boolean;
+  progress?: DriveDownloadProgress;
+}
 
 export type EngineListener = {
   onTimeUpdate?: (currentTime: number, duration: number) => void;
   onEnded?: () => void;
   onError?: (message: string) => void;
   onPlayStateChange?: (isPlaying: boolean) => void;
+  onLoadingChange?: (status: AudioLoadingStatus | null) => void;
 };
 
 class KuroAudioEngine {
@@ -164,70 +170,90 @@ class KuroAudioEngine {
 
     let resolvedUrl = track.url;
 
-    if (track.source === 'gdrive' && track.driveFileId) {
-      const cached = this.blobUrlCache.get(track.id);
-      if (cached) {
-        resolvedUrl = cached;
-      } else {
-        resolvedUrl = await fetchDriveMediaBlobUrl(track.driveFileId, driveToken);
-        if (loadId !== this.currentLoadId) return;
-        this.blobUrlCache.set(track.id, resolvedUrl);
-      }
-    } else if (track.isPrivateRepo && githubToken && track.repoSlug && track.path) {
-      const cached = this.blobUrlCache.get(track.id);
-      if (cached) {
-        resolvedUrl = cached;
-      } else {
-        const parsed = parseGitHubInput(track.repoSlug);
-        if (parsed) {
-          resolvedUrl = await fetchPrivateMediaBlobUrl(
-            parsed.owner,
-            parsed.repo,
-            track.branch || 'main',
-            track.path,
-            githubToken
+    try {
+      if (track.source === 'gdrive' && track.driveFileId) {
+        const cached = this.blobUrlCache.get(track.id);
+        if (cached) {
+          resolvedUrl = cached;
+        } else {
+          this.listeners.onLoadingChange?.({
+            loading: true,
+            progress: track.sizeBytes ? { loadedBytes: 0, totalBytes: track.sizeBytes } : undefined,
+          });
+          resolvedUrl = await fetchDriveMediaBlobUrl(
+            track.driveFileId,
+            driveToken,
+            (progress) => {
+              if (loadId === this.currentLoadId) {
+                this.listeners.onLoadingChange?.({ loading: true, progress });
+              }
+            },
+            track.sizeBytes
           );
           if (loadId !== this.currentLoadId) return;
           this.blobUrlCache.set(track.id, resolvedUrl);
         }
-      }
-    }
-
-    if (loadId !== this.currentLoadId) return;
-
-    const isHls = resolvedUrl.toLowerCase().includes('.m3u8');
-    if (isHls && Hls.isSupported()) {
-      el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;
-      const hls = new Hls({ enableWorker: true });
-      this.hlsInstance = hls;
-      hls.loadSource(resolvedUrl);
-      hls.attachMedia(el);
-      await new Promise<void>((resolve, reject) => {
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          el.play().then(resolve).catch(reject);
-        });
-        hls.on(Hls.Events.ERROR, (_ev, data) => {
-          if (data.fatal) {
-            reject(new Error('Unable to connect to HLS live audio stream.'));
+      } else if (track.isPrivateRepo && githubToken && track.repoSlug && track.path) {
+        const cached = this.blobUrlCache.get(track.id);
+        if (cached) {
+          resolvedUrl = cached;
+        } else {
+          this.listeners.onLoadingChange?.({ loading: true });
+          const parsed = parseGitHubInput(track.repoSlug);
+          if (parsed) {
+            resolvedUrl = await fetchPrivateMediaBlobUrl(
+              parsed.owner,
+              parsed.repo,
+              track.branch || 'main',
+              track.path,
+              githubToken
+            );
+            if (loadId !== this.currentLoadId) return;
+            this.blobUrlCache.set(track.id, resolvedUrl);
           }
+        }
+      }
+
+      if (loadId !== this.currentLoadId) return;
+
+      const isHls = resolvedUrl.toLowerCase().includes('.m3u8');
+      if (isHls && Hls.isSupported()) {
+        el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;
+        const hls = new Hls({ enableWorker: true });
+        this.hlsInstance = hls;
+        hls.loadSource(resolvedUrl);
+        hls.attachMedia(el);
+        await new Promise<void>((resolve, reject) => {
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            el.play().then(resolve).catch(reject);
+          });
+          hls.on(Hls.Events.ERROR, (_ev, data) => {
+            if (data.fatal) {
+              reject(new Error('Unable to connect to HLS live audio stream.'));
+            }
+          });
+        }).catch((err) => {
+          if (loadId !== this.currentLoadId) return;
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          throw err;
         });
-      }).catch((err) => {
+        return;
+      }
+
+      el.src = resolvedUrl;
+      el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;
+
+      try {
+        await el.play();
+      } catch (err) {
         if (loadId !== this.currentLoadId) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
         throw err;
-      });
-      return;
-    }
-
-    el.src = resolvedUrl;
-    el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;
-
-    try {
-      await el.play();
-    } catch (err) {
-      if (loadId !== this.currentLoadId) return;
-      if (err instanceof DOMException && err.name === 'AbortError') return;
-      throw err;
+      }
+    } finally {
+      if (loadId === this.currentLoadId) {
+        this.listeners.onLoadingChange?.(null);
+      }
     }
   }
 

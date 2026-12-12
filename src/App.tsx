@@ -16,7 +16,7 @@ import type {
   VideoLoopItem,
   VisualizerStyle,
 } from './types/media';
-import { audioEngine } from './utils/audioEngine';
+import { audioEngine, type AudioLoadingStatus } from './utils/audioEngine';
 import { validateHttpUrl } from './utils/securityValidation';
 import {
   fetchGitHubRepoMedia,
@@ -28,6 +28,7 @@ import {
   parseGitHubInput,
 } from './utils/githubLoader';
 import {
+  DriveApiError,
   initDriveAuth,
   signInWithGoogleDrive,
   signOutGoogleDrive,
@@ -58,6 +59,8 @@ const STORAGE_KEYS = {
   RADIO_TRACKS: 'kurodeck_radio_tracks_v1',
   CLOUD_TRACKS: 'kurodeck_cloud_tracks_v1',
   CLOUD_VIDEOS: 'kurodeck_cloud_videos_v1',
+  DRIVE_TRACKS: 'kurodeck_drive_tracks_v1',
+  DRIVE_VIDEOS: 'kurodeck_drive_videos_v1',
   PREFS: 'kurodeck_prefs_v1',
 };
 
@@ -115,8 +118,12 @@ function PlayerApp() {
   const [githubVideos, setGithubVideos] = useState<VideoLoopItem[]>([]);
   const [driveUser, setDriveUser] = useState<User | null>(null);
   const [driveToken, setDriveToken] = useState<string | null>(null);
-  const [driveTracks, setDriveTracks] = useState<AudioTrack[]>([]);
-  const [driveVideos, setDriveVideos] = useState<VideoLoopItem[]>([]);
+  const [driveTracks, setDriveTracks] = useState<AudioTrack[]>(() =>
+    readJson<AudioTrack[]>(STORAGE_KEYS.DRIVE_TRACKS, [])
+  );
+  const [driveVideos, setDriveVideos] = useState<VideoLoopItem[]>(() =>
+    readJson<VideoLoopItem[]>(STORAGE_KEYS.DRIVE_VIDEOS, [])
+  );
   const [folderTracks, setFolderTracks] = useState<AudioTrack[]>([]);
   const [folderVideos, setFolderVideos] = useState<VideoLoopItem[]>([]);
   const [radioTracks, setRadioTracks] = useState<AudioTrack[]>(() =>
@@ -209,6 +216,9 @@ function PlayerApp() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
+  const [audioErrorNeedsDriveReconnect, setAudioErrorNeedsDriveReconnect] = useState(false);
+  const [audioLoading, setAudioLoading] = useState<AudioLoadingStatus | null>(null);
+  const pendingDriveTrackRef = useRef<AudioTrack | null>(null);
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
@@ -367,6 +377,22 @@ function PlayerApp() {
     }
   }, [cloudVideos]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DRIVE_TRACKS, JSON.stringify(driveTracks));
+    } catch {
+      // Ignore
+    }
+  }, [driveTracks]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.DRIVE_VIDEOS, JSON.stringify(driveVideos));
+    } catch {
+      // Ignore
+    }
+  }, [driveVideos]);
+
   // Listen to Firebase Google Drive auth state (access token cached in memory only)
   useEffect(() => {
     return initDriveAuth(
@@ -461,16 +487,31 @@ function PlayerApp() {
 
   // Audio playback actions
   const playSpecificTrack = useCallback(
-    async (track: AudioTrack) => {
+    async (track: AudioTrack, overrideDriveToken?: string | null) => {
       setAudioError(null);
+      setAudioErrorNeedsDriveReconnect(false);
+      pendingDriveTrackRef.current = null;
       setCurrentTrackId(track.id);
       setCurrentTime(0);
       setDuration(track.durationSec || 0);
       try {
-        await audioEngine.playTrack(track, githubToken, driveToken);
+        await audioEngine.playTrack(
+          track,
+          githubToken,
+          overrideDriveToken !== undefined ? overrideDriveToken : driveToken
+        );
       } catch (err) {
         const msg =
           err instanceof Error ? err.message : 'Unable to play this track.';
+        const needsDriveReconnect =
+          track.source === 'gdrive' &&
+          (err instanceof DriveApiError
+            ? err.reason === 'unauthorized' || err.reason === 'insufficientPermissions'
+            : !driveToken);
+        if (needsDriveReconnect) {
+          pendingDriveTrackRef.current = track;
+          setAudioErrorNeedsDriveReconnect(true);
+        }
         setAudioError(msg);
       }
     },
@@ -536,7 +577,11 @@ function PlayerApp() {
       onPlayStateChange: (playing) => {
         setIsPlaying(playing);
       },
+      onLoadingChange: (status) => {
+        setAudioLoading(status);
+      },
       onError: (msg) => {
+        setAudioErrorNeedsDriveReconnect(false);
         setAudioError(msg);
       },
       onEnded: () => {
@@ -553,6 +598,53 @@ function PlayerApp() {
       },
     });
   }, [allTracks, currentTrack, handleNext, loopMode, playSpecificTrack, shuffle]);
+
+  // System Media Session integration (media keys, lock screen, gaming overlay)
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    ms.metadata = currentTrack
+      ? new MediaMetadata({
+          title: currentTrack.title,
+          artist: currentTrack.artist,
+          album: currentTrack.album || 'KageDeck',
+        })
+      : null;
+    ms.playbackState = isPlaying ? 'playing' : 'paused';
+  }, [currentTrack, isPlaying]);
+
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ms = navigator.mediaSession;
+    const safeSetHandler = (
+      action: MediaSessionAction,
+      handler: MediaSessionActionHandler | null
+    ) => {
+      try {
+        ms.setActionHandler(action, handler);
+      } catch {
+        // Unsupported MediaSession action in this browser
+      }
+    };
+
+    safeSetHandler('play', () => void handleTogglePlay());
+    safeSetHandler('pause', () => audioEngine.pause());
+    safeSetHandler('previoustrack', () => handlePrev());
+    safeSetHandler('nexttrack', () => handleNext());
+    safeSetHandler('seekto', (details) => {
+      if (typeof details.seekTime === 'number') {
+        audioEngine.seek(details.seekTime);
+      }
+    });
+
+    return () => {
+      safeSetHandler('play', null);
+      safeSetHandler('pause', null);
+      safeSetHandler('previoustrack', null);
+      safeSetHandler('nexttrack', null);
+      safeSetHandler('seekto', null);
+    };
+  }, [handleNext, handlePrev, handleTogglePlay]);
 
   // Sync audio volume, mute, bass boost
   useEffect(() => {
@@ -899,7 +991,14 @@ function PlayerApp() {
   const handleQuickReconnectDrive = async () => {
     setIsDriveReconnecting(true);
     try {
-      await handleDriveSignIn();
+      const token = await handleDriveSignIn();
+      setAudioError(null);
+      setAudioErrorNeedsDriveReconnect(false);
+      const pendingTrack = pendingDriveTrackRef.current;
+      if (pendingTrack && token) {
+        pendingDriveTrackRef.current = null;
+        void playSpecificTrack(pendingTrack, token);
+      }
     } catch {
       setConnectInitialTab('gdrive');
       setSyncError(null);
@@ -1113,15 +1212,30 @@ function PlayerApp() {
 
       {audioError && (
         <div className="mx-auto mt-3 w-full max-w-[1440px] px-4 sm:px-6">
-          <div className="flex items-center justify-between gap-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-2.5 text-xs text-red-200">
             <span>{audioError}</span>
-            <button
-              type="button"
-              onClick={() => setAudioError(null)}
-              className="font-medium text-red-300 hover:text-white cursor-pointer"
-            >
-              Dismiss
-            </button>
+            <div className="flex items-center gap-3">
+              {audioErrorNeedsDriveReconnect && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuickReconnectDrive()}
+                  disabled={isDriveReconnecting}
+                  className="rounded-md bg-[var(--pink)] px-3 py-1 font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                >
+                  {isDriveReconnecting ? 'Reconnecting...' : 'Reconnect Drive'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAudioError(null);
+                  setAudioErrorNeedsDriveReconnect(false);
+                }}
+                className="font-medium text-red-300 hover:text-white cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1265,6 +1379,7 @@ function PlayerApp() {
         loopMode={loopMode}
         bassBoost={bassBoost}
         sleepMinutesLeft={sleepMinutesLeft}
+        loadingStatus={audioLoading}
         onTogglePlay={() => void handleTogglePlay()}
         onPrev={handlePrev}
         onNext={handleNext}

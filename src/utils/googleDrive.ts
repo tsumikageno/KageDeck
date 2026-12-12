@@ -86,6 +86,11 @@ export interface DriveBrowseResult {
   videos: VideoLoopItem[];
 }
 
+export interface DriveDownloadProgress {
+  loadedBytes: number;
+  totalBytes: number | null;
+}
+
 interface GoogleErrorPayload {
   error?: {
     code?: number;
@@ -389,14 +394,19 @@ export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseRe
 
 export async function fetchDriveMediaBlobUrl(
   fileId: string,
-  accessToken?: string | null
+  accessToken?: string | null,
+  onProgress?: (progress: DriveDownloadProgress) => void,
+  expectedSizeBytes?: number
 ): Promise<string> {
   const cached = driveBlobUrlCache.get(fileId);
   if (cached) return cached;
 
   const token = accessToken || cachedAccessToken;
   if (!token) {
-    throw new Error('Sign in with Google Drive to stream this file.');
+    throw new DriveApiError(
+      'Sign in with Google Drive to stream this file.',
+      'unauthorized'
+    );
   }
 
   const res = await fetch(
@@ -412,7 +422,46 @@ export async function fetchDriveMediaBlobUrl(
     throw await parseDriveHttpError(res, 'Unable to stream Google Drive file');
   }
 
-  const blob = await res.blob();
+  const contentLengthHeader = res.headers.get('content-length');
+  const parsedLength = contentLengthHeader ? Number(contentLengthHeader) : NaN;
+  const totalBytes =
+    Number.isFinite(parsedLength) && parsedLength > 0
+      ? parsedLength
+      : expectedSizeBytes && expectedSizeBytes > 0
+      ? expectedSizeBytes
+      : null;
+
+  let blob: Blob;
+  if (res.body && onProgress) {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    let loadedBytes = 0;
+    let lastEmit = 0;
+    onProgress({ loadedBytes: 0, totalBytes });
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value) {
+        const copy = new Uint8Array(value.byteLength);
+        copy.set(value);
+        chunks.push(copy);
+        loadedBytes += value.byteLength;
+        const now = Date.now();
+        if (now - lastEmit >= 120) {
+          lastEmit = now;
+          onProgress({ loadedBytes, totalBytes });
+        }
+      }
+    }
+
+    onProgress({ loadedBytes, totalBytes: totalBytes ?? loadedBytes });
+    const mimeType = res.headers.get('content-type') || '';
+    blob = new Blob(chunks, mimeType ? { type: mimeType } : undefined);
+  } else {
+    blob = await res.blob();
+  }
+
   const objectUrl = URL.createObjectURL(blob);
   driveBlobUrlCache.set(fileId, objectUrl);
   return objectUrl;
