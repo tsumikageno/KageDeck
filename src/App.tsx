@@ -108,13 +108,17 @@ function readJson<T>(key: string, fallback: T): T {
 
 /**
  * Device-local media are keyed by a path + byte size. Dragged-in files have no
- * `webkitRelativePath`, so two files sharing a name and size (dropped from
- * different folders) would collide on the same id. Fold in `lastModified` as a
- * discriminator only in that case; folder-picker paths stay untouched so their
- * ids keep matching backups exported from other devices.
+ * `webkitRelativePath`, so fold in `lastModified` as a discriminator. When even
+ * that collides (copies that preserve timestamps), `seen` assigns an occurrence
+ * suffix within the batch so no two files in a drop share an id. Folder-picker
+ * paths are used verbatim so their ids keep matching backups from other devices.
  */
-function buildLocalMediaPath(file: File): string {
-  return file.webkitRelativePath || `${file.name}::${file.lastModified}`;
+function buildLocalMediaPath(file: File, seen?: Map<string, number>): string {
+  const base = file.webkitRelativePath || `${file.name}::${file.lastModified}`;
+  if (!seen) return base;
+  const count = (seen.get(base) ?? 0) + 1;
+  seen.set(base, count);
+  return count === 1 ? base : `${base}::#${count}`;
 }
 
 /** True when a dropped/picked file should be handled as a visual (video/GIF). */
@@ -1152,17 +1156,19 @@ function PlayerApp() {
     const fileList = Array.from(files);
     // Video pins re-link one file at a time, so share the batch's video
     // descriptors to stop the title/size fallback guessing between two
-    // same-named uploads.
+    // same-named uploads. `seenPaths` disambiguates files that also share a
+    // size and modification time.
     const batchVideoFiles = fileList
       .filter(isVideoFile)
       .map((file) => ({ title: formatTrackTitle(file.name), sizeBytes: file.size }));
+    const seenPaths = new Map<string, number>();
     const addedTracks: AudioTrack[] = [];
     for (const file of fileList) {
       const ext = getExtension(file.name);
       if (isVideoFile(file)) {
-        await handleUploadLocalVideo(file, batchVideoFiles);
+        await handleUploadLocalVideo(file, batchVideoFiles, seenPaths);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
-        const relPath = buildLocalMediaPath(file);
+        const relPath = buildLocalMediaPath(file, seenPaths);
         const objectUrl = URL.createObjectURL(file);
         addedTracks.push({
           id: `local:${relPath}:${file.size}`,
@@ -1619,9 +1625,10 @@ function PlayerApp() {
 
   const handleUploadLocalVideo = async (
     file: File,
-    batch?: Array<{ title: string; sizeBytes: number }>
+    batch?: Array<{ title: string; sizeBytes: number }>,
+    seenPaths?: Map<string, number>
   ) => {
-    const relPath = buildLocalMediaPath(file);
+    const relPath = buildLocalMediaPath(file, seenPaths);
     const id = `local-vid:${relPath}:${file.size}`;
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
