@@ -1172,6 +1172,11 @@ function PlayerApp() {
       .map((file) => ({ title: formatTrackTitle(file.name), sizeBytes: file.size }));
     const seenPaths = new Map<string, number>();
     const addedTracks: AudioTrack[] = [];
+    // Device-local audio favorites used to be keyed by `local:<name>:<size>`; the
+    // stable identity now folds in the path/mtime, so an already-favorited file
+    // re-uploaded after the upgrade would otherwise lose its favorite. Remember each
+    // file's legacy id so we can migrate that tag onto the new key.
+    const addedTrackLegacyIds: Array<{ id: string; legacyId: string }> = [];
     for (const file of fileList) {
       const ext = getExtension(file.name);
       if (isVideoFile(file)) {
@@ -1179,8 +1184,10 @@ function PlayerApp() {
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
         const stable = stableLocalPath(file);
         const objectUrl = URL.createObjectURL(file);
+        const id = `local:${uniqueLocalKey(stable, seenPaths)}:${file.size}`;
+        addedTrackLegacyIds.push({ id, legacyId: `local:${file.name}:${file.size}` });
         addedTracks.push({
-          id: `local:${uniqueLocalKey(stable, seenPaths)}:${file.size}`,
+          id,
           title: formatTrackTitle(file.name),
           artist: 'Local File',
           album: 'Dropped Audio',
@@ -1226,6 +1233,14 @@ function PlayerApp() {
         if (!match) continue;
         resolvedPlaceholderIds.add(p.id);
         if (match.id !== p.id) favoriteRemaps.push({ from: p.id, to: match.id });
+      }
+      // Migrate favorites persisted under the legacy `local:<name>:<size>` id. Trust a
+      // legacy id only when exactly one freshly added file claims it, so a name/size
+      // collision can never move a favorite onto the wrong track.
+      for (const { id, legacyId } of addedTrackLegacyIds) {
+        if (id === legacyId || !favoriteIds.has(legacyId)) continue;
+        if (addedTrackLegacyIds.filter((r) => r.legacyId === legacyId).length !== 1) continue;
+        favoriteRemaps.push({ from: legacyId, to: id });
       }
       setLocalSessionTracks((prev) => {
         for (const existing of prev) {
