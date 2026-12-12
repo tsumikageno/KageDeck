@@ -32,6 +32,11 @@
     overflow-x: hidden;
   }
 
+  body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
   button,
   a,
   input,
@@ -114,6 +119,10 @@
   .stage-media-drift {
     animation: none;
   }
+}
+
+.stage-hud-transition {
+  transition: opacity 300ms ease;
 }
 
 /* Fullscreen HUD respects device cutouts and keeps a keyboard/touch reveal affordance reachable. */
