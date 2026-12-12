@@ -18,7 +18,7 @@ export function probeStreamAvailability(
     const media = document.createElement(kind);
     media.preload = 'none';
     media.muted = true;
-    media.playsInline = true;
+    if (kind === 'video') (media as HTMLVideoElement).playsInline = true;
     let settled = false;
     let timeoutId = 0;
     let hls: Hls | null = null;
@@ -38,7 +38,7 @@ export function probeStreamAvailability(
     media.addEventListener('error', () => finish('unavailable'), { once: true });
     timeoutId = window.setTimeout(() => finish('unavailable'), timeoutMs);
 
-    if (kind === 'video' && url.toLowerCase().includes('.m3u8') && Hls.isSupported()) {
+    if (url.toLowerCase().includes('.m3u8') && Hls.isSupported()) {
       hls = new Hls({ enableWorker: false, maxBufferLength: 4 });
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (data.fatal) finish('unavailable');
