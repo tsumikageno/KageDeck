@@ -284,7 +284,7 @@ export function LibraryPanel({
               />
             ))}
           </div>
-        ) : filteredTracks.length === 0 ? (
+        ) : filteredTracks.length === 0 && !(activeTab === 'favorites' && pinnedVideos.length > 0) ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
             <p className="text-sm font-medium text-[var(--text)]">
               {tracks.length === 0
