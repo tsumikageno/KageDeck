@@ -1563,7 +1563,7 @@ export function GitHubModal({
             <div className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs text-[var(--muted)]">
               <SourceIcon source="cloud" className="h-4 w-4" />
               <span>
-                Paste a public HTTPS media link from <strong className="text-[var(--text)]">any website or file host</strong>. Dropbox links are converted automatically; public S3/R2 buckets can also be browsed when listing is enabled.
+                Paste a direct public HTTPS audio, video, or GIF link from <strong className="text-[var(--text)]">any website or file host</strong>. Dropbox links are converted automatically; public S3/R2 buckets can also be browsed when listing is enabled. A normal webpage link is not enough—the host must expose the media file and allow browser playback.
               </span>
             </div>
 
