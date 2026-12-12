@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   FolderGit2,
   Pause,
@@ -23,6 +23,7 @@ interface LibraryPanelProps {
   pinnedVideos: VideoLoopItem[];
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchPinnedVideo: (item: VideoLoopItem) => void;
+  onImportPinnedVideos: (items: VideoLoopItem[]) => void;
   onSelectTrack: (track: AudioTrack) => void;
   onToggleFavorite: (trackId: string) => void;
   onRemoveTrack?: (trackId: string) => void;
@@ -50,6 +51,7 @@ export function LibraryPanel({
   pinnedVideos,
   onTogglePinnedVideo,
   onWatchPinnedVideo,
+  onImportPinnedVideos,
   onSelectTrack,
   onToggleFavorite,
   onRemoveTrack,
@@ -68,6 +70,8 @@ export function LibraryPanel({
   const [selectedSource, setSelectedSource] = useState<'all' | TrackSource>('all');
   const [quickRepoInput, setQuickRepoInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
+  const [pinImportMessage, setPinImportMessage] = useState('');
+  const pinFileInputRef = useRef<HTMLInputElement>(null);
 
   const folders = useMemo(() => {
     const set = new Set<string>();
@@ -108,6 +112,58 @@ export function LibraryPanel({
       );
     });
   }, [tracks, activeTab, searchQuery, selectedFolder, selectedSource, favoriteIds]);
+
+  const handleExportPins = () => {
+    const exportablePins = pinnedVideos.filter((item) => !item.url.startsWith('blob:') && !item.url.startsWith('data:'));
+    const backup = {
+      app: 'KageDeck',
+      type: 'pinned-watchlist',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      items: exportablePins,
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const downloadUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = downloadUrl;
+    link.download = `kagedeck-pins-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(downloadUrl);
+    setPinImportMessage(exportablePins.length === pinnedVideos.length
+      ? `Exported ${exportablePins.length} pinned items.`
+      : `Exported ${exportablePins.length} items. ${pinnedVideos.length - exportablePins.length} temporary local item(s) were skipped because their browser URLs cannot be restored from a backup.`);
+  };
+
+  const handleImportPins = async (file?: File) => {
+    if (!file) return;
+    try {
+      const parsed: unknown = JSON.parse(await file.text());
+      const rawItems = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'pinned-watchlist' && 'items' in parsed && Array.isArray(parsed.items)
+          ? parsed.items
+          : null;
+      if (!rawItems) throw new Error('This does not look like a KageDeck pins backup.');
+      const validItems = rawItems.filter((item): item is VideoLoopItem => {
+        if (!item || typeof item !== 'object') return false;
+        const candidate = item as Partial<VideoLoopItem>;
+        return typeof candidate.id === 'string' && typeof candidate.title === 'string' &&
+          typeof candidate.url === 'string' && !candidate.url.startsWith('blob:') &&
+          typeof candidate.format === 'string' &&
+          ['video', 'gif', 'backdrop'].includes(candidate.kind || '') &&
+          ['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '');
+      });
+      if (validItems.length === 0 && rawItems.length > 0) {
+        throw new Error('No restorable pinned items were found in that file.');
+      }
+      onImportPinnedVideos(validItems);
+      setPinImportMessage(`Imported ${validItems.length} item(s). Existing pins were kept; duplicates were updated.`);
+    } catch (error) {
+      setPinImportMessage(error instanceof Error ? error.message : 'Could not import that JSON file.');
+    } finally {
+      if (pinFileInputRef.current) pinFileInputRef.current.value = '';
+    }
+  };
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -408,7 +464,7 @@ export function LibraryPanel({
               );
             })}
           </ul>
-          {activeTab === 'favorites' && pinnedVideos.length > 0 && <section className="mt-4 border-t border-[var(--border)] pt-3"><h3 className="mb-2 px-2 text-xs font-semibold text-[var(--text)]">Pinned to Watch Later</h3><ul className="space-y-1">{pinnedVideos.map((item) => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2"><Bookmark className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--pink)]" /><button type="button" onClick={() => onWatchPinnedVideo(item)} className="min-w-0 flex-1 text-left cursor-pointer"><span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span><span className="block text-[11px] text-[var(--muted)]">{item.videoCategory === 'tv' ? 'Live TV channel' : item.videoCategory === 'movie' ? 'Archive video' : 'Visualizer video / scene'}</span></button><button type="button" onClick={() => onTogglePinnedVideo(item)} aria-label={`Unpin ${item.title}`} className="rounded-md p-1.5 text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer">Unpin</button></li>)}</ul></section>}
+          {activeTab === 'favorites' && pinnedVideos.length > 0 && <section className="mt-4 border-t border-[var(--border)] pt-3"><div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2"><h3 className="text-xs font-semibold text-[var(--text)]">Pinned to Watch Later</h3><div className="flex gap-1.5"><button type="button" onClick={handleExportPins} disabled={pinnedVideos.length === 0} className="rounded-md border border-[var(--border)] px-2 py-1 text-[10px] font-medium text-[var(--text)] hover:border-[var(--rose)] disabled:opacity-40 cursor-pointer">Export JSON</button><button type="button" onClick={() => pinFileInputRef.current?.click()} className="rounded-md border border-[var(--border)] px-2 py-1 text-[10px] font-medium text-[var(--text)] hover:border-[var(--rose)] cursor-pointer">Import JSON</button><input ref={pinFileInputRef} type="file" accept=".json,application/json" className="hidden" onChange={(event) => void handleImportPins(event.target.files?.[0])} /></div></div>{pinImportMessage && <p role="status" className="mb-2 px-2 text-[11px] text-[var(--muted)]">{pinImportMessage}</p>}<ul className="space-y-1">{pinnedVideos.map((item) => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2"><Bookmark className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--pink)]" /><button type="button" onClick={() => onWatchPinnedVideo(item)} className="min-w-0 flex-1 text-left cursor-pointer"><span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span><span className="block text-[11px] text-[var(--muted)]">{item.videoCategory === 'tv' ? 'Live TV channel' : item.videoCategory === 'movie' ? 'Archive video' : 'Visualizer video / scene'}</span></button><button type="button" onClick={() => onTogglePinnedVideo(item)} aria-label={`Unpin ${item.title}`} className="rounded-md p-1.5 text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer">Unpin</button></li>)}</ul></section>}
           </>
         )}
       </div>
