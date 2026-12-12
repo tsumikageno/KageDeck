@@ -1223,7 +1223,19 @@ function PlayerApp() {
         const pathMatches = addedTracks.filter(
           (t) => p.path !== undefined && t.path === p.path && (!p.sizeBytes || p.sizeBytes === t.sizeBytes)
         );
-        if (pathMatches.length === 1) return pathMatches[0];
+        if (pathMatches.length === 1) {
+          // The path must single out one placeholder as well as one track: two
+          // favorites can share a stable path (same-name, same-mtime drops), and
+          // collapsing both onto one freshly linked file would lose a favorite.
+          const track = pathMatches[0];
+          const pathClaimants = localPlaceholders.filter(
+            (q) =>
+              q.mediaType === 'audio' &&
+              q.path === track.path &&
+              (!q.sizeBytes || q.sizeBytes === track.sizeBytes)
+          );
+          return pathClaimants.length === 1 ? track : null;
+        }
         const candidates = addedTracks.filter((t) => audioTitleSizeMatches(p, t));
         if (candidates.length !== 1) return null;
         const match = candidates[0];
