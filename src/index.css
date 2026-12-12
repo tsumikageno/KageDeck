@@ -85,8 +85,25 @@
   will-change: transform;
 }
 
+/* Soft entrance when a new visual is selected; keep motion restrained. */
+@keyframes stageMediaEnter {
+  from {
+    opacity: 0.35;
+    transform: scale(1.012);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.stage-media-enter {
+  animation: stageMediaEnter 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-backdrop-drift {
+  .animate-backdrop-drift,
+  .stage-media-enter {
     animation: none;
   }
 }
