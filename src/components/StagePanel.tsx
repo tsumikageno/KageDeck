@@ -90,7 +90,7 @@ const FILTER_OPTIONS: Array<{
     id: 'kage',
     label: 'Kage Rose',
     shortLabel: 'Kage Rose',
-    title: 'Deep shadow contrast with KageDeck rose highlights (default)',
+    title: 'Deep shadow contrast with KageDeck rose highlights',
   },
   {
     id: 'sakura',
