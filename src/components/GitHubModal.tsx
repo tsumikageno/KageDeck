@@ -1616,7 +1616,7 @@ export function GitHubModal({
               {(
                 [
                   { id: 'all', label: 'All Audio' },
-                  { id: 'etree', label: 'Live Concerts & Bands' }
+                  { id: 'etree', label: 'Live Concerts & Bands' },
                   { id: 'netlabels', label: 'Electronic & Lo-Fi' },
                   { id: 'fma', label: 'Free Music Archive' },
                   { id: 'jazz', label: 'Vintage Jazz & Classics' },
