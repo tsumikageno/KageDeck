@@ -239,6 +239,7 @@ export function StagePanel({
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoBuffering, setVideoBuffering] = useState(false);
+  const [assetLoading, setAssetLoading] = useState(activeVisual.kind !== 'video');
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [hasBuiltInCaptions, setHasBuiltInCaptions] = useState(false);
   const [customSubtitle, setCustomSubtitle] = useState<{ vttUrl: string; label: string } | null>(
@@ -252,6 +253,10 @@ export function StagePanel({
     activeVisual.kind === 'video' &&
     (activeVisual.format?.toUpperCase().includes('HLS') ||
       resolvedVideoUrl.toLowerCase().includes('.m3u8'));
+  const showVisualLoading =
+    !videoError &&
+    !imgFailed &&
+    (activeVisual.kind === 'video' ? videoBuffering : assetLoading);
 
   const inFullscreen = isFullscreen || isCssFullscreenFallback;
   const isPortraitSource = videoDims ? videoDims.height > videoDims.width : false;
@@ -345,6 +350,7 @@ export function StagePanel({
     setVideoCurrentTime(0);
     setVideoDuration(0);
     setVideoBuffering(activeVisual.kind === 'video');
+    setAssetLoading(activeVisual.kind !== 'video');
     setHasBuiltInCaptions(false);
     setCustomSubtitle((prev) => {
       if (prev) URL.revokeObjectURL(prev.vttUrl);
@@ -863,7 +869,7 @@ export function StagePanel({
                   );
                 }}
                 style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
-                className={`h-full w-full transition-[filter] duration-200 ${
+                className={`stage-media-enter h-full w-full transition-[filter] duration-200 ${
                   isCinemaSource ? 'object-contain bg-black' : 'object-cover'
                 }`}
               >
@@ -897,16 +903,21 @@ export function StagePanel({
                 src={resolvedVideoUrl}
                 alt={activeVisual.title}
                 speed={videoSpeed}
-                onDimensions={setVideoDims}
+                onDimensions={(dims) => {
+                  setVideoDims(dims);
+                  setAssetLoading(false);
+                }}
                 onError={() => {
                   setVideoDims(null);
+                  setAssetLoading(false);
                   setImgFailed(true);
                 }}
                 style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
-                className="h-full w-full object-cover transition-[filter] duration-200"
+                className="stage-media-enter h-full w-full object-cover transition-[filter] duration-200"
               />
             ) : (
               <img
+                key={activeVisual.id}
                 data-stage-surface="true"
                 src={activeVisual.url}
                 alt={activeVisual.title}
@@ -916,13 +927,15 @@ export function StagePanel({
                   if (el.naturalWidth > 0 && el.naturalHeight > 0) {
                     setVideoDims({ width: el.naturalWidth, height: el.naturalHeight });
                   }
+                  setAssetLoading(false);
                 }}
                 onError={() => {
                   setVideoDims(null);
+                  setAssetLoading(false);
                   setImgFailed(true);
                 }}
                 style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
-                className="animate-backdrop-drift h-full w-full object-cover transition-[filter] duration-200"
+                className="stage-media-drift h-full w-full object-cover transition-[filter] duration-200"
               />
             )
           ) : (
@@ -931,6 +944,28 @@ export function StagePanel({
               className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)]"
             >
               <Sparkles className="h-8 w-8 text-[var(--rose)]/60" />
+            </div>
+          )}
+
+          {showVisualLoading && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/20 backdrop-blur-[2px]"
+            >
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3.5 py-2 text-[11px] font-medium tracking-wide text-white/85 shadow-lg backdrop-blur-md">
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--pink)]" />
+                <span>{activeVisual.isLiveStream ? 'Tuning in' : 'Loading visual'}</span>
+              </div>
+            </div>
+          )}
+
+          {videoPaused && isWatchMode && !showVisualLoading && !videoError && (
+            <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-2 text-[10px] font-semibold tracking-[0.16em] text-white/80 shadow-lg backdrop-blur-md">
+                <Pause className="h-3 w-3" />
+                <span>PAUSED</span>
+              </div>
             </div>
           )}
 
