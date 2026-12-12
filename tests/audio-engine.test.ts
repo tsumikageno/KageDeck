@@ -38,6 +38,7 @@ class MockAudioContext {
 }
 
 class MockAudio {
+  static rejectNextPlay = false;
   src = '';
   preload = '';
   crossOrigin: string | null = null;
@@ -55,6 +56,10 @@ class MockAudio {
     this.paused = true;
   }
   play() {
+    if (MockAudio.rejectNextPlay) {
+      MockAudio.rejectNextPlay = false;
+      return Promise.reject(new Error('Autoplay was blocked'));
+    }
     this.paused = false;
     this.listeners.get('play')?.();
     return Promise.resolve();
@@ -91,6 +96,14 @@ test('audio engine loads and starts a direct audio track', async () => {
     const audioElement = (audioEngine as unknown as {audioEl: MockAudio}).audioEl;
     assert.equal(audioElement.src, track.url);
     assert.equal(audioElement.paused, false);
+
+    const playStates: boolean[] = [];
+    audioEngine.setListeners({onPlayStateChange: (playing) => playStates.push(playing)});
+    MockAudio.rejectNextPlay = true;
+    await assert.rejects(audioEngine.playTrack(track), /Autoplay was blocked/);
+    assert.equal(audioElement.paused, true);
+    assert.equal((audioEngine as unknown as {isPlayingState: boolean}).isPlayingState, false);
+    assert.equal(playStates.at(-1), false);
   } finally {
     Object.defineProperty(globalThis, 'window', {
       configurable: true,
