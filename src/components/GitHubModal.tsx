@@ -67,6 +67,7 @@ interface GitHubModalProps {
   isSyncing: boolean;
   errorMessage: string | null;
   initialTab?: SourceModalTab;
+  initialTvSubTab?: 'livetv' | 'movies';
   // Google Drive props
   driveUser: User | null;
   driveToken: string | null;
@@ -117,6 +118,7 @@ export function GitHubModal({
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
   initialTab = 'github',
+  initialTvSubTab = 'livetv',
 }: GitHubModalProps) {
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
 
@@ -125,6 +127,10 @@ export function GitHubModal({
       setActiveTab(initialTab);
     }
   }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (isOpen && initialTab === 'tv') setTvSubTab(initialTvSubTab);
+  }, [isOpen, initialTab, initialTvSubTab]);
 
   // GitHub state
   const [repoInput, setRepoInput] = useState('');
