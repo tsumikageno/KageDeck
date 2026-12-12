@@ -149,7 +149,11 @@ function PlayerApp() {
   const [localDbVideos, setLocalDbVideos] = useState<VideoLoopItem[]>([]);
 
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(
-    () => new Set(readJson<string[]>(STORAGE_KEYS.FAVORITES, []))
+    () =>
+      new Set([
+        ...readJson<string[]>(STORAGE_KEYS.FAVORITES, []),
+        ...readJson<string[]>('kagedeck.radioFavorites', []),
+      ])
   );
   const [importedFavoriteTracks, setImportedFavoriteTracks] = useState<AudioTrack[]>(() =>
     readJson<AudioTrack[]>(STORAGE_KEYS.FAVORITE_TRACKS, [])
