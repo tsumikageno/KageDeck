@@ -210,7 +210,7 @@ export function GitHubModal({
 
   // Archive.org Bands & CC Music state
   const [musicQuery, setMusicQuery] = useState('');
-  const [musicCategory, setMusicCategory] = useState<ArchiveMusicCategory>('etree');
+  const [musicCategory, setMusicCategory] = useState<ArchiveMusicCategory>('all');
   const [musicResults, setMusicResults] = useState<ArchiveMusicAlbum[]>([]);
   const [musicLoading, setMusicLoading] = useState(false);
   const [musicError, setMusicError] = useState<string | null>(null);
@@ -1463,7 +1463,7 @@ export function GitHubModal({
                       type="text"
                       value={archiveQuery}
                       onChange={(e) => setArchiveQuery(e.target.value)}
-                      placeholder="Search movies, animation, and documentaries..."
+                      placeholder="Search films, animation, documentaries, and more..."
                       className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                     />
                   </div>
@@ -1479,7 +1479,7 @@ export function GitHubModal({
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
-                      { id: 'all', label: 'All Classics' },
+                      { id: 'all', label: 'All Videos' },
                       { id: 'anime', label: 'PD Anime & Open Animation' },
                       { id: 'docs', label: 'Documentaries' },
                       { id: 'scifi', label: 'Sci-Fi & Horror' },
@@ -1520,7 +1520,7 @@ export function GitHubModal({
                     </div>
                   ) : archiveResults.length === 0 ? (
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] py-8 text-center text-xs text-[var(--muted)]">
-                      No matching MP4 movies found. Try another keyword or category.
+                      No matching videos found. Try another keyword or category.
                     </div>
                   ) : (
                     archiveResults.map((movie) => {
@@ -1615,7 +1615,8 @@ export function GitHubModal({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  { id: 'etree', label: 'Live Concerts & Bands' },
+                  { id: 'all', label: 'All Audio' },
+                  { id: 'etree', label: 'Live Concerts & Bands' }
                   { id: 'netlabels', label: 'Electronic & Lo-Fi' },
                   { id: 'fma', label: 'Free Music Archive' },
                   { id: 'jazz', label: 'Vintage Jazz & Classics' },
