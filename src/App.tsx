@@ -1524,10 +1524,16 @@ function PlayerApp() {
           const merged = new Map(prev.map((item) => [item.id, item]));
           for (const p of pinnedPlaceholders) {
             const live = allVisualLoops.find((v) => v.id === p.id);
+            // A live IndexedDB item carries no stable path/size, so fold the
+            // placeholder's identity in; otherwise the next export drops it and a
+            // later re-link could match a wrong same-title file.
             const pin: VideoLoopItem = live
-              ? live.url.startsWith('blob:')
-                ? { ...live, url: '' }
-                : live
+              ? {
+                  ...live,
+                  url: live.url.startsWith('blob:') ? '' : live.url,
+                  path: p.path ?? live.path,
+                  sizeBytes: p.sizeBytes ?? live.sizeBytes,
+                }
               : {
                   id: p.id,
                   title: p.title,
