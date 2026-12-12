@@ -105,6 +105,8 @@ class KuroAudioEngine {
       });
 
       el.addEventListener('ended', () => {
+        // Ignore a delayed ended event after a newer source has replaced this one.
+        if (!el.ended) return;
         this.isPlayingState = false;
         this.listeners.onPlayStateChange?.(false);
         this.listeners.onEnded?.();
@@ -158,8 +160,7 @@ class KuroAudioEngine {
             })
             .catch((err) => {
               if (loadId !== this.currentLoadId) return;
-              this.isPlayingState = false;
-              this.listeners.onPlayStateChange?.(false);
+              this.reportPlaybackStopped();
               this.listeners.onError?.(
                 err instanceof Error ? err.message : 'Unable to stream Google Drive audio.'
               );
@@ -178,15 +179,15 @@ class KuroAudioEngine {
           const savedSrc = el.src;
           el.crossOrigin = null;
           el.src = savedSrc;
+          const loadId = this.currentLoadId;
           void el.play().catch(() => {
-            this.isPlayingState = false;
-            this.listeners.onPlayStateChange?.(false);
+            if (loadId !== this.currentLoadId) return;
+            this.reportPlaybackStopped();
             this.listeners.onError?.('Unable to stream this audio file. Check URL or format support.');
           });
           return;
         }
-        this.isPlayingState = false;
-        this.listeners.onPlayStateChange?.(false);
+        this.reportPlaybackStopped();
         this.listeners.onError?.('Audio failed to load. Verify the repository file URL or browser codec.');
       });
 
@@ -194,6 +195,11 @@ class KuroAudioEngine {
     }
 
     return this.audioEl;
+  }
+
+  private reportPlaybackStopped() {
+    this.isPlayingState = false;
+    this.listeners.onPlayStateChange?.(false);
   }
 
   private connectMediaElementToGraph() {
@@ -299,6 +305,7 @@ class KuroAudioEngine {
           });
         }).catch((err) => {
           if (loadId !== this.currentLoadId) return;
+          this.destroyHls();
           if (err instanceof DOMException && err.name === 'AbortError') return;
           throw err;
         });
@@ -315,6 +322,12 @@ class KuroAudioEngine {
         if (err instanceof DOMException && err.name === 'AbortError') return;
         throw err;
       }
+    } catch (err) {
+      if (loadId === this.currentLoadId) {
+        this.destroyHls();
+        this.reportPlaybackStopped();
+      }
+      throw err;
     } finally {
       if (loadId === this.currentLoadId) {
         this.listeners.onLoadingChange?.(null);
@@ -327,8 +340,13 @@ class KuroAudioEngine {
     if (!el || !el.src) return false;
     if (el.paused) {
       this.ensureContext();
-      await el.play();
-      return true;
+      try {
+        await el.play();
+        return true;
+      } catch (err) {
+        this.reportPlaybackStopped();
+        throw err;
+      }
     } else {
       el.pause();
       return false;
@@ -337,6 +355,7 @@ class KuroAudioEngine {
 
   public pause() {
     this.audioEl?.pause();
+    this.reportPlaybackStopped();
   }
 
   public seek(seconds: number) {
