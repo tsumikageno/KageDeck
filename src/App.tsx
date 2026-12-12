@@ -232,6 +232,15 @@ function PlayerApp() {
 
   const loopsSectionRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
+  const destinationRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!activeDestination) return;
+    const frame = window.requestAnimationFrame(() => {
+      destinationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [activeDestination]);
 
   const allTracks = useMemo(
     () => [
@@ -1508,6 +1517,7 @@ function PlayerApp() {
             />
           </div>
         </div>
+      <div ref={destinationRef} className="scroll-mt-20">
       <GitHubModal
         isOpen={isConnectOpen || Boolean(activeDestination)}
         presentation={activeDestination}
@@ -1539,6 +1549,7 @@ function PlayerApp() {
         onAddCloudStorageUrl={handleAddCloudStorageUrl}
         onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
       />
+      </div>
       </main>
 
       <TransportBar
