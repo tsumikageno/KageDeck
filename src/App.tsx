@@ -117,6 +117,17 @@ function buildLocalMediaPath(file: File): string {
   return file.webkitRelativePath || `${file.name}::${file.lastModified}`;
 }
 
+/** True when a dropped/picked file should be handled as a visual (video/GIF). */
+function isVideoFile(file: File): boolean {
+  const ext = getExtension(file.name);
+  return (
+    isVideoExtension(ext) ||
+    isGifExtension(ext) ||
+    file.type.startsWith('video/') ||
+    file.type === 'image/gif'
+  );
+}
+
 const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
   id: 'dir-vid:/media/video/default_visualizer.mp4',
   title: 'Default Visualizer',
@@ -1138,16 +1149,18 @@ function PlayerApp() {
   };
 
   const handleUploadLocalFiles = async (files: FileList) => {
+    const fileList = Array.from(files);
+    // Video pins re-link one file at a time, so share the batch's video
+    // descriptors to stop the title/size fallback guessing between two
+    // same-named uploads.
+    const batchVideoFiles = fileList
+      .filter(isVideoFile)
+      .map((file) => ({ title: formatTrackTitle(file.name), sizeBytes: file.size }));
     const addedTracks: AudioTrack[] = [];
-    for (const file of Array.from(files)) {
+    for (const file of fileList) {
       const ext = getExtension(file.name);
-      if (
-        isVideoExtension(ext) ||
-        isGifExtension(ext) ||
-        file.type.startsWith('video/') ||
-        file.type === 'image/gif'
-      ) {
-        await handleUploadLocalVideo(file);
+      if (isVideoFile(file)) {
+        await handleUploadLocalVideo(file, batchVideoFiles);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
         const relPath = buildLocalMediaPath(file);
         const objectUrl = URL.createObjectURL(file);
@@ -1604,7 +1617,10 @@ function PlayerApp() {
     return { tracks: res.tracks.length, videos: res.videos.length };
   };
 
-  const handleUploadLocalVideo = async (file: File) => {
+  const handleUploadLocalVideo = async (
+    file: File,
+    batch?: Array<{ title: string; sizeBytes: number }>
+  ) => {
     const relPath = buildLocalMediaPath(file);
     const id = `local-vid:${relPath}:${file.size}`;
     const ext = getExtension(file.name);
@@ -1634,18 +1650,37 @@ function PlayerApp() {
       return [item, ...prev.filter((v) => v.id !== id)];
     });
     // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
-    // Watch Later pin onto the newly linked visual so it stays in the list. Only
-    // trust the title/size fallback when it identifies a single placeholder;
-    // ambiguous matches keep every placeholder so their re-link slots survive.
-    const fallbackPlaceholders = localPlaceholders.filter(
+    // Watch Later pin onto the newly linked visual so it stays in the list. Prefer
+    // an exact stored-path match; otherwise fall back to title/size only when both
+    // the placeholder and the uploaded batch identify a single candidate, so two
+    // same-named uploads can't claim each other's pin. Ambiguous cases keep every
+    // placeholder so their re-link slots survive.
+    const pathMatches = localPlaceholders.filter(
+      (p) =>
+        p.mediaType === 'video' &&
+        p.id !== id &&
+        p.path === relPath &&
+        (!p.sizeBytes || p.sizeBytes === file.size)
+    );
+    const titleSizeMatches = localPlaceholders.filter(
       (p) =>
         p.mediaType === 'video' &&
         p.id !== id &&
         p.title === title &&
         (!p.sizeBytes || p.sizeBytes === file.size)
     );
-    const pinRemaps: Array<{ from: string; to: string }> =
-      fallbackPlaceholders.length === 1 ? [{ from: fallbackPlaceholders[0].id, to: id }] : [];
+    const batchMatches = (batch ?? []).filter(
+      (b) => b.title === title && (!b.sizeBytes || !file.size || b.sizeBytes === file.size)
+    );
+    const remapFrom =
+      pathMatches.length === 1
+        ? pathMatches[0].id
+        : titleSizeMatches.length === 1 && batchMatches.length <= 1
+          ? titleSizeMatches[0].id
+          : null;
+    const pinRemaps: Array<{ from: string; to: string }> = remapFrom
+      ? [{ from: remapFrom, to: id }]
+      : [];
     const resolvedPlaceholderIds = new Set<string>(pinRemaps.map((r) => r.from));
     if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
     setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
