@@ -1163,12 +1163,12 @@ undefined  const [radioLoading, setRadioLoading] = useState(false);
                           <button
                             type="button"
                             onClick={() => onToggleRadioFavorite(station)}
-                            aria-label={favoriteRadioIds.includes(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
-                            aria-pressed={favoriteRadioIds.includes(station.id)}
-                            title={favoriteRadioIds.includes(station.id) ? 'Remove from favorites' : 'Add to favorites'}
-                            className={`rounded-lg border border-[var(--border)] p-2 transition-colors hover:border-[var(--rose)] cursor-pointer ${favoriteRadioIds.includes(station.id) ? 'text-[var(--pink)]' : 'text-[var(--muted)]'}`}
+                            aria-label={favoriteRadioIds.has(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
+                            aria-pressed={favoriteRadioIds.has(station.id)}
+                            title={favoriteRadioIds.has(station.id) ? 'Remove from favorites' : 'Add to favorites'}
+                            className={`rounded-lg border border-[var(--border)] p-2 transition-colors hover:border-[var(--rose)] cursor-pointer ${favoriteRadioIds.has(station.id) ? 'text-[var(--pink)]' : 'text-[var(--muted)]'}`}
                           >
-                            <Heart className="h-4 w-4" fill={favoriteRadioIds.includes(station.id) ? 'currentColor' : 'none'} />
+                            <Heart className="h-4 w-4" fill={favoriteRadioIds.has(station.id) ? 'currentColor' : 'none'} />
                           </button>
                           <button
                             type="button"
@@ -1214,13 +1214,13 @@ undefined  const [radioLoading, setRadioLoading] = useState(false);
                       <div className="flex shrink-0 items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => toggleRadioFavorite(station.id)}
-                          aria-label={favoriteRadioIds.includes(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
-                          aria-pressed={favoriteRadioIds.includes(station.id)}
-                          title={favoriteRadioIds.includes(station.id) ? 'Remove from favorites' : 'Add to favorites'}
-                          className={`rounded-lg border border-[var(--border)] p-2 transition-colors hover:border-[var(--rose)] cursor-pointer ${favoriteRadioIds.includes(station.id) ? 'text-[var(--pink)]' : 'text-[var(--muted)]'}`}
+                          onClick={() => onToggleRadioFavorite(station)}
+                          aria-label={favoriteRadioIds.has(station.id) ? `Remove ${station.title} from favorites` : `Add ${station.title} to favorites`}
+                          aria-pressed={favoriteRadioIds.has(station.id)}
+                          title={favoriteRadioIds.has(station.id) ? 'Remove from favorites' : 'Add to favorites'}
+                          className={`rounded-lg border border-[var(--border)] p-2 transition-colors hover:border-[var(--rose)] cursor-pointer ${favoriteRadioIds.has(station.id) ? 'text-[var(--pink)]' : 'text-[var(--muted)]'}`}
                         >
-                          <Heart className="h-4 w-4" fill={favoriteRadioIds.includes(station.id) ? 'currentColor' : 'none'} />
+                          <Heart className="h-4 w-4" fill={favoriteRadioIds.has(station.id) ? 'currentColor' : 'none'} />
                         </button>
                         <button
                           type="button"
@@ -1243,7 +1243,7 @@ undefined  const [radioLoading, setRadioLoading] = useState(false);
                     <div className="px-4 py-8 text-center">
                       <Radio className="mx-auto h-5 w-5 text-[var(--muted)]" />
                       <p className="mt-2 text-xs font-medium text-[var(--text)]">No stations found</p>
-                      <p className="mt-1 text-[11px] text-[var(--muted)]">{radioRegionFilter === 'favorites' && favoriteRadioIds.length === 0 ? 'Save stations with the heart button and they will appear here.' : 'Try another search or switch to a different category.'}</p>
+                      <p className="mt-1 text-[11px] text-[var(--muted)]">{radioRegionFilter === 'favorites' && favoriteRadioCount === 0 ? 'Save stations with the heart button and they will appear here.' : 'Try another search or switch to a different category.'}</p>
                       <button
                         type="button"
                         onClick={() => { setRadioSearch(''); setRadioRegionFilter('all'); }}
