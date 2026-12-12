@@ -1158,6 +1158,17 @@ function PlayerApp() {
   };
 
   // Live TV & Public-Domain Movie watch handler
+  const handleWatchPinnedVideo = (item: VideoLoopItem) => {
+    if (item.videoCategory === 'tv' || item.videoCategory === 'movie') {
+      handleWatchTvOrMovie({ url: item.url, title: item.title, format: item.format, isLiveStream: Boolean(item.isLiveStream), posterUrl: item.posterUrl, videoCategory: item.videoCategory });
+      return;
+    }
+    setCustomUrlVideos((prev) => [item, ...prev.filter((saved) => saved.id !== item.id)]);
+    setActiveVisualId(item.id);
+    setVideoMuted(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleWatchTvOrMovie = (params: {
     url: string;
     title: string;
@@ -1485,7 +1496,7 @@ function PlayerApp() {
               favoriteIds={favoriteIds}
               pinnedVideos={pinnedVideos}
               onTogglePinnedVideo={handleTogglePinnedVideo}
-              onWatchPinnedVideo={(item) => handleWatchTvOrMovie({ url: item.url, title: item.title, format: item.format, isLiveStream: Boolean(item.isLiveStream), posterUrl: item.posterUrl, videoCategory: item.videoCategory === 'tv' ? 'tv' : 'movie' })}
+              onWatchPinnedVideo={handleWatchPinnedVideo}
               onSelectTrack={(track) => {
                 if (track.id === currentTrack?.id) {
                   void handleTogglePlay();
@@ -1539,6 +1550,8 @@ function PlayerApp() {
               onAddVideoUrl={handleAddVideoUrl}
               onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
               onDeleteCustomVisual={handleDeleteCustomVisual}
+              pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
+              onTogglePinnedVideo={handleTogglePinnedVideo}
               loopsSectionRef={loopsSectionRef}
             />
           </div>
