@@ -21,7 +21,19 @@ export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'];
 // Public browser key dedicated to Google Picker; configure it in the deployment environment.
 const googlePickerApiKey = import.meta.env?.VITE_GOOGLE_PICKER_API_KEY as string | undefined;
 
-const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
+const PRODUCTION_AUTH_HOST = 'kagedeck.vercel.app';
+const resolvedAuthDomain =
+  typeof window !== 'undefined' && window.location.hostname === PRODUCTION_AUTH_HOST
+    ? PRODUCTION_AUTH_HOST
+    : firebaseConfig.authDomain;
+
+const app =
+  getApps().length > 0
+    ? getApps()[0]
+    : initializeApp({
+        ...firebaseConfig,
+        authDomain: resolvedAuthDomain,
+      });
 const auth = getAuth(app);
 
 const provider = new GoogleAuthProvider();
