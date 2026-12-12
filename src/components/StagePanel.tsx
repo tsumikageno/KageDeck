@@ -1208,6 +1208,16 @@ export function StagePanel({
                 <Maximize2 className="h-4 w-4" />
               )}
             </button>
+
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                aria-label="Open full Stage settings"
+                title="More Stage settings"
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/70 hover:text-[var(--pink)] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </button>
           </div>
         </div>
 
@@ -1447,15 +1457,7 @@ export function StagePanel({
                   )}
                 </div>
               )}
-              <button
-                type="button"
-                onClick={() => setSettingsOpen(true)}
-                aria-label="Open full Stage settings"
-                title="More Stage settings"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/70 hover:text-[var(--pink)] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-              </button>
+
           </div>
           </div>
         </div>
