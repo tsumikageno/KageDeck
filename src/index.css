@@ -133,3 +133,14 @@ input[type="range"].kuro-slider::-moz-range-thumb {
   border-radius: 9999px;
   background: var(--pink);
 }
+
+/* Crisp readable subtitles & closed captions */
+video::cue {
+  background-color: rgba(0, 0, 0, 0.8);
+  color: #f9f6f7;
+  font-family: var(--font-sans);
+  font-size: clamp(0.875rem, 1.8vw, 1.2rem);
+  line-height: 1.4;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+}
+

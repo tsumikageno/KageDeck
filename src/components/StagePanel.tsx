@@ -13,10 +13,12 @@ import {
   SlidersHorizontal,
   Smartphone,
   Sparkles,
+  Subtitles,
   Tv,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { loadSubtitleFileAsVttUrl } from '../utils/subtitles';
 import type {
   AudioTrack,
   StageColorFilter,
@@ -211,6 +213,7 @@ export function StagePanel({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const backdropVideoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const pulseGlowRef = useRef<HTMLDivElement | null>(null);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
@@ -227,6 +230,11 @@ export function StagePanel({
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoBuffering, setVideoBuffering] = useState(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [hasBuiltInCaptions, setHasBuiltInCaptions] = useState(false);
+  const [customSubtitle, setCustomSubtitle] = useState<{ vttUrl: string; label: string } | null>(
+    null
+  );
 
   const isCinemaSource =
     activeVisual.videoCategory === 'tv' || activeVisual.videoCategory === 'movie';
@@ -322,15 +330,20 @@ export function StagePanel({
     };
   }, [activeVisual, githubToken, driveToken]);
 
-  // Reset watch state when visual source changes
+  // Reset watch & subtitle state when visual source changes
   useEffect(() => {
     setVideoPaused(false);
     setVideoCurrentTime(0);
     setVideoDuration(0);
     setVideoBuffering(activeVisual.kind === 'video');
+    setHasBuiltInCaptions(false);
+    setCustomSubtitle((prev) => {
+      if (prev) URL.revokeObjectURL(prev.vttUrl);
+      return null;
+    });
   }, [activeVisual.id, activeVisual.kind]);
 
-  // Attach HLS.js for .m3u8 live TV streams
+  // Attach HLS.js for .m3u8 live TV streams (with WebVTT & CEA-608/708 subtitle support)
   useEffect(() => {
     if (hlsRef.current) {
       hlsRef.current.destroy();
@@ -349,17 +362,38 @@ export function StagePanel({
       const hls = new Hls({
         enableWorker: true,
         lowLatencyMode: true,
+        enableWebVTT: true,
+        enableCEA708Captions: true,
+        renderTextTracksNatively: true,
       });
       hlsRef.current = hls;
+
+      const syncHlsSubtitles = () => {
+        if (cancelled) return;
+        const tracks = hls.subtitleTracks || [];
+        if (tracks.length > 0) {
+          setHasBuiltInCaptions(true);
+          if (hls.subtitleTrack === -1) {
+            const enIdx = tracks.findIndex((t) =>
+              /^(en|eng)/i.test(t.lang || t.name || '')
+            );
+            hls.subtitleTrack = enIdx >= 0 ? enIdx : 0;
+          }
+        }
+        hls.subtitleDisplay = captionsEnabled;
+      };
+
       hls.loadSource(resolvedVideoUrl);
       hls.attachMedia(videoEl);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (cancelled) return;
         setVideoBuffering(false);
+        syncHlsSubtitles();
         videoEl.play().catch(() => {
           // Autoplay policy handled gracefully
         });
       });
+      hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, syncHlsSubtitles);
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (cancelled || !data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
@@ -396,6 +430,44 @@ export function StagePanel({
       cancelled = true;
     };
   }, [activeVisual.kind, isHlsStream, resolvedVideoUrl]);
+
+  // Keep native HTML5 TextTracks and HLS subtitle display synced with CC toggle
+  useEffect(() => {
+    const videoEl = videoRef.current;
+    if (hlsRef.current) {
+      hlsRef.current.subtitleDisplay = captionsEnabled && !customSubtitle;
+    }
+    if (!videoEl) return;
+
+    const applyTrackModes = () => {
+      const tracks = videoEl.textTracks;
+      if (!tracks || tracks.length === 0) return;
+      setHasBuiltInCaptions(true);
+
+      let chosenIndex = -1;
+      for (let i = 0; i < tracks.length; i++) {
+        if (tracks[i].kind === 'subtitles' || tracks[i].kind === 'captions') {
+          if (chosenIndex === -1) chosenIndex = i;
+          if (/^(en|eng)/i.test(tracks[i].language || tracks[i].label || '')) {
+            chosenIndex = i;
+            break;
+          }
+        }
+      }
+      if (chosenIndex === -1) chosenIndex = 0;
+
+      for (let i = 0; i < tracks.length; i++) {
+        tracks[i].mode = captionsEnabled && i === chosenIndex ? 'showing' : 'disabled';
+      }
+    };
+
+    applyTrackModes();
+    const textTracks = videoEl.textTracks;
+    textTracks?.addEventListener('addtrack', applyTrackModes);
+    return () => {
+      textTracks?.removeEventListener('addtrack', applyTrackModes);
+    };
+  }, [captionsEnabled, customSubtitle, resolvedVideoUrl]);
 
   // Apply playback speed, mute, and volume to primary and ambient looping video
   useEffect(() => {
@@ -789,7 +861,18 @@ export function StagePanel({
                 className={`h-full w-full transition-[filter] duration-200 ${
                   isCinemaSource ? 'object-contain bg-black' : 'object-cover'
                 }`}
-              />
+              >
+                {customSubtitle && (
+                  <track
+                    key={customSubtitle.vttUrl}
+                    kind="subtitles"
+                    src={customSubtitle.vttUrl}
+                    label={customSubtitle.label}
+                    srcLang="en"
+                    default={captionsEnabled}
+                  />
+                )}
+              </video>
             )
           ) : videoError ? (
             <div
@@ -1198,47 +1281,107 @@ export function StagePanel({
                 </div>
               </div>
 
-              {/* Video Sound Toggle & Volume Slider (shown for any video visual) */}
+              {/* Video Sound & Subtitle / CC Controls (shown for any video visual) */}
               {activeVisual.kind === 'video' && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-black/75 px-2 py-1.5 backdrop-blur-sm shrink-0"
+                  className="flex items-center gap-1.5 shrink-0"
                 >
-                  <button
-                    type="button"
-                    onClick={onToggleVideoMute}
-                    aria-label={videoMuted ? 'Unmute video sound' : 'Mute video sound'}
-                    title={
-                      videoMuted
-                        ? 'Watch with video audio (pauses background music)'
-                        : 'Mute video sound'
-                    }
-                    className={`flex items-center gap-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                      !videoMuted
-                        ? 'text-[var(--pink)]'
-                        : 'text-[var(--muted)] hover:text-[var(--text)]'
-                    }`}
-                  >
-                    {videoMuted ? (
-                      <VolumeX className="h-3.5 w-3.5" />
-                    ) : (
-                      <Volume2 className="h-3.5 w-3.5" />
+                  <div className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-black/75 px-2 py-1.5 backdrop-blur-sm">
+                    <button
+                      type="button"
+                      onClick={onToggleVideoMute}
+                      aria-label={videoMuted ? 'Unmute video sound' : 'Mute video sound'}
+                      title={
+                        videoMuted
+                          ? 'Watch with video audio (pauses background music)'
+                          : 'Mute video sound'
+                      }
+                      className={`flex items-center gap-1.5 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        !videoMuted
+                          ? 'text-[var(--pink)]'
+                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {videoMuted ? (
+                        <VolumeX className="h-3.5 w-3.5" />
+                      ) : (
+                        <Volume2 className="h-3.5 w-3.5" />
+                      )}
+                      <span className="hidden sm:inline">
+                        {videoMuted ? 'Video Sound' : 'Audio On'}
+                      </span>
+                    </button>
+                    {!videoMuted && (
+                      <input
+                        type="range"
+                        min={0}
+                        max={1}
+                        step={0.02}
+                        value={videoVolume}
+                        onChange={(e) => onChangeVideoVolume(parseFloat(e.target.value))}
+                        aria-label="Video sound volume"
+                        className="kuro-slider w-14 sm:w-20"
+                      />
                     )}
-                    <span className="hidden sm:inline">
-                      {videoMuted ? 'Video Sound' : 'Audio On'}
-                    </span>
-                  </button>
-                  {!videoMuted && (
-                    <input
-                      type="range"
-                      min={0}
-                      max={1}
-                      step={0.02}
-                      value={videoVolume}
-                      onChange={(e) => onChangeVideoVolume(parseFloat(e.target.value))}
-                      aria-label="Video sound volume"
-                      className="kuro-slider w-14 sm:w-20"
-                    />
+                  </div>
+
+                  {(hasBuiltInCaptions || customSubtitle || isWatchMode) && (
+                    <div className="flex items-center rounded-lg border border-[var(--border)] bg-black/75 backdrop-blur-sm overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (hasBuiltInCaptions || customSubtitle) {
+                            setCaptionsEnabled((prev) => !prev);
+                          } else {
+                            subtitleInputRef.current?.click();
+                          }
+                        }}
+                        title={
+                          hasBuiltInCaptions || customSubtitle
+                            ? captionsEnabled
+                              ? 'Hide subtitles / CC'
+                              : 'Show subtitles / CC'
+                            : 'Load local .SRT or .VTT subtitle file'
+                        }
+                        aria-pressed={Boolean((hasBuiltInCaptions || customSubtitle) && captionsEnabled)}
+                        className={`flex items-center gap-1 px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                          (hasBuiltInCaptions || customSubtitle) && captionsEnabled
+                            ? 'text-[var(--pink)]'
+                            : 'text-[var(--muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        <Subtitles className="h-3.5 w-3.5" />
+                        <span>CC</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => subtitleInputRef.current?.click()}
+                        title="Load .SRT or .VTT subtitle file"
+                        className="border-l border-[var(--border)] px-1.5 py-1.5 font-mono text-[10px] text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer"
+                      >
+                        +.SRT
+                      </button>
+                      <input
+                        ref={subtitleInputRef}
+                        type="file"
+                        accept=".srt,.vtt,text/vtt,application/x-subrip"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) {
+                            void loadSubtitleFileAsVttUrl(file).then((loaded) => {
+                              setCustomSubtitle((prev) => {
+                                if (prev) URL.revokeObjectURL(prev.vttUrl);
+                                return loaded;
+                              });
+                              setCaptionsEnabled(true);
+                            });
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
                   )}
                 </div>
               )}

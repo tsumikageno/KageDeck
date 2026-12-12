@@ -5,6 +5,7 @@ import {
   parseIptvM3u,
   validateCustomVideoStreamUrl,
 } from '../src/utils/tvAndMovies';
+import { convertSrtToVtt } from '../src/utils/subtitles';
 
 test('PRESET_TV_CHANNELS only includes HTTPS HLS m3u8 URLs', () => {
   assert.ok(PRESET_TV_CHANNELS.length >= 10);
@@ -40,4 +41,14 @@ https://cdn.example.com/live/manifest.mpd
   assert.equal(channels[0]?.title, 'Sample Movie TV');
   assert.equal(channels[0]?.genre, 'Movies');
   assert.equal(channels[0]?.url, 'https://cdn.example.com/movies/playlist.m3u8');
+});
+
+test('convertSrtToVtt converts SRT timestamps to WebVTT and preserves valid VTT', () => {
+  const srt = `\uFEFF1\r\n00:00:01,500 --> 00:00:04,000\r\nHello world!\r\n`;
+  const vtt = convertSrtToVtt(srt);
+  assert.ok(vtt.startsWith('WEBVTT\n\n'));
+  assert.ok(vtt.includes('00:00:01.500 --> 00:00:04.000'));
+
+  const alreadyVtt = `WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi`;
+  assert.equal(convertSrtToVtt(alreadyVtt), `${alreadyVtt}\n`);
 });
