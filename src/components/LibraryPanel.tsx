@@ -6,10 +6,11 @@ import {
   RefreshCw,
   Search,
   Star,
+  Bookmark,
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AudioTrack, SavedGitHubRepo, TrackSource } from '../types/media';
+import type { AudioTrack, SavedGitHubRepo, TrackSource, VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
 export type LibraryTab = 'all' | 'online' | 'favorites';
@@ -19,6 +20,9 @@ interface LibraryPanelProps {
   currentTrackId: string | null;
   isPlaying: boolean;
   favoriteIds: Set<string>;
+  pinnedVideos: VideoLoopItem[];
+  onTogglePinnedVideo: (item: VideoLoopItem) => void;
+  onWatchPinnedVideo: (item: VideoLoopItem) => void;
   onSelectTrack: (track: AudioTrack) => void;
   onToggleFavorite: (trackId: string) => void;
   onRemoveTrack?: (trackId: string) => void;
@@ -43,6 +47,9 @@ export function LibraryPanel({
   currentTrackId,
   isPlaying,
   favoriteIds,
+  pinnedVideos,
+  onTogglePinnedVideo,
+  onWatchPinnedVideo,
   onSelectTrack,
   onToggleFavorite,
   onRemoveTrack,
@@ -201,7 +208,7 @@ export function LibraryPanel({
                 id: 'online',
                 label: `Cloud (${tracks.filter((t) => t.source === 'github' || t.source === 'gdrive' || t.source === 'radio' || t.source === 'cloud' || t.source === 'url').length})`,
               },
-              { id: 'favorites', label: `Saved (${favoriteIds.size})` },
+              { id: 'favorites', label: `Saved (${favoriteIds.size + pinnedVideos.length})` },
             ] as Array<{ id: LibraryTab; label: string }>
           ).map((tab) => (
             <button
@@ -308,6 +315,7 @@ export function LibraryPanel({
             )}
           </div>
         ) : (
+          <>
           <ul className="space-y-0.5">
             {filteredTracks.map((track, idx) => {
               const isCurrent = track.id === currentTrackId;
@@ -400,6 +408,8 @@ export function LibraryPanel({
               );
             })}
           </ul>
+          {activeTab === 'favorites' && pinnedVideos.length > 0 && <section className="mt-4 border-t border-[var(--border)] pt-3"><h3 className="mb-2 px-2 text-xs font-semibold text-[var(--text)]">Pinned to Watch Later</h3><ul className="space-y-1">{pinnedVideos.map((item) => <li key={item.id} className="flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2"><Bookmark className="h-3.5 w-3.5 shrink-0 fill-current text-[var(--pink)]" /><button type="button" onClick={() => onWatchPinnedVideo(item)} className="min-w-0 flex-1 text-left cursor-pointer"><span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span><span className="block text-[11px] text-[var(--muted)]">{item.videoCategory === 'tv' ? 'Live TV channel' : 'Archive video'}</span></button><button type="button" onClick={() => onTogglePinnedVideo(item)} aria-label={`Unpin ${item.title}`} className="rounded-md p-1.5 text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer">Unpin</button></li>)}</ul></section>}
+          </>
         )}
       </div>
 
