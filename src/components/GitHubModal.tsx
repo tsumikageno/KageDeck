@@ -41,6 +41,7 @@ import { SourceIcon } from './SourceIcon';
 export type MediaDestination = 'radio' | 'tv' | 'archive' | 'integrations';
 
 export type SourceModalTab =
+  | 'overview'
   | 'github'
   | 'gdrive'
   | 'folder'
@@ -129,7 +130,7 @@ export function GitHubModal({
 
   useEffect(() => {
     if (!isOpen || !presentation) return;
-    setActiveTab(presentation === 'radio' ? 'radio' : presentation === 'integrations' ? 'github' : 'tv');
+    setActiveTab(presentation === 'radio' ? 'radio' : presentation === 'integrations' ? 'overview' : 'tv');
   }, [isOpen, presentation]);
 
   useEffect(() => {
@@ -375,7 +376,7 @@ export function GitHubModal({
       setCloudUrl('');
       setCloudTitle('');
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : 'Unable to load cloud media URL.');
+      setCloudError(err instanceof Error ? err.message : 'Unable to load public media URL.');
     } finally {
       setCloudLoading(false);
     }
@@ -466,20 +467,25 @@ export function GitHubModal({
         { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-4 w-4" /> },
         {
           id: 'cloud',
-          label: 'Dropbox / R2 / S3',
-          icon: (
-            <span className="inline-flex items-center gap-1">
-              <SourceIcon source="cloud" cloudProvider="dropbox" className="h-4 w-4" />
-              <SourceIcon source="cloud" cloudProvider="r2" className="h-4 w-4" />
-            </span>
-          ),
+          label: 'Public Media URLs',
+          icon: <SourceIcon source="cloud" className="h-4 w-4" />,
         },
         { id: 'direct', label: 'Files & URL', icon: <SourceIcon source="local" className="h-4 w-4" /> },
       ],
     },
   ];
 
-  const visibleTabGroups = presentation === 'integrations' ? [tabGroups[0]] : tabGroups;
+  const visibleTabGroups = presentation === 'integrations'
+    ? [{
+        ...tabGroups[0],
+        items: [
+          { id: 'overview' as const, label: 'Overview', icon: <FolderGit2 className="h-4 w-4" /> },
+          ...tabGroups[0].items
+            .filter((item) => item.id !== 'direct')
+            .map((item) => item.id === 'github' ? { ...item, label: 'GitHub & Files' } : item),
+        ],
+      }]
+    : tabGroups;
   const visibleTabItems = visibleTabGroups.flatMap((g) => g.items);
   const pageTitle = presentation === 'radio' ? 'Live Radio'
     : presentation === 'tv' ? 'Live TV'
@@ -536,7 +542,9 @@ export function GitHubModal({
           className="flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 md:hidden"
         >
           {visibleTabItems.map((tab) => {
-            const active = activeTab === tab.id;
+            const active = tab.id === 'github'
+              ? activeTab === 'github' || activeTab === 'direct'
+              : activeTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -572,7 +580,9 @@ export function GitHubModal({
                 </p>
                 <div className="mt-1.5 space-y-1">
                   {group.items.map((tab) => {
-                    const active = activeTab === tab.id;
+                    const active = tab.id === 'github'
+                      ? activeTab === 'github' || activeTab === 'direct'
+                      : activeTab === tab.id;
                     return (
                       <button
                         key={tab.id}
@@ -598,6 +608,94 @@ export function GitHubModal({
 
           {/* Right active panel */}
           <div className={presentation ? 'min-w-0 flex-1 p-4 sm:p-6' : 'min-w-0 flex-1 overflow-y-auto p-5 sm:p-6'}>
+        {presentation === 'integrations' && (activeTab === 'github' || activeTab === 'direct') && (
+          <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-4" aria-label="GitHub and file media options">
+            <button
+              type="button"
+              aria-pressed={activeTab === 'github'}
+              onClick={() => setActiveTab('github')}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${activeTab === 'github' ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}
+            >
+              GitHub Repositories
+            </button>
+            <button
+              type="button"
+              aria-pressed={activeTab === 'direct'}
+              onClick={() => setActiveTab('direct')}
+              className={`rounded-lg border px-3 py-2 text-xs font-medium transition-colors ${activeTab === 'direct' ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}
+            >
+              Local Files &amp; Direct URLs
+            </button>
+          </div>
+        )}
+        {presentation === 'integrations' && activeTab === 'overview' && (
+          <section className="space-y-5" aria-labelledby="integration-overview-title">
+            <div>
+              <h3 id="integration-overview-title" className="text-sm font-semibold text-[var(--text)]">
+                Your media connections
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--muted)]">
+                Bring your own music and visuals into KageDeck. Choose a source below to connect it or add media.
+                Your files stay with their provider or on your device; KageDeck only loads the media you select.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <button type="button" onClick={() => setActiveTab('github')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="github" className="h-5 w-5" />
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">
+                    {savedRepos.length > 0 ? `${savedRepos.length} saved` : 'Not connected'}
+                  </span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">GitHub &amp; Files</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Manage repository media, add local audio, video, and GIF files, or paste direct media URLs—all from one place.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Manage media sources →</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('gdrive')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="gdrive" className="h-5 w-5" />
+                  <span className={`rounded-full border px-2 py-1 text-[10px] ${driveToken ? 'border-emerald-500/40 text-emerald-300' : 'border-[var(--border)] text-[var(--muted)]'}`}>
+                    {driveToken ? 'Connected' : driveUser ? 'Reconnect needed' : 'Not connected'}
+                  </span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Google Drive</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Use Google Picker to choose the specific media files KageDeck can access.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">{driveToken ? 'Choose Drive files →' : 'Connect Google Drive →'}</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('folder')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="folder" className="h-5 w-5" />
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">On this device</span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Local folders</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Select a folder and load supported media directly in your browser—no upload.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Choose a folder →</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('cloud')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2"><SourceIcon source="cloud" className="h-5 w-5" /></span>
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Any public host</span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Public Media URLs</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Play supported media from public links across the internet—not just one storage provider.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add media URL →</span>
+              </button>
+
+            </div>
+
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-4 py-3">
+              <p className="text-xs font-medium text-[var(--text)]">Privacy by design</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
+                Google Drive uses the limited file-selection permission. Its access token stays in memory and may need reconnecting after a reload. Local folders are read in your browser; cloud links must be publicly accessible or shared for playback.
+              </p>
+            </div>
+          </section>
+        )}
+
         {/* 1. GitHub Repository */}
         {activeTab === 'github' && (
           <div className="space-y-6">
@@ -1459,28 +1557,27 @@ export function GitHubModal({
           </div>
         )}
 
-        {/* 5. Dropbox & Cloud Object Storage (R2 / S3) */}
+        {/* 5. Public media URLs from any host */}
         {activeTab === 'cloud' && (
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs text-[var(--muted)]">
-              <SourceIcon source="cloud" cloudProvider="dropbox" className="h-4 w-4" />
-              <SourceIcon source="cloud" cloudProvider="r2" className="h-4 w-4" />
+              <SourceIcon source="cloud" className="h-4 w-4" />
               <span>
-                Supports shared <strong className="text-[var(--text)]">Dropbox</strong> links (auto-converted for streaming) and public <strong className="text-[var(--text)]">Cloudflare R2 / Amazon S3</strong> file or bucket URLs.
+                Paste a direct public HTTPS audio, video, or GIF link from <strong className="text-[var(--text)]">any website or file host</strong>. Dropbox links are converted automatically; public S3/R2 buckets can also be browsed when listing is enabled. A normal webpage link is not enough—the host must expose the media file and allow browser playback.
               </span>
             </div>
 
             <form onSubmit={handleCloudSubmit} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[var(--text)]/90">
-                  Dropbox Share Link, R2/S3 File URL, or Public S3/R2 Bucket URL
+                  Public media URL
                 </label>
                 <input
                   type="url"
                   required
                   value={cloudUrl}
                   onChange={(e) => setCloudUrl(e.target.value)}
-                  placeholder="https://www.dropbox.com/s/.../theme.mp3?dl=0  or  https://pub-xxx.r2.dev/loop.mp4"
+                  placeholder="https://example.com/media/song.mp3"
                   className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                 />
               </div>
@@ -1513,8 +1610,8 @@ export function GitHubModal({
                   disabled={cloudLoading}
                   className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
                 >
-                  <SourceIcon source="cloud" cloudProvider="r2" className="h-3.5 w-3.5" />
-                  <span>{cloudLoading ? 'Loading...' : 'Add Cloud Media'}</span>
+                  <SourceIcon source="cloud" className="h-3.5 w-3.5" />
+                  <span>{cloudLoading ? 'Loading...' : 'Add Media URL'}</span>
                 </button>
               </div>
             </form>
