@@ -1710,7 +1710,10 @@ function PlayerApp() {
       setPinnedVideos((prev) =>
         prev.map((entry) => {
           const remap = pinRemaps.find((r) => r.from === entry.id);
-          return remap ? { ...entry, id: remap.to } : entry;
+          // Refresh the stable path too: the pin now points at this device's file,
+          // so a later export must not carry the source device's stale path (which
+          // an exact path match would otherwise trust over the fallback).
+          return remap ? { ...entry, id: remap.to, path: stable, sizeBytes: file.size } : entry;
         })
       );
     }
