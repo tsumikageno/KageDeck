@@ -1346,13 +1346,13 @@ export function StagePanel({
             </div>
 
           {/* Quick visualizer presets keep the most-used Stage control one tap away. */}
-          {!isWatchMode && (
-            <div
-              role="group"
-              aria-label="Quick visualizer presets"
-              onClick={(e) => e.stopPropagation()}
-              className="flex min-w-0 items-center gap-1.5 pb-1 sm:justify-end"
-            >
+          <div
+            role="group"
+            aria-label="Stage quick controls"
+            onClick={(e) => e.stopPropagation()}
+            className="flex min-w-0 items-center gap-1.5 pb-1 sm:justify-end"
+          >
+            {!isWatchMode && (
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
               <span className="mr-1 shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
                 Visualizer
@@ -1374,6 +1374,7 @@ export function StagePanel({
                 </button>
               ))}
               </div>
+            )}
               {activeVisual.kind === 'video' && (
                 <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -1449,8 +1450,7 @@ export function StagePanel({
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
-            </div>
-          )}
+          </div>
           </div>
         </div>
 
