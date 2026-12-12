@@ -4,6 +4,7 @@ import type { User } from 'firebase/auth';
 import {
   Film,
   Heart,
+  Bookmark,
   FolderGit2,
   FolderSync,
   Loader2,
@@ -1401,7 +1402,7 @@ export function GitHubModal({
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                       <button type="button" onClick={() => void checkStreamStatus(`tv:${ch.id}`, ch.url, 'video')} disabled={streamStatuses[`tv:${ch.id}`] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[`tv:${ch.id}`] === 'checking' ? '…' : 'Check'}</button>
-                      <button type="button" onClick={() => onTogglePinnedVideo({ id: `tv:${ch.id}`, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={pinnedVideoIds.has(`tv:${ch.id}`) ? `Unpin ${ch.title}` : `Pin ${ch.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`tv:${ch.id}`) ? 'Pinned' : 'Pin'}</button>
+                      <button type="button" onClick={() => onTogglePinnedVideo({ id: `tv:${ch.id}`, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={pinnedVideoIds.has(`tv:${ch.id}`) ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} title={pinnedVideoIds.has(`tv:${ch.id}`) ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`rounded-md border border-[var(--border)] p-2 transition-colors cursor-pointer ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'fill-current' : ''}`} /></button>
                       <button
                         type="button"
                         onClick={() => {
@@ -1569,7 +1570,7 @@ export function GitHubModal({
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                          <button type="button" disabled={Boolean(resolvingMovieId)} onClick={() => void handlePinArchiveMovie(movie)} aria-label={pinnedVideoIds.has(`archive:${movie.identifier}`) ? `Unpin ${movie.title}` : `Pin ${movie.title}`} className={`rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs cursor-pointer ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}>{pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'Pinned' : 'Pin'}</button>
+                          <button type="button" disabled={Boolean(resolvingMovieId)} onClick={() => void handlePinArchiveMovie(movie)} aria-label={pinnedVideoIds.has(`archive:${movie.identifier}`) ? `Unpin ${movie.title} from Watch Later` : `Pin ${movie.title} to Watch Later`} title={pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`rounded-md border border-[var(--border)] p-2 transition-colors cursor-pointer disabled:opacity-50 ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'fill-current' : ''}`} /></button>
                           <button
                             type="button"
                             disabled={Boolean(resolvingMovieId)}

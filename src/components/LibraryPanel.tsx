@@ -7,7 +7,7 @@ import {
   Play,
   RefreshCw,
   Search,
-  Star,
+  Heart,
   Bookmark,
   Trash2,
   Upload,
@@ -542,7 +542,7 @@ export function LibraryPanel({
                           : 'text-[var(--muted)] opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:text-[var(--text)]'
                       }`}
                     >
-                      <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                      <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
                     </button>
 
                     {onRemoveTrack && !track.id.startsWith('dir:') && !track.repoId && (
