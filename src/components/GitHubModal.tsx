@@ -376,7 +376,7 @@ export function GitHubModal({
       setCloudUrl('');
       setCloudTitle('');
     } catch (err) {
-      setCloudError(err instanceof Error ? err.message : 'Unable to load cloud media URL.');
+      setCloudError(err instanceof Error ? err.message : 'Unable to load public media URL.');
     } finally {
       setCloudLoading(false);
     }
@@ -467,13 +467,8 @@ export function GitHubModal({
         { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-4 w-4" /> },
         {
           id: 'cloud',
-          label: 'Dropbox / R2 / S3',
-          icon: (
-            <span className="inline-flex items-center gap-1">
-              <SourceIcon source="cloud" cloudProvider="dropbox" className="h-4 w-4" />
-              <SourceIcon source="cloud" cloudProvider="r2" className="h-4 w-4" />
-            </span>
-          ),
+          label: 'Public Media URLs',
+          icon: <SourceIcon source="cloud" className="h-4 w-4" />,
         },
         { id: 'direct', label: 'Files & URL', icon: <SourceIcon source="local" className="h-4 w-4" /> },
       ],
@@ -682,12 +677,12 @@ export function GitHubModal({
 
               <button type="button" onClick={() => setActiveTab('cloud')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="inline-flex items-center gap-2"><SourceIcon source="cloud" cloudProvider="dropbox" className="h-5 w-5" /><SourceIcon source="cloud" cloudProvider="r2" className="h-5 w-5" /></span>
-                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Link-based</span>
+                  <span className="inline-flex items-center gap-2"><SourceIcon source="cloud" className="h-5 w-5" /></span>
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Any public host</span>
                 </div>
-                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Dropbox / R2 / S3</h4>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Add share links or public object URLs for supported audio and video files.</p>
-                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add cloud media →</span>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Public Media URLs</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Play supported media from public links across the internet—not just one storage provider.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add media URL →</span>
               </button>
 
             </div>
@@ -1562,28 +1557,27 @@ export function GitHubModal({
           </div>
         )}
 
-        {/* 5. Dropbox & Cloud Object Storage (R2 / S3) */}
+        {/* 5. Public media URLs from any host */}
         {activeTab === 'cloud' && (
           <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2.5 text-xs text-[var(--muted)]">
-              <SourceIcon source="cloud" cloudProvider="dropbox" className="h-4 w-4" />
-              <SourceIcon source="cloud" cloudProvider="r2" className="h-4 w-4" />
+              <SourceIcon source="cloud" className="h-4 w-4" />
               <span>
-                Supports shared <strong className="text-[var(--text)]">Dropbox</strong> links (auto-converted for streaming) and public <strong className="text-[var(--text)]">Cloudflare R2 / Amazon S3</strong> file or bucket URLs.
+                Paste a public HTTPS media link from <strong className="text-[var(--text)]">any website or file host</strong>. Dropbox links are converted automatically; public S3/R2 buckets can also be browsed when listing is enabled.
               </span>
             </div>
 
             <form onSubmit={handleCloudSubmit} className="space-y-3">
               <div>
                 <label className="block text-xs font-medium text-[var(--text)]/90">
-                  Dropbox Share Link, R2/S3 File URL, or Public S3/R2 Bucket URL
+                  Public media URL
                 </label>
                 <input
                   type="url"
                   required
                   value={cloudUrl}
                   onChange={(e) => setCloudUrl(e.target.value)}
-                  placeholder="https://www.dropbox.com/s/.../theme.mp3?dl=0  or  https://pub-xxx.r2.dev/loop.mp4"
+                  placeholder="https://example.com/media/song.mp3"
                   className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                 />
               </div>
@@ -1616,8 +1610,8 @@ export function GitHubModal({
                   disabled={cloudLoading}
                   className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
                 >
-                  <SourceIcon source="cloud" cloudProvider="r2" className="h-3.5 w-3.5" />
-                  <span>{cloudLoading ? 'Loading...' : 'Add Cloud Media'}</span>
+                  <SourceIcon source="cloud" className="h-3.5 w-3.5" />
+                  <span>{cloudLoading ? 'Loading...' : 'Add Media URL'}</span>
                 </button>
               </div>
             </form>
