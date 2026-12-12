@@ -8,6 +8,9 @@ import {
   Maximize2,
   Minimize2,
   Monitor,
+  Orbit,
+  Grid3X3,
+  CircleOff,
   Pause,
   Play,
   RectangleHorizontal,
@@ -73,12 +76,12 @@ interface StagePanelProps {
   onClearSavedStreams: () => void;
 }
 
-const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
-  { id: 'horizon', label: 'Horizon' },
-  { id: 'orbital', label: 'Orbital' },
-  { id: 'grid', label: 'Grid' },
-  { id: 'starfield', label: 'Particles' },
-  { id: 'off', label: 'Clean' },
+const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string; icon: typeof Activity }> = [
+  { id: 'horizon', label: 'Horizon', icon: Activity },
+  { id: 'orbital', label: 'Orbital', icon: Orbit },
+  { id: 'grid', label: 'Grid', icon: Grid3X3 },
+  { id: 'starfield', label: 'Particles', icon: Sparkles },
+  { id: 'off', label: 'Clean', icon: CircleOff },
 ];
 
 const FILTER_OPTIONS: Array<{
@@ -1354,23 +1357,21 @@ export function StagePanel({
           >
             {!isWatchMode && (
               <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
-              <span className="mr-1 shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
-                Visualizer
-              </span>
               {VISUALIZER_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   onClick={() => onChangeVisualizerStyle(opt.id)}
                   aria-pressed={visualizerStyle === opt.id}
-                  title={`Use ${opt.label} visualizer`}
-                  className={`min-h-[32px] shrink-0 rounded-full border px-3 py-1 text-[11px] font-medium transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
+                  aria-label={`${opt.label} visualizer`}
+                  title={`${opt.label} visualizer`}
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
                     visualizerStyle === opt.id
                       ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
-                      : 'border-[var(--border)] bg-black/60 text-[var(--muted)] backdrop-blur-sm hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
+                      : 'border-[var(--border)] bg-black/55 text-[var(--muted)] backdrop-blur-sm hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
                   }`}
                 >
-                  {opt.label}
+                  <opt.icon className="h-4 w-4" aria-hidden="true" />
                 </button>
               ))}
               </div>
