@@ -718,8 +718,12 @@ export function StagePanel({
       <div
         ref={stageRef}
         onClick={(e) => {
-          // On mobile/touch or fullscreen mode, tapping the backdrop toggles HUD visibility
-          if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.stageSurface) {
+          // Resolve clicks from nested canvas/video/image children to their Stage surface wrapper.
+          const target = e.target;
+          const isStageSurface =
+            target === e.currentTarget ||
+            (target instanceof Element && target.closest('[data-stage-surface="true"]'));
+          if (isStageSurface) {
             setIdleHidden((prev) => !prev);
             setHudActivity((value) => value + 1);
           }
