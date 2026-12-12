@@ -54,6 +54,7 @@ const STORAGE_KEYS = {
   REPOS: 'kurodeck_saved_repos_v1',
   TOKEN: 'kurodeck_github_token_v1',
   FAVORITES: 'kurodeck_favorites_v1',
+  FAVORITE_TRACKS: 'kurodeck_favorite_tracks_v1',
   PINNED_VIDEOS: 'kurodeck_pinned_videos_v1',
   CUSTOM_VIDEOS: 'kurodeck_custom_videos_v1',
   DIRECT_TRACKS: 'kurodeck_direct_tracks_v1',
@@ -149,6 +150,9 @@ function PlayerApp() {
 
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(
     () => new Set(readJson<string[]>(STORAGE_KEYS.FAVORITES, []))
+  );
+  const [importedFavoriteTracks, setImportedFavoriteTracks] = useState<AudioTrack[]>(() =>
+    readJson<AudioTrack[]>(STORAGE_KEYS.FAVORITE_TRACKS, [])
   );
   const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
 
@@ -267,6 +271,7 @@ function PlayerApp() {
       ...directoryTracks,
       ...directTracks,
       ...localSessionTracks,
+      ...importedFavoriteTracks,
     ],
     [
       githubTracks,
@@ -277,6 +282,7 @@ function PlayerApp() {
       directoryTracks,
       directTracks,
       localSessionTracks,
+      importedFavoriteTracks,
     ]
   );
 
@@ -366,6 +372,14 @@ function PlayerApp() {
       // Ignore
     }
   }, [favoriteIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.FAVORITE_TRACKS, JSON.stringify(importedFavoriteTracks));
+    } catch {
+      // Ignore storage quota issues
+    }
+  }, [importedFavoriteTracks]);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEYS.PINNED_VIDEOS, JSON.stringify(pinnedVideos)); } catch { /* Ignore storage quota errors. */ }
@@ -1153,10 +1167,16 @@ function PlayerApp() {
     void playSpecificTrack(track);
   };
 
-  const handleImportPinnedVideos = (items: VideoLoopItem[]) => {
+  const handleImportLibraryBackup = (items: VideoLoopItem[], favoriteTracks: AudioTrack[], importedFavoriteIds: string[]) => {
     setPinnedVideos((prev) => {
       const merged = new Map(prev.map((item) => [item.id, item]));
       for (const item of items) merged.set(item.id, item);
+      return Array.from(merged.values());
+    });
+    setFavoriteIds((prev) => new Set([...prev, ...importedFavoriteIds]));
+    setImportedFavoriteTracks((prev) => {
+      const merged = new Map(prev.map((track) => [track.id, track]));
+      for (const track of favoriteTracks) merged.set(track.id, track);
       return Array.from(merged.values());
     });
   };
@@ -1507,7 +1527,7 @@ function PlayerApp() {
               pinnedVideos={pinnedVideos}
               onTogglePinnedVideo={handleTogglePinnedVideo}
               onWatchPinnedVideo={handleWatchPinnedVideo}
-              onImportPinnedVideos={handleImportPinnedVideos}
+              onImportLibraryBackup={handleImportLibraryBackup}
               onSelectTrack={(track) => {
                 if (track.id === currentTrack?.id) {
                   void handleTogglePlay();
