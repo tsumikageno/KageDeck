@@ -181,6 +181,7 @@ export function LibraryPanel({
           kind: item.kind,
           path: item.path,
           sizeBytes: item.sizeBytes,
+          pinned: true,
         });
       }
     }
@@ -281,7 +282,8 @@ export function LibraryPanel({
               typeof candidate.title === 'string' && candidate.title.trim().length > 0 &&
               typeof candidate.format === 'string' && candidate.format.trim().length > 0 &&
               (candidate.mediaType === 'audio' || candidate.mediaType === 'video') &&
-              (candidate.source === 'local' || candidate.source === 'folder')
+              (candidate.source === 'local' || candidate.source === 'folder') &&
+              (candidate.pinned === undefined || typeof candidate.pinned === 'boolean')
             );
           })
         : [];

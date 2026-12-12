@@ -1138,13 +1138,14 @@ function PlayerApp() {
       ) {
         await handleUploadLocalVideo(file);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
+        const relPath = file.webkitRelativePath || file.name;
         const objectUrl = URL.createObjectURL(file);
         addedTracks.push({
-          id: `local:${file.name}:${file.size}`,
+          id: `local:${relPath}:${file.size}`,
           title: formatTrackTitle(file.name),
           artist: 'Local File',
           album: 'Dropped Audio',
-          path: file.name,
+          path: relPath,
           url: objectUrl,
           source: 'local',
           format: ext ? ext.toUpperCase() : 'AUDIO',
@@ -1158,6 +1159,25 @@ function PlayerApp() {
         title: t.title,
         sizeBytes: t.sizeBytes,
       }));
+      // A re-linked folder/backup track resolves to a fresh `local:` id, so move any
+      // favorite tag from the old placeholder id onto the newly linked track.
+      const favoriteRemaps = localPlaceholders
+        .filter(
+          (p) =>
+            addedIds.has(p.id) ||
+            addedTitleSizes.some(
+              (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
+            )
+        )
+        .map((p) => {
+          const match =
+            addedTracks.find((t) => t.id === p.id) ??
+            addedTracks.find(
+              (t) => t.title === p.title && (!p.sizeBytes || p.sizeBytes === t.sizeBytes)
+            );
+          return match && match.id !== p.id ? { from: p.id, to: match.id } : null;
+        })
+        .filter((remap): remap is { from: string; to: string } => remap !== null);
       setLocalSessionTracks((prev) => {
         for (const existing of prev) {
           if (addedIds.has(existing.id) && existing.url.startsWith('blob:')) {
@@ -1175,6 +1195,18 @@ function PlayerApp() {
             )
         )
       );
+      if (favoriteRemaps.length > 0) {
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          for (const { from, to } of favoriteRemaps) {
+            if (next.has(from)) {
+              next.delete(from);
+              next.add(to);
+            }
+          }
+          return next;
+        });
+      }
       void playSpecificTrack(addedTracks[0]);
     }
   };
@@ -1407,6 +1439,27 @@ function PlayerApp() {
           return Array.from(merged.values());
         });
       }
+      // Rebuild Watch Later pins for device-local videos that were exported as
+      // pinned placeholders (their blob URLs are not part of the backup).
+      const pinnedPlaceholders = unresolved.filter((p) => p.mediaType === 'video' && p.pinned);
+      if (pinnedPlaceholders.length > 0) {
+        setPinnedVideos((prev) => {
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const p of pinnedPlaceholders) {
+            merged.set(p.id, {
+              id: p.id,
+              title: p.title,
+              kind: p.kind ?? 'video',
+              url: '',
+              source: p.source,
+              format: p.format,
+              path: p.path,
+              sizeBytes: p.sizeBytes,
+            });
+          }
+          return Array.from(merged.values());
+        });
+      }
     }
   };
 
@@ -1535,7 +1588,8 @@ function PlayerApp() {
   };
 
   const handleUploadLocalVideo = async (file: File) => {
-    const id = `local-vid:${file.name}:${file.size}`;
+    const relPath = file.webkitRelativePath || file.name;
+    const id = `local-vid:${relPath}:${file.size}`;
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
     const formatLabel = isGif ? 'GIF' : ext ? ext.toUpperCase() : 'MP4';
@@ -1551,7 +1605,7 @@ function PlayerApp() {
       format: formatLabel,
       localDbKey: id,
       sizeBytes: file.size,
-      path: file.name,
+      path: relPath,
     };
 
     setLocalDbVideos((prev) => {
@@ -1562,6 +1616,16 @@ function PlayerApp() {
       }
       return [item, ...prev.filter((v) => v.id !== id)];
     });
+    // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
+    // Watch Later pin onto the newly linked visual so it stays in the list.
+    const pinRemaps = localPlaceholders
+      .filter(
+        (p) =>
+          p.mediaType === 'video' &&
+          (p.id === id || (p.title === title && (!p.sizeBytes || p.sizeBytes === file.size)))
+      )
+      .map((p) => (p.id !== id ? { from: p.id, to: id } : null))
+      .filter((remap): remap is { from: string; to: string } => remap !== null);
     setLocalPlaceholders((prev) =>
       prev.filter(
         (p) =>
@@ -1569,6 +1633,14 @@ function PlayerApp() {
           !(p.mediaType === 'video' && p.title === title && (!p.sizeBytes || p.sizeBytes === file.size))
       )
     );
+    if (pinRemaps.length > 0) {
+      setPinnedVideos((prev) =>
+        prev.map((entry) => {
+          const remap = pinRemaps.find((r) => r.from === entry.id);
+          return remap ? { ...entry, id: remap.to } : entry;
+        })
+      );
+    }
     setActiveVisualId(id);
 
     try {

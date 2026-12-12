@@ -67,6 +67,8 @@ export interface LocalMediaPlaceholder {
   album?: string;
   path?: string;
   sizeBytes?: number;
+  /** True when this device-local entry was exported from a Watch Later pin. */
+  pinned?: boolean;
 }
 
 export interface SavedGitHubRepo {
