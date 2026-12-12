@@ -1378,7 +1378,6 @@ export function StagePanel({
                   )}
                 </div>
               )}
-            </div>
               {activeVisual.kind === 'video' && (
                 <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
