@@ -3,10 +3,8 @@ import { Archive, AudioLines, ChevronDown, Film, Library, Plug, Radio, Tv, Keybo
 import { SourceIcon } from './SourceIcon';
 
 type Target = 'stage' | 'library' | 'loops' | 'shortcuts' | 'radio' | 'tv' | 'archive' | 'integrations';
-type ConnectTab = 'github' | 'radio' | 'tv';
 interface TopBarProps {
   onNavigate: (target: Target) => void;
-  onOpenConnect: (tab?: ConnectTab, tvSubTab?: 'livetv' | 'movies') => void;
   driveReconnectNeeded?: boolean;
   driveReconnecting?: boolean;
   onReconnectDrive?: () => void;
@@ -19,7 +17,7 @@ const links = [
   { id: 'archive' as const, label: 'Archive', icon: Archive },
   { id: 'loops' as const, label: 'Visual Loops', icon: Film },
 ];
-export function TopBar({ onNavigate, onOpenConnect, driveReconnectNeeded = false, driveReconnecting = false, onReconnectDrive }: TopBarProps) {
+export function TopBar({ onNavigate, driveReconnectNeeded = false, driveReconnecting = false, onReconnectDrive }: TopBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const go = (target: Target) => { setMoreOpen(false); onNavigate(target); };
   return <>
@@ -41,7 +39,7 @@ export function TopBar({ onNavigate, onOpenConnect, driveReconnectNeeded = false
         </nav>
         <div className="flex shrink-0 items-center gap-2">
           {driveReconnectNeeded && onReconnectDrive && <button type="button" onClick={onReconnectDrive} disabled={driveReconnecting} title="Reconnect Google Drive after page reload" className="hidden items-center gap-1.5 border border-[var(--border)] bg-[var(--card)] px-2.5 py-2 text-xs text-[var(--pink)] disabled:opacity-60 sm:flex"><SourceIcon source="gdrive" className="h-3.5 w-3.5"/><span>{driveReconnecting ? 'Reconnecting...' : 'Reconnect Drive'}</span></button>}
-          <button type="button" onClick={() => onOpenConnect('github')} className="bg-[var(--pink)] px-3.5 py-2.5 text-[11px] font-bold tracking-wide text-black hover:bg-white sm:px-4 sm:text-xs"><span className="hidden sm:inline">Integrations</span><span className="sm:hidden">Connect</span></button>
+          <button type="button" onClick={() => go('integrations')} className="bg-[var(--pink)] px-3.5 py-2.5 text-[11px] font-bold tracking-wide text-black hover:bg-white sm:px-4 sm:text-xs"><span className="hidden sm:inline">Integrations</span><span className="sm:hidden">Connect</span></button>
           <button type="button" aria-label={moreOpen ? 'Close menu' : 'Open menu'} aria-expanded={moreOpen} onClick={() => setMoreOpen(v => !v)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-[var(--border)] text-[var(--muted)] hover:text-[var(--pink)] md:hidden">{moreOpen ? <X className="h-4 w-4"/> : <Menu className="h-4 w-4"/>}</button>
         </div>
       </div>

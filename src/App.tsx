@@ -224,6 +224,7 @@ function PlayerApp() {
   const pendingDriveTrackRef = useRef<AudioTrack | null>(null);
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
+  const [activeDestination, setActiveDestination] = useState<'radio' | 'tv' | 'archive' | 'integrations' | null>(null);
   const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
   const [connectInitialTvSubTab, setConnectInitialTvSubTab] = useState<'livetv' | 'movies'>('livetv');
   const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
@@ -1300,12 +1301,12 @@ function PlayerApp() {
     target: 'stage' | 'library' | 'loops' | 'shortcuts' | 'radio' | 'tv' | 'archive' | 'integrations'
   ) => {
     if (target === 'radio' || target === 'tv' || target === 'archive' || target === 'integrations') {
-      setConnectInitialTab(target === 'radio' ? 'radio' : target === 'integrations' ? 'github' : 'tv');
-      setConnectInitialTvSubTab(target === 'archive' ? 'movies' : 'livetv');
+      setActiveDestination(target);
+      setIsConnectOpen(false);
       setSyncError(null);
-      setIsConnectOpen(true);
       return;
     }
+    setActiveDestination(null);
     if (target === 'shortcuts') {
       setIsShortcutsOpen(true);
       return;
@@ -1333,12 +1334,6 @@ function PlayerApp() {
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
       <TopBar
         onNavigate={handleNavigate}
-        onOpenConnect={(tab = 'github', tvSubTab = 'livetv') => {
-          setConnectInitialTab(tab);
-          setConnectInitialTvSubTab(tvSubTab);
-          setSyncError(null);
-          setIsConnectOpen(true);
-        }}
         driveReconnectNeeded={Boolean(driveUser && !driveToken)}
         driveReconnecting={isDriveReconnecting}
         onReconnectDrive={() => void handleQuickReconnectDrive()}
@@ -1382,7 +1377,7 @@ function PlayerApp() {
               : 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-12 lg:pt-6'
           }
         >
-          <div className={isTheaterMode ? 'lg:col-span-4' : 'lg:col-span-8'}>
+          <div className={activeDestination ? 'lg:col-span-12' : isTheaterMode ? 'lg:col-span-4' : 'lg:col-span-8'}>
             <StagePanel
               currentTrack={currentTrack}
               isPlaying={isPlaying}
@@ -1417,7 +1412,7 @@ function PlayerApp() {
             />
 
             {/* Mobile Panel Switcher beneath the Video Stage */}
-            <div className={isTheaterMode ? 'px-3 sm:px-6 lg:hidden' : 'lg:hidden'}>
+            {!activeDestination && <div className={isTheaterMode ? 'px-3 sm:px-6 lg:hidden' : 'lg:hidden'}>
               <div className="mt-3 flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card)] p-1">
                 <button
                   type="button"
@@ -1442,11 +1437,11 @@ function PlayerApp() {
                   Visual Loops ({allVisualLoops.length})
                 </button>
               </div>
-            </div>
+            </div>}
           </div>
 
           <div
-            className={`${mobilePanel !== 'queue' ? 'hidden lg:block' : 'block'} ${
+            className={`${activeDestination ? 'hidden' : mobilePanel !== 'queue' ? 'hidden lg:block' : 'block'} ${
               isTheaterMode
                 ? 'px-3 sm:px-6 lg:px-0 lg:col-start-3 lg:col-span-1 lg:row-start-2'
                 : 'lg:col-start-9 lg:col-span-4 lg:row-start-1 lg:row-span-2'
@@ -1489,7 +1484,7 @@ function PlayerApp() {
           </div>
 
           <div
-            className={`${mobilePanel !== 'loops' ? 'hidden lg:block' : 'block'} ${
+            className={`${activeDestination ? 'hidden' : mobilePanel !== 'loops' ? 'hidden lg:block' : 'block'} ${
               isTheaterMode
                 ? 'px-3 sm:px-6 lg:px-0 lg:col-start-2 lg:col-span-1 lg:row-start-2'
                 : 'lg:col-start-1 lg:col-span-8 lg:row-start-2'
@@ -1514,6 +1509,38 @@ function PlayerApp() {
             />
           </div>
         </div>
+      <GitHubModal
+        isOpen={isConnectOpen || Boolean(activeDestination)}
+        presentation={activeDestination}
+        initialTab={activeDestination
+          ? activeDestination === 'radio' ? 'radio' : activeDestination === 'integrations' ? 'github' : 'tv'
+          : connectInitialTab}
+        initialTvSubTab={activeDestination === 'archive' ? 'movies' : activeDestination === 'tv' ? 'livetv' : connectInitialTvSubTab}
+        onClose={() => {
+          if (activeDestination) setActiveDestination(null);
+          else setIsConnectOpen(false);
+        }}
+        onConnectRepo={handleConnectRepo}
+        onAddDirectAudioUrl={handleAddDirectAudioUrl}
+        onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
+        savedRepos={savedRepos}
+        onRefreshRepo={handleRefreshRepo}
+        onRemoveRepo={handleRemoveRepo}
+        initialToken={githubToken}
+        isSyncing={isSyncing}
+        errorMessage={syncError}
+        driveUser={driveUser}
+        driveToken={driveToken}
+        onDriveSignIn={handleDriveSignIn}
+        onDriveSignOut={handleDriveSignOut}
+        onImportDriveMedia={handleImportDriveMedia}
+        onPickDirectory={handlePickDirectory}
+        onPickDirectoryFallback={handlePickDirectoryFallback}
+        onAddRadioStream={handleAddRadioStream}
+        onWatchTvOrMovie={handleWatchTvOrMovie}
+        onAddCloudStorageUrl={handleAddCloudStorageUrl}
+        onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
+      />
       </main>
 
       <TransportBar
@@ -1549,32 +1576,7 @@ function PlayerApp() {
         }
       />
 
-      <GitHubModal
-        isOpen={isConnectOpen}
-        initialTab={connectInitialTab}
-        initialTvSubTab={connectInitialTvSubTab}
-        onClose={() => setIsConnectOpen(false)}
-        onConnectRepo={handleConnectRepo}
-        onAddDirectAudioUrl={handleAddDirectAudioUrl}
-        onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
-        savedRepos={savedRepos}
-        onRefreshRepo={handleRefreshRepo}
-        onRemoveRepo={handleRemoveRepo}
-        initialToken={githubToken}
-        isSyncing={isSyncing}
-        errorMessage={syncError}
-        driveUser={driveUser}
-        driveToken={driveToken}
-        onDriveSignIn={handleDriveSignIn}
-        onDriveSignOut={handleDriveSignOut}
-        onImportDriveMedia={handleImportDriveMedia}
-        onPickDirectory={handlePickDirectory}
-        onPickDirectoryFallback={handlePickDirectoryFallback}
-        onAddRadioStream={handleAddRadioStream}
-        onWatchTvOrMovie={handleWatchTvOrMovie}
-        onAddCloudStorageUrl={handleAddCloudStorageUrl}
-        onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
-      />
+
 
       <ShortcutsModal
         isOpen={isShortcutsOpen}

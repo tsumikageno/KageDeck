@@ -39,6 +39,8 @@ import {
 } from '../utils/tvAndMovies';
 import { SourceIcon } from './SourceIcon';
 
+export type MediaDestination = 'radio' | 'tv' | 'archive' | 'integrations';
+
 export type SourceModalTab =
   | 'github'
   | 'gdrive'
@@ -68,6 +70,7 @@ interface GitHubModalProps {
   errorMessage: string | null;
   initialTab?: SourceModalTab;
   initialTvSubTab?: 'livetv' | 'movies';
+  presentation?: MediaDestination | null;
   // Google Drive props
   driveUser: User | null;
   driveToken: string | null;
@@ -119,6 +122,7 @@ export function GitHubModal({
   onImportArchiveMusicTracks,
   initialTab = 'github',
   initialTvSubTab = 'livetv',
+  presentation = null,
 }: GitHubModalProps) {
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
 
@@ -129,8 +133,10 @@ export function GitHubModal({
   }, [isOpen, initialTab]);
 
   useEffect(() => {
-    if (isOpen && initialTab === 'tv') setTvSubTab(initialTvSubTab);
-  }, [isOpen, initialTab, initialTvSubTab]);
+    if (isOpen && (initialTab === 'tv' || presentation === 'archive' || presentation === 'tv')) {
+      setTvSubTab(presentation === 'archive' ? 'movies' : initialTvSubTab);
+    }
+  }, [isOpen, initialTab, initialTvSubTab, presentation]);
 
   // GitHub state
   const [repoInput, setRepoInput] = useState('');
@@ -453,7 +459,7 @@ export function GitHubModal({
     }>;
   }> = [
     {
-      heading: 'My Media & Cloud',
+      heading: 'Integrations',
       items: [
         { id: 'github', label: 'GitHub', icon: <SourceIcon source="github" className="h-4 w-4" /> },
         { id: 'gdrive', label: 'Google Drive', icon: <SourceIcon source="gdrive" className="h-4 w-4" /> },
@@ -482,45 +488,63 @@ export function GitHubModal({
   ];
 
   const allTabItems = tabGroups.flatMap((g) => g.items);
+  const visibleTabGroups = presentation === 'integrations' ? [tabGroups[0]] : tabGroups;
+  const visibleTabItems = visibleTabGroups.flatMap((g) => g.items);
+  const pageTitle = presentation === 'radio' ? 'Live Radio'
+    : presentation === 'tv' ? 'Live TV'
+    : presentation === 'archive' ? 'Archive Discoveries'
+    : presentation === 'integrations' ? 'Integrations' : 'Media & Stream Sources';
+  const pageDescription = presentation === 'radio' ? 'Find a station, settle in, and let the sound run.'
+    : presentation === 'tv' ? 'Browse live channels, anime, documentaries, and more.'
+    : presentation === 'archive' ? 'Explore films, animation, documentaries, concerts, and music.'
+    : presentation === 'integrations' ? 'Connect your personal libraries and cloud media.'
+    : 'Connect personal libraries, live radio, TV, movies, and music discoveries.';
 
   return (
     <div
-      role="dialog"
-      aria-modal="true"
+      role={presentation ? undefined : 'dialog'}
+      aria-modal={presentation ? undefined : true}
       aria-labelledby="sources-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-sm"
-      onClick={onClose}
+      className={presentation ? 'w-full' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-sm'}
+      onClick={presentation ? undefined : onClose}
     >
       <div
-        className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]"
+        className={presentation ? 'w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]' : 'flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]'}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
           <div>
             <h2 id="sources-modal-title" className="font-display text-lg font-semibold text-[var(--text)]">
-              Media &amp; Stream Sources
+              {pageTitle}
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Connect personal libraries, live radio, legal TV &amp; movies, or concert &amp; album archives.
+              {pageDescription}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close source dialog"
-            className="rounded-lg p-1.5 text-[var(--muted)] transition-colors hover:bg-black/50 hover:text-[var(--text)] cursor-pointer"
+            aria-label={presentation ? 'Back to Stage' : 'Close source dialog'}
+            className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)] transition-colors hover:bg-black/50 hover:text-[var(--text)] cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            {presentation ? 'Back to Stage' : <X className="h-4 w-4" />}
           </button>
         </div>
 
+        {presentation === 'archive' && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)]/60 px-4 py-3 sm:px-6">
+            <button type="button" onClick={() => setActiveTab('tv')} className={`rounded-lg border px-3 py-2 text-xs font-medium ${activeTab === 'tv' ? 'border-[var(--rose)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)]'}`}>Films &amp; Documentaries</button>
+            <button type="button" onClick={() => setActiveTab('music')} className={`rounded-lg border px-3 py-2 text-xs font-medium ${activeTab === 'music' ? 'border-[var(--rose)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)]'}`}>Music &amp; Concerts</button>
+          </div>
+        )}
+
         {/* Mobile horizontal tabs */}
-        <div
+        {(!presentation || presentation === 'integrations') && <div
           role="tablist"
           aria-label="Media source integrations"
           className="flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 md:hidden"
         >
-          {allTabItems.map((tab) => {
+          {visibleTabItems.map((tab) => {
             const active = activeTab === tab.id;
             return (
               <button
@@ -540,17 +564,17 @@ export function GitHubModal({
               </button>
             );
           })}
-        </div>
+        </div>}
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          {/* Desktop sidebar navigation */}
-          <aside
+          {/* Destination-specific integrations navigation; modal keeps all source tabs. */}
+          {(!presentation || presentation === 'integrations') && <aside
             role="tablist"
             aria-label="Media source integrations"
             aria-orientation="vertical"
             className="hidden md:flex md:w-56 shrink-0 flex-col gap-5 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)]/50 p-3.5"
           >
-            {tabGroups.map((group) => (
+            {visibleTabGroups.map((group) => (
               <div key={group.heading}>
                 <p className="px-2 text-[10px] font-semibold tracking-[0.12em] uppercase text-[var(--muted)]/80">
                   {group.heading}
@@ -579,10 +603,10 @@ export function GitHubModal({
                 </div>
               </div>
             ))}
-          </aside>
+          </aside>}
 
           {/* Right active panel */}
-          <div className="min-w-0 flex-1 overflow-y-auto p-5 sm:p-6">
+          <div className={presentation ? 'min-w-0 flex-1 p-4 sm:p-6' : 'min-w-0 flex-1 overflow-y-auto p-5 sm:p-6'}>
         {/* 1. GitHub Repository */}
         {activeTab === 'github' && (
           <div className="space-y-6">
@@ -1044,7 +1068,7 @@ export function GitHubModal({
         {activeTab === 'tv' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
+              {!presentation && <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
                 <button
                   type="button"
                   onClick={() => setTvSubTab('livetv')}
@@ -1069,7 +1093,7 @@ export function GitHubModal({
                   <Film className="h-3.5 w-3.5" />
                   <span>Archive Discoveries</span>
                 </button>
-              </div>
+              </div>}
               <span className="text-[11px] text-[var(--muted)]">
                 Auto-pauses music &amp; plays on Stage
               </span>
