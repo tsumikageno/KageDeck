@@ -158,7 +158,11 @@ export function VisualLoopsPanel({
         {visualLoops.map((item) => {
           const isSelected = item.id === activeVisual.id;
           const canDelete =
-            Boolean(item.localDbKey) || item.source === 'url' || item.source === 'cloud';
+            Boolean(item.localDbKey) ||
+            item.source === 'url' ||
+            item.source === 'cloud' ||
+            item.source === 'gdrive' ||
+            item.source === 'folder';
           const requiresAuthThumb = item.source === 'gdrive' || Boolean(item.isPrivateRepo);
 
           return (

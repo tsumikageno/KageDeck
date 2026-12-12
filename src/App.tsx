@@ -1156,10 +1156,34 @@ function PlayerApp() {
   const handleDeleteCustomVisual = (id: string) => {
     setCustomUrlVideos((prev) => prev.filter((v) => v.id !== id));
     setCloudVideos((prev) => prev.filter((v) => v.id !== id));
+    setDriveVideos((prev) => prev.filter((v) => v.id !== id));
+    setFolderVideos((prev) => prev.filter((v) => v.id !== id));
     setLocalDbVideos((prev) => prev.filter((v) => v.id !== id));
     void deleteLocalVideoLoop(id);
     if (activeVisualId === id) {
       setActiveVisualId(defaultVisual.id);
+    }
+  };
+
+  const handleRemoveTrack = (trackId: string) => {
+    setDriveTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setFolderTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setCloudTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setRadioTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setDirectTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setLocalSessionTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setFavoriteIds((prev) => {
+      if (!prev.has(trackId)) return prev;
+      const next = new Set(prev);
+      next.delete(trackId);
+      return next;
+    });
+    if (currentTrack?.id === trackId) {
+      audioEngine.pause();
+      const remaining = allTracks.filter((t) => t.id !== trackId);
+      setCurrentTrackId(remaining[0]?.id || null);
+      setCurrentTime(0);
+      setDuration(0);
     }
   };
 
@@ -1324,6 +1348,7 @@ function PlayerApp() {
                 }
               }}
               onToggleFavorite={handleToggleFavorite}
+              onRemoveTrack={handleRemoveTrack}
               savedRepos={savedRepos}
               onQuickConnectRepo={(input) =>
                 handleConnectRepo({

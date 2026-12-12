@@ -6,6 +6,7 @@ import {
   RefreshCw,
   Search,
   Star,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import type { AudioTrack, SavedGitHubRepo, TrackSource } from '../types/media';
@@ -20,6 +21,7 @@ interface LibraryPanelProps {
   favoriteIds: Set<string>;
   onSelectTrack: (track: AudioTrack) => void;
   onToggleFavorite: (trackId: string) => void;
+  onRemoveTrack?: (trackId: string) => void;
   savedRepos: SavedGitHubRepo[];
   onQuickConnectRepo: (repoInput: string) => Promise<void>;
   onRefreshAllRepos: () => Promise<void>;
@@ -43,6 +45,7 @@ export function LibraryPanel({
   favoriteIds,
   onSelectTrack,
   onToggleFavorite,
+  onRemoveTrack,
   savedRepos,
   onQuickConnectRepo,
   onRefreshAllRepos,
@@ -366,18 +369,32 @@ export function LibraryPanel({
                     </div>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onToggleFavorite(track.id)}
-                    aria-label={isFav ? `Remove ${track.title} from saved` : `Save ${track.title}`}
-                    className={`rounded-md p-1.5 transition-colors cursor-pointer ${
-                      isFav
-                        ? 'text-[var(--rose)] hover:text-[var(--pink)]'
-                        : 'text-[var(--muted)] opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:text-[var(--text)]'
-                    }`}
-                  >
-                    <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onToggleFavorite(track.id)}
+                      aria-label={isFav ? `Remove ${track.title} from saved` : `Save ${track.title}`}
+                      className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+                        isFav
+                          ? 'text-[var(--rose)] hover:text-[var(--pink)]'
+                          : 'text-[var(--muted)] opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <Star className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
+                    </button>
+
+                    {onRemoveTrack && !track.id.startsWith('dir:') && !track.repoId && (
+                      <button
+                        type="button"
+                        onClick={() => onRemoveTrack(track.id)}
+                        title="Remove from KageDeck"
+                        aria-label={`Remove ${track.title} from KageDeck`}
+                        className="rounded-md p-1.5 text-[var(--muted)] opacity-75 transition-colors sm:opacity-0 sm:group-hover:opacity-100 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}
