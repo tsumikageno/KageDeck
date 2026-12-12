@@ -326,14 +326,21 @@ export function scanDirectoryFileList(files: FileList): {
 }
 
 export function detectCloudProvider(rawUrl: string): CloudProvider {
-  const lower = rawUrl.toLowerCase();
-  if (lower.includes('dropbox.com') || lower.includes('dropboxusercontent.com')) {
+  let hostname = rawUrl.trim().toLowerCase();
+  try {
+    hostname = new URL(rawUrl).hostname.toLowerCase();
+  } catch {
+    // Accept a hostname as well as a full URL for internal callers.
+  }
+  if (hostname === 'dropbox.com' || hostname.endsWith('.dropbox.com') ||
+      hostname === 'dropboxusercontent.com' || hostname.endsWith('.dropboxusercontent.com')) {
     return 'dropbox';
   }
-  if (lower.includes('.r2.dev') || lower.includes('r2.cloudflarestorage.com')) {
+  if (hostname.endsWith('.r2.dev') || hostname === 'r2.cloudflarestorage.com' ||
+      hostname.endsWith('.r2.cloudflarestorage.com')) {
     return 'r2';
   }
-  if (lower.includes('s3.') || lower.includes('amazonaws.com')) {
+  if (hostname === 'amazonaws.com' || hostname.endsWith('.amazonaws.com')) {
     return 's3';
   }
   return 'cloud';
@@ -344,15 +351,7 @@ export function normalizeCloudMediaUrl(rawUrl: string): {
   provider: CloudProvider;
 } {
   const parsed = validateHttpUrl(rawUrl);
-  const hostname = parsed.hostname.toLowerCase();
-  const supported =
-    hostname === 'dropbox.com' || hostname.endsWith('.dropbox.com') ||
-    hostname === 'dropboxusercontent.com' || hostname.endsWith('.dropboxusercontent.com') ||
-    hostname.endsWith('.r2.dev') || hostname === 'r2.cloudflarestorage.com' ||
-    hostname.endsWith('.r2.cloudflarestorage.com') || hostname === 'amazonaws.com' ||
-    hostname.endsWith('.amazonaws.com');
-  if (!supported) throw new Error('Use a Dropbox, Cloudflare R2, or Amazon S3 HTTPS link.');
-  const provider = detectCloudProvider(hostname);
+  const provider = detectCloudProvider(parsed.hostname);
   if (provider === 'dropbox') {
     parsed.searchParams.delete('dl');
     parsed.searchParams.set('raw', '1');
@@ -417,6 +416,12 @@ export async function loadCloudStorageUrl(
     };
   }
 
+  // Only known S3-compatible endpoints can be treated as bucket listings.
+  // Other hosts are accepted for direct media files, but arbitrary pages are not crawled.
+  if (provider !== 's3' && provider !== 'r2') {
+    throw new Error('This link is not a direct supported media file. Paste a direct HTTPS audio, video, or GIF URL. Website page links must expose a direct media URL to play here.');
+  }
+
   // Otherwise try public S3 / R2 XML bucket listing
   const bucketUrl = new URL(normalizedUrl);
   if (!bucketUrl.searchParams.has('list-type')) {
@@ -426,7 +431,7 @@ export async function loadCloudStorageUrl(
   const res = await fetch(bucketUrl.toString());
   if (!res.ok) {
     throw new Error(
-      `Could not list bucket (${res.status}). Paste a direct file URL or enable public S3/R2 listing with CORS.`
+      `Could not list this public bucket (${res.status}). Paste a direct media file URL, or enable public bucket listing and CORS.`
     );
   }
 
@@ -436,7 +441,7 @@ export async function loadCloudStorageUrl(
 
   if (contents.length === 0) {
     throw new Error(
-      'No media files found. Paste a direct Dropbox/R2/S3 file link (.mp3, .mp4, etc.) or a public S3/R2 bucket URL.'
+      'No supported media files found. Paste a direct public audio, video, or GIF URL, or a listable public S3/R2 bucket URL.'
     );
   }
 
@@ -491,7 +496,7 @@ export async function loadCloudStorageUrl(
   }
 
   if (tracks.length === 0 && videos.length === 0) {
-    throw new Error('Bucket connected, but no supported audio or video files were found.');
+    throw new Error('The public bucket is reachable, but it contains no supported audio, video, or GIF files.');
   }
 
   return { tracks, videos };
