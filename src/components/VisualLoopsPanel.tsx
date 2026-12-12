@@ -10,8 +10,6 @@ interface VisualLoopsPanelProps {
   onAddVideoUrl: (url: string, title?: string) => void;
   onUploadLocalVideo: (file: File) => void;
   onDeleteCustomVisual: (id: string) => void;
-  videoSpeed: number;
-  onChangeVideoSpeed: (rate: number) => void;
   loopsSectionRef: React.RefObject<HTMLDivElement | null>;
 }
 
@@ -22,8 +20,6 @@ export function VisualLoopsPanel({
   onAddVideoUrl,
   onUploadLocalVideo,
   onDeleteCustomVisual,
-  videoSpeed,
-  onChangeVideoSpeed,
   loopsSectionRef,
 }: VisualLoopsPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -59,28 +55,6 @@ export function VisualLoopsPanel({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {(activeVisual.kind === 'video' || activeVisual.kind === 'gif') && (
-            <div
-              role="group"
-              aria-label="Loop playback speed"
-              className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-0.5"
-            >
-              {[0.5, 0.75, 1, 1.25].map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => onChangeVideoSpeed(rate)}
-                  className={`rounded-md px-2 py-1 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    videoSpeed === rate
-                      ? 'bg-[var(--card)] text-[var(--pink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {rate}×
-                </button>
-              ))}
-            </div>
-          )}
 
           <button
             type="button"

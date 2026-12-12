@@ -1244,6 +1244,48 @@ function PlayerApp() {
     }
   };
 
+  const savedStreamsCount =
+    radioTracks.length +
+    cloudTracks.length +
+    cloudVideos.length +
+    directTracks.length +
+    customUrlVideos.length;
+
+  const handleResetVisualDefaults = () => {
+    setVisualizerStyle('horizon');
+    setColorFilter('kage');
+    setFilterIntensity(0.85);
+    setFilterPulse(true);
+    setVisualizerOpacity(0.85);
+    setLowPowerFps(false);
+    setVideoSpeed(1);
+  };
+
+  const handleClearSavedStreams = () => {
+    setRadioTracks([]);
+    setCloudTracks([]);
+    setCloudVideos([]);
+    setDirectTracks([]);
+    setCustomUrlVideos([]);
+
+    const streamSources = new Set(['radio', 'cloud', 'url']);
+    if (currentTrack && streamSources.has(currentTrack.source)) {
+      audioEngine.pause();
+      const remaining = allTracks.filter((t) => !streamSources.has(t.source));
+      setCurrentTrackId(remaining[0]?.id || null);
+      setCurrentTime(0);
+      setDuration(0);
+    }
+
+    if (
+      activeVisual.source === 'url' ||
+      activeVisual.source === 'cloud'
+    ) {
+      setActiveVisualId(defaultVisual.id);
+      setVideoMuted(true);
+    }
+  };
+
   const handleToggleFavorite = (trackId: string) => {
     setFavoriteIds((prev) => {
       const next = new Set(prev);
@@ -1358,6 +1400,9 @@ function PlayerApp() {
               onToggleVideoMute={handleToggleVideoMute}
               videoVolume={videoVolume}
               onChangeVideoVolume={setVideoVolume}
+              savedStreamsCount={savedStreamsCount}
+              onResetVisualDefaults={handleResetVisualDefaults}
+              onClearSavedStreams={handleClearSavedStreams}
             />
 
             {/* Mobile Panel Switcher beneath the Video Stage */}
@@ -1454,8 +1499,6 @@ function PlayerApp() {
               onAddVideoUrl={handleAddVideoUrl}
               onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
               onDeleteCustomVisual={handleDeleteCustomVisual}
-              videoSpeed={videoSpeed}
-              onChangeVideoSpeed={setVideoSpeed}
               loopsSectionRef={loopsSectionRef}
             />
           </div>

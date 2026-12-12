@@ -10,13 +10,16 @@ import {
   Pause,
   Play,
   RectangleHorizontal,
+  RotateCcw,
   SlidersHorizontal,
   Smartphone,
   Sparkles,
   Subtitles,
+  Trash2,
   Tv,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { loadSubtitleFileAsVttUrl } from '../utils/subtitles';
 import type {
@@ -64,6 +67,9 @@ interface StagePanelProps {
   onToggleVideoMute: () => void;
   videoVolume: number;
   onChangeVideoVolume: (volume: number) => void;
+  savedStreamsCount: number;
+  onResetVisualDefaults: () => void;
+  onClearSavedStreams: () => void;
 }
 
 const VISUALIZER_OPTIONS: Array<{ id: VisualizerStyle; label: string }> = [
@@ -208,6 +214,9 @@ export function StagePanel({
   onToggleVideoMute,
   videoVolume,
   onChangeVideoVolume,
+  savedStreamsCount,
+  onResetVisualDefaults,
+  onClearSavedStreams,
 }: StagePanelProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -215,14 +224,14 @@ export function StagePanel({
   const hlsRef = useRef<Hls | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const pulseGlowRef = useRef<HTMLDivElement | null>(null);
-  const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isCssFullscreenFallback, setIsCssFullscreenFallback] = useState(false);
   const [stageViewMode, setStageViewMode] = useState<StageViewMode>(readSavedViewMode);
   const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
-  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [confirmClearStreams, setConfirmClearStreams] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
   const [videoError, setVideoError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
@@ -509,9 +518,9 @@ export function StagePanel({
     return () => document.removeEventListener('fullscreenchange', onFsChange);
   }, []);
 
-  // Auto-hide controls in fullscreen after idle (kept visible while adjusting filter menu)
+  // Auto-hide controls in fullscreen after idle (kept visible while settings drawer is open)
   useEffect(() => {
-    if (!inFullscreen || filterMenuOpen) {
+    if (!inFullscreen || settingsOpen) {
       setIdleHidden(false);
       return;
     }
@@ -530,26 +539,22 @@ export function StagePanel({
       window.removeEventListener('touchstart', wake);
       window.removeEventListener('keydown', wake);
     };
-  }, [inFullscreen, filterMenuOpen]);
+  }, [inFullscreen, settingsOpen]);
 
-  // Close desktop filter popover on outside click or Escape
+  // Close Stage Settings drawer on Escape and reset two-step clear confirmation
   useEffect(() => {
-    if (!filterMenuOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      if (filterMenuRef.current && !filterMenuRef.current.contains(e.target as Node)) {
-        setFilterMenuOpen(false);
-      }
-    };
+    if (!settingsOpen) {
+      setConfirmClearStreams(false);
+      return;
+    }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setFilterMenuOpen(false);
+      if (e.key === 'Escape') setSettingsOpen(false);
     };
-    document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKey);
     };
-  }, [filterMenuOpen]);
+  }, [settingsOpen]);
 
   // Audio-reactive filter pulse (GPU compositor opacity + scale only, zero React re-renders)
   useEffect(() => {
@@ -992,9 +997,9 @@ export function StagePanel({
             className="pointer-events-none absolute inset-0 opacity-0 mix-blend-screen transition-none bg-[radial-gradient(circle_at_50%_46%,rgba(255,234,242,0.14)_0%,rgba(232,184,196,0.06)_52%,rgba(232,184,196,0.34)_100%)]"
           />
 
-          {/* Audio-Reactive Canvas Visualizer Overlay (auto-adapts to frame dimensions) */}
+          {/* Audio-Reactive Canvas Visualizer Overlay (auto-paused in Cinema Watch Mode) */}
           <VisualizerCanvas
-            styleMode={visualizerStyle}
+            styleMode={isWatchMode ? 'off' : visualizerStyle}
             isPlaying={isPlaying}
             opacity={visualizerOpacity}
             lowPowerFps={lowPowerFps}
@@ -1051,60 +1056,23 @@ export function StagePanel({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <div
-              role="group"
-              aria-label="Stage view mode"
-              onClick={(e) => e.stopPropagation()}
-              className="flex items-center rounded-md border border-[var(--border)] bg-black/70 p-0.5 backdrop-blur-sm shrink-0"
-            >
-              {(
-                [
-                  { id: 'auto', label: 'Auto' },
-                  { id: 'mobile', label: 'Mobile' },
-                  { id: 'web', label: 'Web' },
-                ] as const
-              ).map((mode) => {
-                const isActive = stageViewMode === mode.id;
-                return (
-                  <button
-                    key={mode.id}
-                    type="button"
-                    onClick={() => handleChangeViewMode(mode.id)}
-                    title={
-                      mode.id === 'auto'
-                        ? 'Auto-adapt frame and visualizer to loaded video size'
-                        : mode.id === 'mobile'
-                        ? 'Force vertical 9:16 mobile view'
-                        : 'Force widescreen 16:9 web view'
-                    }
-                    className={`flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'bg-[var(--pink)] text-black'
-                        : 'text-[var(--muted)] hover:text-[var(--text)]'
-                    }`}
-                  >
-                    {mode.id === 'mobile' && <Smartphone className="hidden h-3 w-3 sm:inline" />}
-                    {mode.id === 'web' && <Monitor className="hidden h-3 w-3 sm:inline" />}
-                    <span>{mode.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onToggleLowPowerFps();
+                setSettingsOpen((open) => !open);
               }}
-              title="Cap visualizer canvas at 30 FPS while gaming"
-              className={`rounded-md border px-2.5 py-1.5 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                lowPowerFps
-                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
-                  : 'border-[var(--border)] bg-black/65 text-[var(--muted)] hover:border-[var(--rose)]/70 hover:text-[var(--text)]'
+              aria-expanded={settingsOpen}
+              aria-label="Open stage settings"
+              title="Stage Settings (Visuals, Color Filter, Framing, Speed)"
+              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium backdrop-blur-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                settingsOpen
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/20 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-black/70 text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)]'
               }`}
             >
-              {lowPowerFps ? '30 FPS' : '60 FPS'}
+              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--pink)]" />
+              <span className="hidden sm:inline">Settings</span>
             </button>
 
             <button
@@ -1387,39 +1355,132 @@ export function StagePanel({
               )}
             </div>
 
-          {/* Visualizer Engine Switcher, Color Filter Popover & Opacity (Desktop/Tablet overlay; rendered below video on mobile) */}
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="hidden flex-wrap items-center gap-2 sm:flex sm:justify-end"
-          >
-            {/* Color Filter Popover */}
-            <div ref={filterMenuRef} className="relative">
-              <button
-                type="button"
-                onClick={() => setFilterMenuOpen((open) => !open)}
-                aria-expanded={filterMenuOpen}
-                aria-label="Stage color filter options"
-                className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  filterMenuOpen || colorFilter !== 'raw'
-                    ? 'border-[var(--rose)]/70 bg-black/75 text-[var(--pink)] hover:border-[var(--rose)]'
-                    : 'border-[var(--border)] bg-black/70 text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--rose)]" />
-                <span>{activeFilterMeta.shortLabel}</span>
-                {colorFilter !== 'raw' && (
-                  <span className="font-mono text-[11px] tabular-nums text-[var(--muted)]">
-                    {Math.round(clampedIntensity * 100)}%
-                  </span>
-                )}
-              </button>
+          {/* Quiet active preset readout on desktop when Stage is playing music (replaces HUD control clutter) */}
+          {!isWatchMode && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSettingsOpen(true);
+              }}
+              className="hidden sm:flex items-center gap-2 self-end rounded-lg border border-[var(--border)]/80 bg-black/60 px-3 py-1.5 text-[11px] text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--text)] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>{VISUALIZER_OPTIONS.find((v) => v.id === visualizerStyle)?.label || 'Horizon'}</span>
+              <span aria-hidden="true">·</span>
+              <span>{activeFilterMeta.shortLabel}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono">{lowPowerFps ? '30 FPS' : '60 FPS'}</span>
+            </button>
+          )}
+          </div>
+        </div>
 
-              {filterMenuOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Stage color filter settings"
-                  className="absolute right-0 bottom-full z-40 mb-2 w-72 rounded-xl border border-[var(--border)] bg-[var(--card)]/95 p-3.5 shadow-2xl backdrop-blur-md"
+        {/* Unified Stage Settings Sheet / Drawer (works on Desktop, Mobile, Theater & Fullscreen) */}
+        {settingsOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="stage-settings-title"
+            onClick={(e) => {
+              e.stopPropagation();
+              setSettingsOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-end justify-center bg-black/65 backdrop-blur-[2px] sm:items-center sm:justify-end sm:p-5"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[var(--border)] bg-[var(--card)]/95 shadow-2xl backdrop-blur-md sm:max-h-[88dvh] sm:w-[380px] sm:rounded-xl"
+            >
+              {/* Mobile drag affordance */}
+              <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden" />
+
+              <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5">
+                <div>
+                  <h3
+                    id="stage-settings-title"
+                    className="font-display text-sm font-semibold text-[var(--text)]"
+                  >
+                    Stage Settings
+                  </h3>
+                  <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                    Visualizers, color grading, framing &amp; stream preferences
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSettingsOpen(false)}
+                  aria-label="Close stage settings"
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-black/40 hover:text-[var(--text)] cursor-pointer"
                 >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+                {/* 1. Visualizer */}
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--text)]">Visualizer</span>
+                    {isWatchMode ? (
+                      <span className="text-[11px] text-[var(--muted)]">
+                        Auto-paused in Watch Mode
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={onToggleLowPowerFps}
+                        className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+                          lowPowerFps
+                            ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        {lowPowerFps ? '30 FPS Eco' : '60 FPS Smooth'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {VISUALIZER_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onChangeVisualizerStyle(opt.id)}
+                        className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                          visualizerStyle === opt.id
+                            ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]/85 hover:border-[var(--rose)]/50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {visualizerStyle !== 'off' && (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-[var(--muted)]">Overlay Opacity</span>
+                        <span className="font-mono tabular-nums text-[var(--pink)]">
+                          {Math.round(visualizerOpacity * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.2}
+                        max={1}
+                        step={0.05}
+                        value={visualizerOpacity}
+                        onChange={(e) => onChangeVisualizerOpacity(parseFloat(e.target.value))}
+                        aria-label="Visualizer overlay opacity"
+                        className="kuro-slider w-full"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. Stage Color Filter */}
+                <div className="space-y-3 border-t border-[var(--border)] pt-4">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[var(--text)]">
                       Stage Color Filter
@@ -1429,8 +1490,7 @@ export function StagePanel({
                       onClick={onToggleFilterPulse}
                       disabled={colorFilter === 'raw'}
                       aria-pressed={filterPulse && colorFilter !== 'raw'}
-                      title="Pulse subtle rose glow with audio bass"
-                      className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                      className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                         filterPulse && colorFilter !== 'raw'
                           ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                           : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -1441,214 +1501,152 @@ export function StagePanel({
                     </button>
                   </div>
 
-                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
-                    {FILTER_OPTIONS.map((opt) => {
-                      const isActive = colorFilter === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          title={opt.title}
-                          onClick={() => onChangeColorFilter(opt.id)}
-                          className={`rounded-lg border px-2.5 py-1.5 text-left text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                            opt.id === 'raw' ? 'col-span-2 text-center' : ''
-                          } ${
-                            isActive
-                              ? 'border-[var(--rose)] bg-[var(--rose)] text-black'
-                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]/85 hover:border-[var(--rose)]/50 hover:text-[var(--pink)]'
-                          }`}
-                        >
-                          {opt.label}
-                        </button>
-                      );
-                    })}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {FILTER_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        title={opt.title}
+                        onClick={() => onChangeColorFilter(opt.id)}
+                        className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                          opt.id === 'raw' ? 'col-span-2' : ''
+                        } ${
+                          colorFilter === opt.id
+                            ? 'border-[var(--rose)] bg-[var(--rose)] text-black'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]/85 hover:border-[var(--rose)]/50'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-3">
-                    <span className="text-[11px] text-[var(--muted)]">Filter Strength</span>
-                    <span className="font-mono text-[11px] tabular-nums text-[var(--pink)]">
-                      {colorFilter === 'raw' ? 'Off' : `${Math.round(clampedIntensity * 100)}%`}
-                    </span>
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-[var(--muted)]">Filter Strength</span>
+                      <span className="font-mono tabular-nums text-[var(--pink)]">
+                        {colorFilter === 'raw' ? 'Off' : `${Math.round(clampedIntensity * 100)}%`}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      disabled={colorFilter === 'raw'}
+                      value={clampedIntensity}
+                      onChange={(e) => onChangeFilterIntensity(parseFloat(e.target.value))}
+                      aria-label="Filter strength"
+                      className="kuro-slider w-full disabled:opacity-40"
+                    />
                   </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={1}
-                    step={0.05}
-                    disabled={colorFilter === 'raw'}
-                    value={clampedIntensity}
-                    onChange={(e) => onChangeFilterIntensity(parseFloat(e.target.value))}
-                    aria-label="Filter strength"
-                    className="kuro-slider mt-1.5 w-full disabled:opacity-40"
-                  />
                 </div>
-              )}
-            </div>
 
-            <div
-              role="group"
-              aria-label="Visualizer style"
-              className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-black/70 p-1 backdrop-blur-sm"
-            >
-              {VISUALIZER_OPTIONS.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => onChangeVisualizerStyle(opt.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    visualizerStyle === opt.id
-                      ? 'bg-[var(--pink)] text-black'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
+                {/* 3. Framing & Playback Speed */}
+                <div className="space-y-3 border-t border-[var(--border)] pt-4">
+                  <span className="block text-xs font-semibold text-[var(--text)]">
+                    Stage Framing
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Stage view mode"
+                    className="grid grid-cols-3 gap-1.5"
+                  >
+                    {(
+                      [
+                        { id: 'auto', label: 'Auto' },
+                        { id: 'mobile', label: 'Mobile' },
+                        { id: 'web', label: 'Web' },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => handleChangeViewMode(mode.id)}
+                        className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                          stageViewMode === mode.id
+                            ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
+                            : 'border-[var(--border)] bg-[var(--bg)] text-[var(--text)]/85 hover:border-[var(--rose)]/50'
+                        }`}
+                      >
+                        {mode.id === 'mobile' && <Smartphone className="h-3.5 w-3.5" />}
+                        {mode.id === 'web' && <Monitor className="h-3.5 w-3.5" />}
+                        <span>{mode.label}</span>
+                      </button>
+                    ))}
+                  </div>
 
-            {visualizerStyle !== 'off' && (
-              <label className="flex items-center gap-2 rounded-lg border border-[var(--border)] bg-black/70 px-2.5 py-1.5 text-[11px] text-[var(--text)]/85 backdrop-blur-sm">
-                <span className="whitespace-nowrap">Overlay</span>
-                <input
-                  type="range"
-                  min={0.2}
-                  max={1}
-                  step={0.05}
-                  value={visualizerOpacity}
-                  onChange={(e) => onChangeVisualizerOpacity(parseFloat(e.target.value))}
-                  aria-label="Visualizer overlay opacity"
-                  className="kuro-slider w-16"
-                />
-              </label>
-            )}
-          </div>
-          </div>
-        </div>
-      </div>
+                  {(activeVisual.kind === 'video' || activeVisual.kind === 'gif') &&
+                    !activeVisual.isLiveStream && (
+                      <div className="space-y-2 pt-1">
+                        <span className="block text-[11px] text-[var(--muted)]">
+                          Playback Speed
+                        </span>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[0.5, 0.75, 1, 1.25].map((rate) => (
+                            <button
+                              key={rate}
+                              type="button"
+                              onClick={() => onChangeVideoSpeed(rate)}
+                              className={`min-h-[36px] rounded-lg border px-2 py-1 font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
+                                videoSpeed === rate
+                                  ? 'border-[var(--rose)] bg-[var(--rose)]/20 text-[var(--pink)]'
+                                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                              }`}
+                            >
+                              {rate}×
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                </div>
 
-      {/* Dedicated Mobile Visualizer & Filter Controls Strip (keeps mobile video frame unobstructed) */}
-      <div className="flex flex-col gap-2 sm:hidden">
-        <div
-          role="group"
-          aria-label="Mobile visualizer style"
-          className="flex items-center gap-1 overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--card)] p-1"
-        >
-          {VISUALIZER_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onChangeVisualizerStyle(opt.id)}
-              className={`flex-1 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                visualizerStyle === opt.id
-                  ? 'bg-[var(--pink)] text-black'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+                {/* 4. Reset & Saved Streams */}
+                <div className="space-y-2 border-t border-[var(--border)] pt-4">
+                  <span className="block text-xs font-semibold text-[var(--text)]">
+                    Preferences &amp; Cache
+                  </span>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleChangeViewMode('auto');
+                        onResetVisualDefaults();
+                      }}
+                      className="flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Reset Visuals</span>
+                    </button>
 
-        <div className="flex flex-col gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] p-2 text-xs text-[var(--text)]">
-          <div
-            role="group"
-            aria-label="Mobile stage color filter"
-            className="flex items-center gap-1 overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5"
-          >
-            {FILTER_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                title={opt.title}
-                onClick={() => onChangeColorFilter(opt.id)}
-                className={`flex-1 rounded px-2 py-1.5 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  colorFilter === opt.id
-                    ? 'bg-[var(--rose)] text-black'
-                    : 'text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                {opt.shortLabel}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-            {colorFilter !== 'raw' && (
-              <div className="flex flex-1 items-center gap-2 min-w-[140px]">
-                <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">Strength</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={clampedIntensity}
-                  onChange={(e) => onChangeFilterIntensity(parseFloat(e.target.value))}
-                  aria-label="Mobile filter strength"
-                  className="kuro-slider flex-1 max-w-[120px]"
-                />
-                <span className="font-mono text-[11px] tabular-nums text-[var(--pink)]">
-                  {Math.round(clampedIntensity * 100)}%
-                </span>
+                    <button
+                      type="button"
+                      disabled={savedStreamsCount === 0}
+                      onClick={() => {
+                        if (!confirmClearStreams) {
+                          setConfirmClearStreams(true);
+                          return;
+                        }
+                        onClearSavedStreams();
+                        setConfirmClearStreams(false);
+                      }}
+                      className={`flex min-h-[40px] items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                        confirmClearStreams
+                          ? 'border-red-500/70 bg-red-500/20 text-red-200'
+                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:border-red-500/40 hover:text-red-300'
+                      }`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>
+                        {confirmClearStreams
+                          ? 'Confirm Clear'
+                          : `Clear Streams (${savedStreamsCount})`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
               </div>
-            )}
-
-            <button
-              type="button"
-              onClick={onToggleFilterPulse}
-              disabled={colorFilter === 'raw'}
-              aria-pressed={filterPulse && colorFilter !== 'raw'}
-              className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-40 ${
-                filterPulse && colorFilter !== 'raw'
-                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
-                  : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)]'
-              }`}
-            >
-              <Activity className="h-3 w-3" />
-              <span>Pulse</span>
-            </button>
-          </div>
-
-          {visualizerStyle !== 'off' && (
-            <div className="flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 px-0.5">
-              <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">
-                Visualizer Overlay
-              </span>
-              <input
-                type="range"
-                min={0.2}
-                max={1}
-                step={0.05}
-                value={visualizerOpacity}
-                onChange={(e) => onChangeVisualizerOpacity(parseFloat(e.target.value))}
-                aria-label="Visualizer overlay opacity"
-                className="kuro-slider flex-1 max-w-[160px]"
-              />
-            </div>
-          )}
-        </div>
-
-        {(activeVisual.kind === 'video' || activeVisual.kind === 'gif') && (
-          <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-2.5 py-1.5 text-xs text-[var(--text)]">
-            <span className="whitespace-nowrap text-[11px] text-[var(--muted)]">Loop Speed</span>
-            <div
-              role="group"
-              aria-label="Mobile loop playback speed"
-              className="flex items-center gap-0.5 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 shrink-0"
-            >
-              {[0.5, 0.75, 1, 1.25].map((rate) => (
-                <button
-                  key={rate}
-                  type="button"
-                  onClick={() => onChangeVideoSpeed(rate)}
-                  className={`rounded px-2 py-1 font-mono text-[11px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    videoSpeed === rate
-                      ? 'bg-[var(--card)] text-[var(--pink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  {rate}×
-                </button>
-              ))}
             </div>
           </div>
         )}
