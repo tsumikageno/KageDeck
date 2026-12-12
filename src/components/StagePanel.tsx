@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import {
   Activity,
@@ -234,9 +234,9 @@ export function StagePanel({
   const [stageViewMode, setStageViewMode] = useState<StageViewMode>(readSavedViewMode);
   const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
-  const [hudActivity, setHudActivity] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [videoSoundOpen, setVideoSoundOpen] = useState(false);
+  const hudTimerRef = useRef<number | null>(null);
   const [confirmClearStreams, setConfirmClearStreams] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
   const [videoError, setVideoError] = useState<string | null>(null);
@@ -265,6 +265,42 @@ export function StagePanel({
     (activeVisual.kind === 'video' ? videoBuffering : assetLoading);
 
   const inFullscreen = isFullscreen || isCssFullscreenFallback;
+  const hudPaused = settingsOpen || videoSoundOpen || Boolean(videoError) || imgFailed;
+  const hudPausedRef = useRef(hudPaused);
+  hudPausedRef.current = hudPaused;
+
+  const clearHudTimer = useCallback(() => {
+    if (hudTimerRef.current !== null) {
+      window.clearTimeout(hudTimerRef.current);
+      hudTimerRef.current = null;
+    }
+  }, []);
+
+  const scheduleHudHide = useCallback(
+    (delayMs = 2800) => {
+      clearHudTimer();
+      if (hudPausedRef.current) return;
+      hudTimerRef.current = window.setTimeout(() => {
+        hudTimerRef.current = null;
+        if (!hudPausedRef.current) {
+          setIdleHidden(true);
+        }
+      }, delayMs);
+    },
+    [clearHudTimer]
+  );
+
+  const wakeHud = useCallback(() => {
+    setIdleHidden(false);
+    scheduleHudHide();
+  }, [scheduleHudHide]);
+
+  const hideHudNow = useCallback(() => {
+    clearHudTimer();
+    if (!hudPausedRef.current) {
+      setIdleHidden(true);
+    }
+  }, [clearHudTimer]);
   const isPortraitSource = videoDims ? videoDims.height > videoDims.width : false;
   const effectivePortrait =
     stageViewMode === 'mobile' || (stageViewMode === 'auto' && isPortraitSource);
@@ -524,32 +560,37 @@ export function StagePanel({
     const onFsChange = () => {
       const active = document.fullscreenElement === stageRef.current;
       setIsFullscreen(active);
-      if (!active) setIdleHidden(false);
+      wakeHud();
     };
     document.addEventListener('fullscreenchange', onFsChange);
     return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+  }, [wakeHud]);
 
-  // Auto-hide controls in fullscreen after idle (kept visible while settings drawer is open)
+  // Auto-hide controls after inactivity in Standard, Theater, and Fullscreen views
+  // (kept visible whenever a Stage menu/popover is open or an error banner is shown)
   useEffect(() => {
-    if (!inFullscreen || settingsOpen) {
+    if (hudPaused) {
+      clearHudTimer();
       setIdleHidden(false);
       return;
     }
-    let timer = window.setTimeout(() => setIdleHidden(true), 2800);
-    const wake = () => {
-      setIdleHidden(false);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setIdleHidden(true), 2800);
-    };
-    window.addEventListener('mousemove', wake);
-    window.addEventListener('keydown', wake);
+    wakeHud();
     return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('mousemove', wake);
-      window.removeEventListener('keydown', wake);
+      clearHudTimer();
     };
-  }, [inFullscreen, settingsOpen, hudActivity]);
+  }, [hudPaused, inFullscreen, isTheaterMode, activeVisual.id, wakeHud, clearHudTimer]);
+
+  // Wake HUD on global mouse/keyboard activity while in Fullscreen
+  useEffect(() => {
+    if (!inFullscreen || hudPaused) return;
+    const onWindowWake = () => wakeHud();
+    window.addEventListener('mousemove', onWindowWake);
+    window.addEventListener('keydown', onWindowWake);
+    return () => {
+      window.removeEventListener('mousemove', onWindowWake);
+      window.removeEventListener('keydown', onWindowWake);
+    };
+  }, [inFullscreen, hudPaused, wakeHud]);
 
   // Close Stage Settings drawer on Escape and reset two-step clear confirmation
   useEffect(() => {
@@ -710,6 +751,7 @@ export function StagePanel({
   };
 
   const handleSeekVideo = (sec: number) => {
+    wakeHud();
     const el = videoRef.current;
     if (!el || activeVisual.isLiveStream) return;
     el.currentTime = sec;
@@ -721,23 +763,48 @@ export function StagePanel({
       {/* Looping Visual & Visualizer Stage (Default, Theater Mode, or Fullscreen) */}
       <div
         ref={stageRef}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'touch') {
+            wakeHud();
+          }
+        }}
+        onPointerMove={(e) => {
+          if (e.pointerType !== 'touch') {
+            wakeHud();
+          }
+        }}
+        onPointerLeave={(e) => {
+          if (e.pointerType !== 'touch') {
+            hideHudNow();
+          }
+        }}
+        onFocusCapture={() => wakeHud()}
         onClick={(e) => {
-          // Resolve clicks from nested canvas/video/image children to their Stage surface wrapper.
+          // Resolve clicks/taps from nested canvas/video/image children to their Stage surface wrapper.
           const target = e.target;
           const isStageSurface =
             target === e.currentTarget ||
             (target instanceof Element && target.closest('[data-stage-surface="true"]'));
           if (isStageSurface) {
-            setIdleHidden((prev) => !prev);
-            setHudActivity((value) => value + 1);
+            if (idleHidden) {
+              wakeHud();
+            } else {
+              hideHudNow();
+            }
           }
         }}
         onDoubleClick={(e) => {
-          if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.stageSurface) {
+          const target = e.target;
+          const isStageSurface =
+            target === e.currentTarget ||
+            (target instanceof Element && target.closest('[data-stage-surface="true"]'));
+          if (isStageSurface) {
             void toggleFullscreen();
           }
         }}
         className={`group relative flex items-center justify-center overflow-hidden bg-[var(--bg)] ${
+          idleHidden && !hudPaused ? 'cursor-none' : ''
+        } ${
           inFullscreen
             ? 'fixed inset-0 z-50 h-[100dvh] w-[100dvw] rounded-none border-none'
             : isTheaterMode
@@ -1061,11 +1128,13 @@ export function StagePanel({
         <div
           onPointerDown={(e) => {
             e.stopPropagation();
-            if (inFullscreen) {
-              setIdleHidden(false);
-              setHudActivity((value) => value + 1);
-            }
+            wakeHud();
           }}
+          onClick={(e) => {
+            e.stopPropagation();
+            wakeHud();
+          }}
+          onFocusCapture={() => wakeHud()}
           className={`stage-hud-transition absolute inset-x-0 top-0 flex items-center justify-between gap-2 ${
             inFullscreen ? 'stage-hud-safe-top' : 'p-3 sm:p-5'
           } sm:gap-4 ${idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
@@ -1225,11 +1294,13 @@ export function StagePanel({
         <div
           onPointerDown={(e) => {
             e.stopPropagation();
-            if (inFullscreen) {
-              setIdleHidden(false);
-              setHudActivity((value) => value + 1);
-            }
+            wakeHud();
           }}
+          onClick={(e) => {
+            e.stopPropagation();
+            wakeHud();
+          }}
+          onFocusCapture={() => wakeHud()}
           className={`stage-hud-transition absolute inset-x-0 bottom-0 flex flex-col gap-2.5 ${
             inFullscreen ? 'stage-hud-safe-bottom' : 'p-3 sm:p-5'
           } ${idleHidden ? 'pointer-events-none opacity-0' : 'opacity-100'}`}
@@ -1470,8 +1541,7 @@ export function StagePanel({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              setIdleHidden(false);
-              setHudActivity((value) => value + 1);
+              wakeHud();
             }}
             aria-label="Show Stage controls"
             title="Show Stage controls"
