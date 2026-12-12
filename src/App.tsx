@@ -236,10 +236,23 @@ function PlayerApp() {
 
   useEffect(() => {
     if (!activeDestination) return;
-    const frame = window.requestAnimationFrame(() => {
-      destinationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    // Wait for the destination layout to settle before calculating its page position.
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        const destination = destinationRef.current;
+        if (!destination) return;
+
+        const top = destination.getBoundingClientRect().top + window.scrollY - 88;
+        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      });
     });
-    return () => window.cancelAnimationFrame(frame);
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    };
   }, [activeDestination]);
 
   const allTracks = useMemo(
