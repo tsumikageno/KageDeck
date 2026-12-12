@@ -41,6 +41,7 @@ import { SourceIcon } from './SourceIcon';
 export type MediaDestination = 'radio' | 'tv' | 'archive' | 'integrations';
 
 export type SourceModalTab =
+  | 'overview'
   | 'github'
   | 'gdrive'
   | 'folder'
@@ -129,7 +130,7 @@ export function GitHubModal({
 
   useEffect(() => {
     if (!isOpen || !presentation) return;
-    setActiveTab(presentation === 'radio' ? 'radio' : presentation === 'integrations' ? 'github' : 'tv');
+    setActiveTab(presentation === 'radio' ? 'radio' : presentation === 'integrations' ? 'overview' : 'tv');
   }, [isOpen, presentation]);
 
   useEffect(() => {
@@ -461,6 +462,7 @@ export function GitHubModal({
     {
       heading: 'Integrations',
       items: [
+        { id: 'overview', label: 'Overview', icon: <FolderGit2 className="h-4 w-4" /> },
         { id: 'github', label: 'GitHub', icon: <SourceIcon source="github" className="h-4 w-4" /> },
         { id: 'gdrive', label: 'Google Drive', icon: <SourceIcon source="gdrive" className="h-4 w-4" /> },
         { id: 'folder', label: 'Local Folder', icon: <SourceIcon source="folder" className="h-4 w-4" /> },
@@ -598,6 +600,83 @@ export function GitHubModal({
 
           {/* Right active panel */}
           <div className={presentation ? 'min-w-0 flex-1 p-4 sm:p-6' : 'min-w-0 flex-1 overflow-y-auto p-5 sm:p-6'}>
+        {presentation === 'integrations' && activeTab === 'overview' && (
+          <section className="space-y-5" aria-labelledby="integration-overview-title">
+            <div>
+              <h3 id="integration-overview-title" className="text-sm font-semibold text-[var(--text)]">
+                Your media connections
+              </h3>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--muted)]">
+                Bring your own music and visuals into KageDeck. Choose a source below to connect it or add media.
+                Your files stay with their provider or on your device; KageDeck only loads the media you select.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <button type="button" onClick={() => setActiveTab('github')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="github" className="h-5 w-5" />
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">
+                    {savedRepos.length > 0 ? `${savedRepos.length} saved` : 'Not connected'}
+                  </span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">GitHub</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Browse public or private repository folders for audio and visual loops.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Manage repositories →</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('gdrive')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="gdrive" className="h-5 w-5" />
+                  <span className={`rounded-full border px-2 py-1 text-[10px] ${driveToken ? 'border-emerald-500/40 text-emerald-300' : 'border-[var(--border)] text-[var(--muted)]'}`}>
+                    {driveToken ? 'Connected' : driveUser ? 'Reconnect needed' : 'Not connected'}
+                  </span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Google Drive</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Use Google Picker to choose the specific media files KageDeck can access.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">{driveToken ? 'Choose Drive files →' : 'Connect Google Drive →'}</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('folder')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="folder" className="h-5 w-5" />
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">On this device</span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Local folders</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Select a folder and load supported media directly in your browser—no upload.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Choose a folder →</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('cloud')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="inline-flex items-center gap-2"><SourceIcon source="cloud" cloudProvider="dropbox" className="h-5 w-5" /><SourceIcon source="cloud" cloudProvider="r2" className="h-5 w-5" /></span>
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Link-based</span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Dropbox / R2 / S3</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Add share links or public object URLs for supported audio and video files.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add cloud media →</span>
+              </button>
+
+              <button type="button" onClick={() => setActiveTab('direct')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
+                <div className="flex items-center justify-between gap-3">
+                  <SourceIcon source="local" className="h-5 w-5" />
+                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Quick add</span>
+                </div>
+                <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Files & direct URLs</h4>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Add individual files from your device or paste a direct media URL.</p>
+                <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">Add media →</span>
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-4 py-3">
+              <p className="text-xs font-medium text-[var(--text)]">Privacy by design</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
+                Google Drive uses the limited file-selection permission. Its access token stays in memory and may need reconnecting after a reload. Local folders are read in your browser; cloud links must be publicly accessible or shared for playback.
+              </p>
+            </div>
+          </section>
+        )}
+
         {/* 1. GitHub Repository */}
         {activeTab === 'github' && (
           <div className="space-y-6">
