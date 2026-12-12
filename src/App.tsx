@@ -226,7 +226,6 @@ function PlayerApp() {
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [activeDestination, setActiveDestination] = useState<'radio' | 'tv' | 'archive' | 'integrations' | null>(null);
   const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
-  const [connectInitialTvSubTab, setConnectInitialTvSubTab] = useState<'livetv' | 'movies'>('livetv');
   const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
@@ -1515,7 +1514,6 @@ function PlayerApp() {
         initialTab={activeDestination
           ? activeDestination === 'radio' ? 'radio' : activeDestination === 'integrations' ? 'github' : 'tv'
           : connectInitialTab}
-        initialTvSubTab={activeDestination === 'archive' ? 'movies' : activeDestination === 'tv' ? 'livetv' : connectInitialTvSubTab}
         onClose={() => {
           if (activeDestination) setActiveDestination(null);
           else setIsConnectOpen(false);

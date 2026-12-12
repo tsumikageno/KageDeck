@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
-  Disc3,
   Film,
   FolderGit2,
   FolderSync,
@@ -69,7 +68,6 @@ interface GitHubModalProps {
   isSyncing: boolean;
   errorMessage: string | null;
   initialTab?: SourceModalTab;
-  initialTvSubTab?: 'livetv' | 'movies';
   presentation?: MediaDestination | null;
   // Google Drive props
   driveUser: User | null;
@@ -121,7 +119,6 @@ export function GitHubModal({
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
   initialTab = 'github',
-  initialTvSubTab = 'livetv',
   presentation = null,
 }: GitHubModalProps) {
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
@@ -136,10 +133,10 @@ export function GitHubModal({
   }, [isOpen, presentation]);
 
   useEffect(() => {
-    if (isOpen && (initialTab === 'tv' || presentation === 'archive' || presentation === 'tv')) {
-      setTvSubTab(presentation === 'archive' ? 'movies' : initialTvSubTab);
+    if (isOpen && presentation) {
+      setTvSubTab(presentation === 'archive' ? 'movies' : 'livetv');
     }
-  }, [isOpen, initialTab, initialTvSubTab, presentation]);
+  }, [isOpen, presentation]);
 
   // GitHub state
   const [repoInput, setRepoInput] = useState('');
@@ -480,14 +477,6 @@ export function GitHubModal({
         { id: 'direct', label: 'Files & URL', icon: <SourceIcon source="local" className="h-4 w-4" /> },
       ],
     },
-    {
-      heading: 'Free Streams & Archives',
-      items: [
-        { id: 'radio', label: 'Radio Live', icon: <SourceIcon source="radio" className="h-4 w-4" /> },
-        { id: 'tv', label: 'Live TV', icon: <Tv className="h-4 w-4 text-[var(--pink)]" /> },
-        { id: 'music', label: 'Archive Music', icon: <Disc3 className="h-4 w-4 text-[var(--pink)]" /> },
-      ],
-    },
   ];
 
   const visibleTabGroups = presentation === 'integrations' ? [tabGroups[0]] : tabGroups;
@@ -500,7 +489,7 @@ export function GitHubModal({
     : presentation === 'tv' ? 'Browse live channels, anime, documentaries, and more.'
     : presentation === 'archive' ? 'Explore films, animation, documentaries, concerts, and music.'
     : presentation === 'integrations' ? 'Connect your personal libraries and cloud media.'
-    : 'Connect personal libraries, live radio, TV, movies, and music discoveries.';
+    : 'Connect your personal libraries and cloud media.';
 
   return (
     <div
