@@ -89,7 +89,7 @@ export function TransportBar({
   })();
 
   return (
-    <footer className="sticky bottom-0 z-30 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md">
+    <footer className="sticky bottom-16 z-30 border-t md:bottom-0 border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1440px] flex-col gap-1.5 px-3 py-2 sm:px-6 sm:py-2.5 lg:flex-row lg:items-center lg:gap-6">
         {/* Track Info (hidden on very small viewports to respect mobile sticky height cap) */}
         <div className="hidden min-w-0 lg:flex lg:w-64 lg:items-center lg:gap-2.5">

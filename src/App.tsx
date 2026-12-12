@@ -225,6 +225,7 @@ function PlayerApp() {
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
+  const [connectInitialTvSubTab, setConnectInitialTvSubTab] = useState<'livetv' | 'movies'>('livetv');
   const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
@@ -1295,7 +1296,16 @@ function PlayerApp() {
     });
   };
 
-  const handleNavigate = (target: 'stage' | 'library' | 'loops' | 'shortcuts') => {
+  const handleNavigate = (
+    target: 'stage' | 'library' | 'loops' | 'shortcuts' | 'radio' | 'tv' | 'archive' | 'integrations'
+  ) => {
+    if (target === 'radio' || target === 'tv' || target === 'archive' || target === 'integrations') {
+      setConnectInitialTab(target === 'radio' ? 'radio' : target === 'integrations' ? 'github' : 'tv');
+      setConnectInitialTvSubTab(target === 'archive' ? 'movies' : 'livetv');
+      setSyncError(null);
+      setIsConnectOpen(true);
+      return;
+    }
     if (target === 'shortcuts') {
       setIsShortcutsOpen(true);
       return;
@@ -1323,8 +1333,9 @@ function PlayerApp() {
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
       <TopBar
         onNavigate={handleNavigate}
-        onOpenConnect={() => {
-          setConnectInitialTab('github');
+        onOpenConnect={(tab = 'github', tvSubTab = 'livetv') => {
+          setConnectInitialTab(tab);
+          setConnectInitialTvSubTab(tvSubTab);
           setSyncError(null);
           setIsConnectOpen(true);
         }}
@@ -1363,7 +1374,7 @@ function PlayerApp() {
         </div>
       )}
 
-      <main className="w-full flex-1 pb-5">
+      <main className="w-full flex-1 pb-24 md:pb-5">
         <div
           className={
             isTheaterMode
@@ -1541,6 +1552,7 @@ function PlayerApp() {
       <GitHubModal
         isOpen={isConnectOpen}
         initialTab={connectInitialTab}
+        initialTvSubTab={connectInitialTvSubTab}
         onClose={() => setIsConnectOpen(false)}
         onConnectRepo={handleConnectRepo}
         onAddDirectAudioUrl={handleAddDirectAudioUrl}

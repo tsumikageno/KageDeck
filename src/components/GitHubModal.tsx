@@ -67,6 +67,7 @@ interface GitHubModalProps {
   isSyncing: boolean;
   errorMessage: string | null;
   initialTab?: SourceModalTab;
+  initialTvSubTab?: 'livetv' | 'movies';
   // Google Drive props
   driveUser: User | null;
   driveToken: string | null;
@@ -117,6 +118,7 @@ export function GitHubModal({
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
   initialTab = 'github',
+  initialTvSubTab = 'livetv',
 }: GitHubModalProps) {
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
 
@@ -125,6 +127,10 @@ export function GitHubModal({
       setActiveTab(initialTab);
     }
   }, [isOpen, initialTab]);
+
+  useEffect(() => {
+    if (isOpen && initialTab === 'tv') setTvSubTab(initialTvSubTab);
+  }, [isOpen, initialTab, initialTvSubTab]);
 
   // GitHub state
   const [repoInput, setRepoInput] = useState('');
@@ -192,7 +198,7 @@ export function GitHubModal({
       setArchiveResults(items);
     } catch (err) {
       setArchiveError(
-        err instanceof Error ? err.message : 'Could not search Archive.org movies.'
+        err instanceof Error ? err.message : 'Could not load movie discoveries.'
       );
     } finally {
       setArchiveLoading(false);
@@ -207,7 +213,7 @@ export function GitHubModal({
       setMusicResults(items);
     } catch (err) {
       setMusicError(
-        err instanceof Error ? err.message : 'Could not search Archive.org music archive.'
+        err instanceof Error ? err.message : 'Could not load music discoveries.'
       );
     } finally {
       setMusicLoading(false);
@@ -469,8 +475,8 @@ export function GitHubModal({
       heading: 'Free Streams & Archives',
       items: [
         { id: 'radio', label: 'Radio Live', icon: <SourceIcon source="radio" className="h-4 w-4" /> },
-        { id: 'tv', label: 'Live TV & Movies', icon: <Tv className="h-4 w-4 text-[var(--pink)]" /> },
-        { id: 'music', label: 'Bands & Music', icon: <Disc3 className="h-4 w-4 text-[var(--pink)]" /> },
+        { id: 'tv', label: 'Live TV', icon: <Tv className="h-4 w-4 text-[var(--pink)]" /> },
+        { id: 'music', label: 'Archive Music', icon: <Disc3 className="h-4 w-4 text-[var(--pink)]" /> },
       ],
     },
   ];
@@ -1034,7 +1040,7 @@ export function GitHubModal({
           </div>
         )}
 
-        {/* 4b. Live Television & Public-Domain Archive Movies */}
+        {/* 4b. Live Television & Archive Discoveries */}
         {activeTab === 'tv' && (
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1061,7 +1067,7 @@ export function GitHubModal({
                   }`}
                 >
                   <Film className="h-3.5 w-3.5" />
-                  <span>Free Movies (Archive.org)</span>
+                  <span>Archive Discoveries</span>
                 </button>
               </div>
               <span className="text-[11px] text-[var(--muted)]">
@@ -1198,7 +1204,7 @@ export function GitHubModal({
                       type="text"
                       value={archiveQuery}
                       onChange={(e) => setArchiveQuery(e.target.value)}
-                      placeholder="Search public-domain movies (e.g. Chaplin, Dracula, Sci-Fi)..."
+                      placeholder="Search movies, animation, and documentaries..."
                       className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                     />
                   </div>
@@ -1251,7 +1257,7 @@ export function GitHubModal({
                   {archiveLoading && archiveResults.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--muted)]">
                       <Loader2 className="h-4 w-4 animate-spin text-[var(--pink)]" />
-                      <span>Loading public-domain catalog...</span>
+                      <span>Loading discoveries...</span>
                     </div>
                   ) : archiveResults.length === 0 ? (
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] py-8 text-center text-xs text-[var(--muted)]">
@@ -1278,7 +1284,7 @@ export function GitHubModal({
                               </p>
                               <p className="mt-0.5 text-[11px] text-[var(--muted)]">
                                 {movie.year ? `${movie.year} · ` : ''}
-                                Archive.org MP4
+                                Video
                                 {movie.downloads
                                   ? ` · ${movie.downloads.toLocaleString()} views`
                                   : ''}
@@ -1309,12 +1315,12 @@ export function GitHubModal({
           </div>
         )}
 
-        {/* 4c. Bands & Music Archive (Archive.org Live Concerts + CC Netlabels) */}
+        {/* 4c. Archive Music & Concerts */}
         {activeTab === 'music' && (
           <div className="space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs text-[var(--muted)]">
-                Stream full live concerts &amp; Creative Commons albums from Archive.org into your queue.
+                Discover live concerts, independent albums, and music collections.
               </p>
               <span className="text-[11px] text-[var(--muted)]">
                 WebAudio EQ &amp; Visualizers supported
@@ -1414,7 +1420,7 @@ export function GitHubModal({
                           </p>
                           <p className="mt-0.5 text-[11px] text-[var(--muted)] tabular-nums">
                             {album.year ? `${album.year} · ` : ''}
-                            Archive.org MP3
+                            Audio
                             {album.downloads
                               ? ` · ${album.downloads.toLocaleString()} plays`
                               : ''}
