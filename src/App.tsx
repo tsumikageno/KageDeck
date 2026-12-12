@@ -1169,7 +1169,11 @@ function PlayerApp() {
     // size and modification time.
     const batchVideoFiles = fileList
       .filter(isVideoFile)
-      .map((file) => ({ title: formatTrackTitle(file.name), sizeBytes: file.size }));
+      .map((file) => ({
+        title: formatTrackTitle(file.name),
+        sizeBytes: file.size,
+        path: stableLocalPath(file),
+      }));
     const seenPaths = new Map<string, number>();
     const addedTracks: AudioTrack[] = [];
     // Device-local audio favorites used to be keyed by `local:<name>:<size>`; the
@@ -1655,7 +1659,7 @@ function PlayerApp() {
 
   const handleUploadLocalVideo = async (
     file: File,
-    batch?: Array<{ title: string; sizeBytes: number }>,
+    batch?: Array<{ title: string; sizeBytes: number; path: string }>,
     seenPaths?: Map<string, number>
   ) => {
     const stable = stableLocalPath(file);
@@ -1709,8 +1713,13 @@ function PlayerApp() {
     const batchMatches = (batch ?? []).filter(
       (b) => b.title === title && (!b.sizeBytes || !file.size || b.sizeBytes === file.size)
     );
+    // Two files can share a stable path (identical name, size, and mtime — e.g.
+    // timestamp-preserved copies). The path then no longer identifies *this* file, so
+    // refuse to re-link on it: otherwise which copy claims the pin would hinge on
+    // selection order. A lone upload (no batch) is always unambiguous.
+    const pathIsUniqueInBatch = batch ? batch.filter((b) => b.path === stable).length === 1 : true;
     const remapFrom =
-      pathMatches.length === 1
+      pathMatches.length === 1 && pathIsUniqueInBatch
         ? pathMatches[0].id
         : titleSizeMatches.length === 1 && batchMatches.length <= 1
           ? titleSizeMatches[0].id
