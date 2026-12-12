@@ -54,6 +54,7 @@ const STORAGE_KEYS = {
   REPOS: 'kurodeck_saved_repos_v1',
   TOKEN: 'kurodeck_github_token_v1',
   FAVORITES: 'kurodeck_favorites_v1',
+  PINNED_VIDEOS: 'kurodeck_pinned_videos_v1',
   CUSTOM_VIDEOS: 'kurodeck_custom_videos_v1',
   DIRECT_TRACKS: 'kurodeck_direct_tracks_v1',
   RADIO_TRACKS: 'kurodeck_radio_tracks_v1',
@@ -149,6 +150,7 @@ function PlayerApp() {
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(
     () => new Set(readJson<string[]>(STORAGE_KEYS.FAVORITES, []))
   );
+  const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
 
   const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
   const directoryVideos = useMemo(() => getDirectoryVideoLoops(), []);
@@ -364,6 +366,10 @@ function PlayerApp() {
       // Ignore
     }
   }, [favoriteIds]);
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEYS.PINNED_VIDEOS, JSON.stringify(pinnedVideos)); } catch { /* Ignore storage quota errors. */ }
+  }, [pinnedVideos]);
 
   useEffect(() => {
     try {
@@ -1147,6 +1153,10 @@ function PlayerApp() {
     void playSpecificTrack(track);
   };
 
+  const handleTogglePinnedVideo = (item: VideoLoopItem) => {
+    setPinnedVideos((prev) => prev.some((saved) => saved.id === item.id) ? prev.filter((saved) => saved.id !== item.id) : [item, ...prev]);
+  };
+
   // Live TV & Public-Domain Movie watch handler
   const handleWatchTvOrMovie = (params: {
     url: string;
@@ -1473,6 +1483,9 @@ function PlayerApp() {
               currentTrackId={currentTrack?.id || null}
               isPlaying={isPlaying}
               favoriteIds={favoriteIds}
+              pinnedVideos={pinnedVideos}
+              onTogglePinnedVideo={handleTogglePinnedVideo}
+              onWatchPinnedVideo={(item) => handleWatchTvOrMovie({ url: item.url, title: item.title, format: item.format, isLiveStream: Boolean(item.isLiveStream), posterUrl: item.posterUrl, videoCategory: item.videoCategory === 'tv' ? 'tv' : 'movie' })}
               onSelectTrack={(track) => {
                 if (track.id === currentTrack?.id) {
                   void handleTogglePlay();
@@ -1559,6 +1572,8 @@ function PlayerApp() {
         onPickDirectoryFallback={handlePickDirectoryFallback}
         onAddRadioStream={handleAddRadioStream}
         onWatchTvOrMovie={handleWatchTvOrMovie}
+        pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
+        onTogglePinnedVideo={handleTogglePinnedVideo}
         onAddCloudStorageUrl={handleAddCloudStorageUrl}
         onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
       />
