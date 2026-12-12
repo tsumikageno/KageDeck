@@ -1063,16 +1063,15 @@ export function StagePanel({
                 setSettingsOpen((open) => !open);
               }}
               aria-expanded={settingsOpen}
-              aria-label="Open stage settings"
-              title="Stage Settings (Visuals, Color Filter, Framing, Speed)"
-              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium backdrop-blur-sm transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              aria-label={settingsOpen ? 'Close settings' : 'Settings'}
+              title="Settings"
+              className={`flex h-10 w-10 items-center justify-center rounded-md border backdrop-blur-sm transition-colors shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
                 settingsOpen
                   ? 'border-[var(--rose)] bg-[var(--rose)]/20 text-[var(--pink)]'
                   : 'border-[var(--border)] bg-black/70 text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)]'
               }`}
             >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--pink)]" />
-              <span className="hidden sm:inline">Settings</span>
+              <SlidersHorizontal className="h-4 w-4 text-[var(--pink)]" />
             </button>
 
             <button
@@ -1081,17 +1080,16 @@ export function StagePanel({
                 e.stopPropagation();
                 void handleTheaterButtonClick();
               }}
-              aria-label={isTheaterMode && !inFullscreen ? 'Exit theater mode' : 'Theater mode'}
+              aria-label={isTheaterMode && !inFullscreen ? 'Exit theater mode' : 'Theater'}
               aria-pressed={isTheaterMode && !inFullscreen}
-              title={isTheaterMode && !inFullscreen ? 'Default view (T)' : 'Theater mode (T)'}
-              className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+              title={isTheaterMode && !inFullscreen ? 'Exit theater' : 'Theater'}
+              className={`flex h-10 w-10 items-center justify-center rounded-md border transition-colors shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
                 isTheaterMode && !inFullscreen
                   ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                   : 'border-[var(--border)] bg-black/65 text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)]'
               }`}
             >
-              <RectangleHorizontal className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Theater</span>
+              <RectangleHorizontal className="h-4 w-4" />
             </button>
 
             <button
@@ -1101,19 +1099,13 @@ export function StagePanel({
                 void toggleFullscreen();
               }}
               aria-label={inFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              title={inFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'}
-              className="flex items-center gap-1.5 rounded-md border border-[var(--border)] bg-black/65 px-2.5 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+              title={inFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              className="flex h-10 w-10 items-center justify-center rounded-md border border-[var(--border)] bg-black/65 text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
             >
               {inFullscreen ? (
-                <>
-                  <Minimize2 className="h-3.5 w-3.5" />
-                  <span>Exit</span>
-                </>
+                <Minimize2 className="h-4 w-4" />
               ) : (
-                <>
-                  <Maximize2 className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">Fullscreen</span>
-                </>
+                <Maximize2 className="h-4 w-4" />
               )}
             </button>
           </div>
