@@ -1125,6 +1125,73 @@ export function StagePanel({
               <RectangleHorizontal className="h-4 w-4" />
             </button>
 
+              {activeVisual.kind === 'video' && (
+                <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    onClick={() => setVideoSoundOpen((open) => !open)}
+                    aria-label="Video sound settings"
+                    aria-expanded={videoSoundOpen}
+                    aria-controls="stage-video-sound-popover"
+                    title="Video sound settings"
+                    className={`flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 backdrop-blur-sm transition-colors hover:border-[var(--rose)] hover:text-[var(--text)] ${
+                      !videoMuted ? 'text-[var(--pink)]' : 'text-[var(--muted)]'
+                    }`}
+                  >
+                    {videoMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+                  </button>
+                  {videoSoundOpen && (
+                    <div
+                      id="stage-video-sound-popover"
+                      role="dialog"
+                      aria-label="Video sound settings"
+                      className="absolute bottom-full left-1/2 z-50 mb-2 w-60 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)]/85 p-3 text-[var(--text)] shadow-2xl backdrop-blur-xl"
+                    >
+                      <div className="mb-3 flex items-center justify-between">
+                        <span className="text-xs font-semibold tracking-wide">Video audio</span>
+                        <button
+                          type="button"
+                          onClick={() => setVideoSoundOpen(false)}
+                          aria-label="Close video sound settings"
+                          className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-white/10 hover:text-white"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={onToggleVideoMute}
+                        aria-pressed={!videoMuted}
+                        className="flex w-full items-center justify-between rounded-lg border border-[var(--border)] bg-white/[0.04] px-2.5 py-2 text-xs transition-colors hover:bg-white/[0.08]"
+                      >
+                        <span className="flex items-center gap-2">
+                          {videoMuted ? <VolumeX className="h-4 w-4 text-[var(--muted)]" /> : <Volume2 className="h-4 w-4 text-[var(--pink)]" />}
+                          {videoMuted ? 'Enable video sound' : 'Mute video sound'}
+                        </span>
+                        <span className="text-[10px] text-[var(--muted)]">{videoMuted ? 'OFF' : 'ON'}</span>
+                      </button>
+                      <div className="mt-3 flex items-center gap-2">
+                        <VolumeX className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                        <input
+                          type="range"
+                          min={0}
+                          max={1}
+                          step={0.02}
+                          value={videoVolume}
+                          onChange={(e) => onChangeVideoVolume(parseFloat(e.target.value))}
+                          aria-label="Video sound volume"
+                          className="kuro-slider min-w-0 flex-1"
+                        />
+                        <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
+                      </div>
+                      <p className="mt-2 text-[10px] leading-relaxed text-[var(--muted)]">
+                        Enabling video audio pauses background music.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              )}
+
             <button
               type="button"
               onClick={(e) => {
@@ -1376,72 +1443,6 @@ export function StagePanel({
                           e.target.value = '';
                         }}
                       />
-                    </div>
-                  )}
-                </div>
-              )}
-              {activeVisual.kind === 'video' && (
-                <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    type="button"
-                    onClick={() => setVideoSoundOpen((open) => !open)}
-                    aria-label="Video sound settings"
-                    aria-expanded={videoSoundOpen}
-                    aria-controls="stage-video-sound-popover"
-                    title="Video sound settings"
-                    className={`flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 backdrop-blur-sm transition-colors hover:border-[var(--rose)] hover:text-[var(--text)] ${
-                      !videoMuted ? 'text-[var(--pink)]' : 'text-[var(--muted)]'
-                    }`}
-                  >
-                    {videoMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-                  </button>
-                  {videoSoundOpen && (
-                    <div
-                      id="stage-video-sound-popover"
-                      role="dialog"
-                      aria-label="Video sound settings"
-                      className="absolute bottom-full left-0 z-50 mb-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--card)]/85 p-3 text-[var(--text)] shadow-2xl backdrop-blur-xl"
-                    >
-                      <div className="mb-3 flex items-center justify-between">
-                        <span className="text-xs font-semibold tracking-wide">Video audio</span>
-                        <button
-                          type="button"
-                          onClick={() => setVideoSoundOpen(false)}
-                          aria-label="Close video sound settings"
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-white/10 hover:text-white"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={onToggleVideoMute}
-                        aria-pressed={!videoMuted}
-                        className="flex w-full items-center justify-between rounded-lg border border-[var(--border)] bg-white/[0.04] px-2.5 py-2 text-xs transition-colors hover:bg-white/[0.08]"
-                      >
-                        <span className="flex items-center gap-2">
-                          {videoMuted ? <VolumeX className="h-4 w-4 text-[var(--muted)]" /> : <Volume2 className="h-4 w-4 text-[var(--pink)]" />}
-                          {videoMuted ? 'Enable video sound' : 'Mute video sound'}
-                        </span>
-                        <span className="text-[10px] text-[var(--muted)]">{videoMuted ? 'OFF' : 'ON'}</span>
-                      </button>
-                      <div className="mt-3 flex items-center gap-2">
-                        <VolumeX className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                        <input
-                          type="range"
-                          min={0}
-                          max={1}
-                          step={0.02}
-                          value={videoVolume}
-                          onChange={(e) => onChangeVideoVolume(parseFloat(e.target.value))}
-                          aria-label="Video sound volume"
-                          className="kuro-slider min-w-0 flex-1"
-                        />
-                        <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
-                      </div>
-                      <p className="mt-2 text-[10px] leading-relaxed text-[var(--muted)]">
-                        Enabling video audio pauses background music.
-                      </p>
                     </div>
                   )}
                 </div>
