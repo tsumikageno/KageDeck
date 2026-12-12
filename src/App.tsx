@@ -160,10 +160,6 @@ function PlayerApp() {
   const [importedFavoriteTracks, setImportedFavoriteTracks] = useState<AudioTrack[]>(() =>
     readJson<AudioTrack[]>(STORAGE_KEYS.FAVORITE_TRACKS, [])
   );
-  const [favoriteIds, setFavoriteIds] = useState<Set<string>>(() => new Set([
-    ...readJson<string[]>(STORAGE_KEYS.FAVORITES, []),
-    ...readJson<string[]>('kagedeck.radioFavorites', []),
-  ]));
   const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
 
   const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
