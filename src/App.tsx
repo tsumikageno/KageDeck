@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LegalPage } from './components/LegalPage';
 import type { User } from 'firebase/auth';
-import { GitHubModal } from './components/GitHubModal';
+import { GitHubModal, type SourceModalTab } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel } from './components/StagePanel';
@@ -211,6 +211,8 @@ function PlayerApp() {
   const [audioError, setAudioError] = useState<string | null>(null);
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
+  const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
+  const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
 
@@ -372,7 +374,8 @@ function PlayerApp() {
         setDriveUser(user);
         setDriveToken(token);
       },
-      () => {
+      (user) => {
+        setDriveUser(user);
         setDriveToken(null);
       }
     );
@@ -884,11 +887,26 @@ function PlayerApp() {
   };
 
   // Google Drive handlers
-  const handleDriveSignIn = async (): Promise<string | null> => {
-    const res = await signInWithGoogleDrive();
+  const handleDriveSignIn = async (options?: {
+    forceConsent?: boolean;
+  }): Promise<string | null> => {
+    const res = await signInWithGoogleDrive(options);
     setDriveUser(res.user);
     setDriveToken(res.accessToken);
     return res.accessToken;
+  };
+
+  const handleQuickReconnectDrive = async () => {
+    setIsDriveReconnecting(true);
+    try {
+      await handleDriveSignIn();
+    } catch {
+      setConnectInitialTab('gdrive');
+      setSyncError(null);
+      setIsConnectOpen(true);
+    } finally {
+      setIsDriveReconnecting(false);
+    }
   };
 
   const handleDriveSignOut = async () => {
@@ -1084,9 +1102,13 @@ function PlayerApp() {
       <TopBar
         onNavigate={handleNavigate}
         onOpenConnect={() => {
+          setConnectInitialTab('github');
           setSyncError(null);
           setIsConnectOpen(true);
         }}
+        driveReconnectNeeded={Boolean(driveUser && !driveToken)}
+        driveReconnecting={isDriveReconnecting}
+        onReconnectDrive={() => void handleQuickReconnectDrive()}
       />
 
       {audioError && (
@@ -1199,6 +1221,7 @@ function PlayerApp() {
               }
               onRefreshAllRepos={handleRefreshAllRepos}
               onOpenConnectModal={() => {
+                setConnectInitialTab('github');
                 setSyncError(null);
                 setIsConnectOpen(true);
               }}
@@ -1265,6 +1288,7 @@ function PlayerApp() {
 
       <GitHubModal
         isOpen={isConnectOpen}
+        initialTab={connectInitialTab}
         onClose={() => setIsConnectOpen(false)}
         onConnectRepo={handleConnectRepo}
         onAddDirectAudioUrl={handleAddDirectAudioUrl}

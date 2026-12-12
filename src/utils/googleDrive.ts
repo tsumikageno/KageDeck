@@ -23,7 +23,7 @@ const googlePickerApiKey = import.meta.env?.VITE_GOOGLE_PICKER_API_KEY as string
 
 const PRODUCTION_AUTH_HOST = 'kagedeck.vercel.app';
 const resolvedAuthDomain =
-  typeof window !== 'undefined' && window.location.hostname === PRODUCTION_AUTH_HOST
+  typeof window !== 'undefined' && window.location?.hostname === PRODUCTION_AUTH_HOST
     ? PRODUCTION_AUTH_HOST
     : firebaseConfig.authDomain;
 
@@ -36,12 +36,25 @@ const app =
       });
 const auth = getAuth(app);
 
-const provider = new GoogleAuthProvider();
-DRIVE_SCOPES.forEach((scope) => provider.addScope(scope));
-provider.setCustomParameters({
-  prompt: 'consent select_account',
-  include_granted_scopes: 'false',
-});
+function createDriveAuthProvider(options?: {
+  forceConsent?: boolean;
+  loginHint?: string | null;
+}): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  DRIVE_SCOPES.forEach((scope) => provider.addScope(scope));
+  const params: Record<string, string> = {
+    include_granted_scopes: 'false',
+  };
+  if (options?.forceConsent) {
+    params.prompt = 'consent select_account';
+  } else if (options?.loginHint) {
+    params.login_hint = options.loginHint;
+  } else {
+    params.prompt = 'select_account';
+  }
+  provider.setCustomParameters(params);
+  return provider;
+}
 
 let isSigningIn = false;
 // Strictly in-memory OAuth access token (never stored in localStorage/sessionStorage)
@@ -148,7 +161,7 @@ async function parseDriveHttpError(res: Response, fallbackMessage: string): Prom
 
 export function initDriveAuth(
   onAuthSuccess?: (user: User, token: string) => void,
-  onAuthFailure?: () => void
+  onAuthFailure?: (user: User | null) => void
 ) {
   return onAuthStateChanged(auth, (user: User | null) => {
     if (user) {
@@ -156,21 +169,28 @@ export function initDriveAuth(
         onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
         cachedAccessToken = null;
-        onAuthFailure?.();
+        onAuthFailure?.(user);
       }
     } else {
       cachedAccessToken = null;
-      onAuthFailure?.();
+      onAuthFailure?.(null);
     }
   });
 }
 
-export async function signInWithGoogleDrive(): Promise<{
+export async function signInWithGoogleDrive(options?: {
+  forceConsent?: boolean;
+}): Promise<{
   user: User;
   accessToken: string;
 }> {
   try {
     isSigningIn = true;
+    const loginHint = options?.forceConsent ? null : auth.currentUser?.email ?? null;
+    const provider = createDriveAuthProvider({
+      forceConsent: options?.forceConsent,
+      loginHint,
+    });
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {

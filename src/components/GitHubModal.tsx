@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   FolderGit2,
@@ -40,10 +40,11 @@ interface GitHubModalProps {
   initialToken: string;
   isSyncing: boolean;
   errorMessage: string | null;
+  initialTab?: SourceModalTab;
   // Google Drive props
   driveUser: User | null;
   driveToken: string | null;
-  onDriveSignIn: () => Promise<string | null>;
+  onDriveSignIn: (options?: { forceConsent?: boolean }) => Promise<string | null>;
   onDriveSignOut: () => Promise<void>;
   onImportDriveMedia: (tracks: AudioTrack[], videos: VideoLoopItem[]) => void;
   // Local Folder props
@@ -76,8 +77,15 @@ export function GitHubModal({
   onPickDirectoryFallback,
   onAddRadioStream,
   onAddCloudStorageUrl,
+  initialTab = 'github',
 }: GitHubModalProps) {
-  const [activeTab, setActiveTab] = useState<SourceModalTab>('github');
+  const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   // GitHub state
   const [repoInput, setRepoInput] = useState('');
@@ -137,13 +145,13 @@ export function GitHubModal({
     onClose();
   };
 
-  const handleGoogleLoginClick = async () => {
+  const handleGoogleLoginClick = async (options?: { forceConsent?: boolean }) => {
     setDriveError(null);
     setDriveActivationUrl(null);
     setDriveNeedsReauth(false);
     setDriveLoading(true);
     try {
-      await onDriveSignIn();
+      await onDriveSignIn(options);
     } catch (err) {
       setDriveError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
@@ -459,7 +467,7 @@ export function GitHubModal({
         {/* 2. Google Drive Integration */}
         {activeTab === 'gdrive' && (
           <div className="mt-5 space-y-4">
-            {!driveToken ? (
+            {!driveToken && !driveUser ? (
               <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
                 <SourceIcon source="gdrive" className="mb-3 h-9 w-9" />
                 <h3 className="text-sm font-semibold text-[var(--text)]">
@@ -485,6 +493,60 @@ export function GitHubModal({
                 </button>
 
                 {driveError && <p className="mt-3 text-xs text-red-400">{driveError}</p>}
+              </div>
+            ) : !driveToken && driveUser ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <SourceIcon source="gdrive" className="h-4 w-4" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-medium text-[var(--text)]">
+                        {driveUser.displayName || driveUser.email || 'Google Account Connected'}
+                      </p>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Session paused after reload · memory-only Drive token
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void onDriveSignOut()}
+                    className="flex items-center gap-1 rounded-md border border-[var(--border)] px-2.5 py-1 text-xs text-[var(--muted)] hover:text-[var(--text)] cursor-pointer"
+                  >
+                    <LogOut className="h-3 w-3" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
+                  <SourceIcon source="gdrive" className="mb-3 h-8 w-8" />
+                  <h3 className="text-sm font-semibold text-[var(--text)]">
+                    Reconnect Google Drive
+                  </h3>
+                  <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
+                    For security, KageDeck keeps your Drive access token in memory only. Reconnect to open Google Picker or stream Drive files.
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleLoginClick()}
+                      disabled={driveLoading}
+                      className="flex items-center gap-2 rounded-lg bg-[var(--pink)] px-4 py-2.5 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                    >
+                      <SourceIcon source="gdrive" className="h-4 w-4" />
+                      <span>{driveLoading ? 'Reconnecting...' : 'Reconnect Google Drive'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleGoogleLoginClick({ forceConsent: true })}
+                      disabled={driveLoading}
+                      className="rounded-lg border border-[var(--border)] px-3.5 py-2.5 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-60 cursor-pointer"
+                    >
+                      Switch Account
+                    </button>
+                  </div>
+                  {driveError && <p className="mt-3 text-xs text-red-400">{driveError}</p>}
+                </div>
               </div>
             ) : (
               <div className="space-y-3">
@@ -537,7 +599,7 @@ export function GitHubModal({
                       {driveNeedsReauth && (
                         <button
                           type="button"
-                          onClick={() => void handleGoogleLoginClick()}
+                          onClick={() => void handleGoogleLoginClick({ forceConsent: true })}
                           className="rounded-md bg-[var(--pink)] px-2.5 py-1 text-[11px] font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
                         >
                           Re-authorize Google Drive

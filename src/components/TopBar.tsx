@@ -1,9 +1,20 @@
+import { SourceIcon } from './SourceIcon';
+
 interface TopBarProps {
   onNavigate: (target: 'stage' | 'library' | 'loops' | 'shortcuts') => void;
   onOpenConnect: () => void;
+  driveReconnectNeeded?: boolean;
+  driveReconnecting?: boolean;
+  onReconnectDrive?: () => void;
 }
 
-export function TopBar({ onNavigate, onOpenConnect }: TopBarProps) {
+export function TopBar({
+  onNavigate,
+  onOpenConnect,
+  driveReconnectNeeded = false,
+  driveReconnecting = false,
+  onReconnectDrive,
+}: TopBarProps) {
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--bg)]/90 backdrop-blur-md">
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-8 px-3 py-2.5 sm:px-6 sm:py-3.5">
@@ -71,8 +82,20 @@ export function TopBar({ onNavigate, onOpenConnect }: TopBarProps) {
           </a>
         </nav>
 
-        {/* Primary action */}
-        <div className="flex items-center shrink-0">
+        {/* Primary actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          {driveReconnectNeeded && onReconnectDrive && (
+            <button
+              type="button"
+              onClick={onReconnectDrive}
+              disabled={driveReconnecting}
+              title="Reconnect Google Drive after page reload"
+              className="flex items-center gap-1.5 rounded-none border border-[var(--border)] bg-[var(--card)] px-3 py-2 text-xs font-medium text-[var(--pink)] transition-colors duration-150 hover:border-[var(--pink)] hover:text-white disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <SourceIcon source="gdrive" className="h-3.5 w-3.5" />
+              <span>{driveReconnecting ? 'Reconnecting...' : 'Reconnect Drive'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenConnect}
