@@ -261,8 +261,8 @@ function PlayerApp() {
     };
   }, [activeDestination]);
 
-  const allTracks = useMemo(
-    () => [
+  const allTracks = useMemo(() => {
+    const merged = [
       ...githubTracks,
       ...driveTracks,
       ...folderTracks,
@@ -272,19 +272,19 @@ function PlayerApp() {
       ...directTracks,
       ...localSessionTracks,
       ...importedFavoriteTracks,
-    ],
-    [
-      githubTracks,
-      driveTracks,
-      folderTracks,
-      cloudTracks,
-      radioTracks,
-      directoryTracks,
-      directTracks,
-      localSessionTracks,
-      importedFavoriteTracks,
-    ]
-  );
+    ];
+    return Array.from(new Map(merged.map((track) => [track.id, track])).values());
+  }, [
+    githubTracks,
+    driveTracks,
+    folderTracks,
+    cloudTracks,
+    radioTracks,
+    directoryTracks,
+    directTracks,
+    localSessionTracks,
+    importedFavoriteTracks,
+  ]);
 
   const allVisualLoops = useMemo(
     () => [
