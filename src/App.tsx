@@ -1439,11 +1439,13 @@ function PlayerApp() {
           return Array.from(merged.values());
         });
       }
-      // Rebuild Watch Later pins for device-local videos that were exported as
-      // pinned placeholders (their blob URLs are not part of the backup). This uses
-      // every pinned video placeholder, not just the unresolved ones, so a pin whose
-      // media is already present on this device (e.g. still in IndexedDB) is kept.
-      const pinnedPlaceholders = importedPlaceholders.filter((p) => p.mediaType === 'video' && p.pinned);
+      // Rebuild Watch Later pins for device-local videos. Every device-local video
+      // placeholder in a backup represents a Watch Later pin (the export only emits
+      // video placeholders for pinned videos), so this also restores legacy v2
+      // backups written before pins were tracked explicitly. Use the live visual
+      // when the media is already present on this device, and consider every
+      // placeholder, not just the unresolved ones, so a pin is never dropped.
+      const pinnedPlaceholders = importedPlaceholders.filter((p) => p.mediaType === 'video');
       if (pinnedPlaceholders.length > 0) {
         setPinnedVideos((prev) => {
           const merged = new Map(prev.map((item) => [item.id, item]));
