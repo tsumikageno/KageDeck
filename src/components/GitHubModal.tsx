@@ -1232,7 +1232,6 @@ export function GitHubModal({
                   className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                 />
               </div>
-              {radioError && <p className="text-xs text-red-400">{radioError}</p>}
               <div className="flex justify-end">
                 <button
                   type="submit"
