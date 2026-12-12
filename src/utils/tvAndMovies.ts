@@ -1,6 +1,6 @@
 import { validateHttpUrl } from './securityValidation';
 
-export type TvCategory = 'movies' | 'ph' | 'news' | 'chill';
+export type TvCategory = 'anime' | 'movies' | 'ph' | 'news' | 'chill';
 
 export interface PresetTvChannel {
   id: string;
@@ -11,7 +11,7 @@ export interface PresetTvChannel {
   format: string;
 }
 
-export type ArchiveCategory = 'all' | 'scifi' | 'cartoons' | 'comedy' | 'noir';
+export type ArchiveCategory = 'all' | 'anime' | 'scifi' | 'cartoons' | 'comedy' | 'noir';
 
 export interface ArchiveMovieItem {
   identifier: string;
@@ -23,6 +23,47 @@ export interface ArchiveMovieItem {
 }
 
 export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
+  // Official 24/7 Anime & Animation FAST Channels
+  {
+    id: 'tv:anime-retrocrush',
+    title: 'RetroCrush Anime',
+    genre: 'Classic & Retro Anime · 1080p',
+    category: 'anime',
+    url: 'https://linear-899.frequency.stream/dist/cineverse/899/hls/master/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:anime-naruto',
+    title: 'Naruto TV',
+    genre: 'Anime Series · Official FAST · 1080p',
+    category: 'anime',
+    url: 'https://d21vn5eki5qsdi.cloudfront.net/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:anime-yugioh',
+    title: 'Yu-Gi-Oh!',
+    genre: 'Anime Series · Official FAST · 1080p',
+    category: 'anime',
+    url: 'https://amg01796-amg01796c19-rakuten-gb-7486.playouts.now.amagi.tv/playlist/amg01796-fastmediafast-yugioh2en-rakutengb/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:anime-adn',
+    title: 'ADN TV+',
+    genre: 'Animation Digital Network · 720p',
+    category: 'anime',
+    url: 'https://d3b73b34o7cvkq.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-gz2sgqzp076kf/adn.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:anime-max',
+    title: 'MAX Anime',
+    genre: '24/7 Anime Stream · 1080p',
+    category: 'anime',
+    url: 'https://cdnlive.klicgo.net/maxanime/live/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
   // Movies & Entertainment
   {
     id: 'tv:24h-free-movies',
@@ -159,6 +200,8 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
 
 const ARCHIVE_CATEGORY_QUERY: Record<ArchiveCategory, string> = {
   all: 'collection:(feature_films OR classic_cartoons OR sci_fi_horror OR comedy_films)',
+  anime:
+    '(licenseurl:*creativecommons* OR licenseurl:*publicdomain*) AND (identifier:(hanawa-hekonai-meito-no-maki-1917 OR namakura-gatana-1917 OR Sintel OR CosmosLaundromatFirstCycle OR ElephantsDream OR BigBuckBunnyFULLHD60FPS OR tearsofsteelblendervfxopenmovie800p) OR creator:"Blender Foundation" OR collection:classic_cartoons)',
   scifi: 'collection:sci_fi_horror',
   cartoons: 'collection:classic_cartoons',
   comedy: 'collection:comedy_films',
