@@ -1795,6 +1795,13 @@ function PlayerApp() {
       // stored, so a failed save (e.g. quota full) can't drop the only copy.
       if (migrateLegacyId) {
         void deleteLocalVideoLoop(legacyId);
+        // Deleting the record isn't enough: the old entry is already loaded into
+        // state, so drop it there too or both copies stay selectable until reload.
+        setLocalDbVideos((prev) => {
+          const legacy = prev.find((v) => v.id === legacyId);
+          if (legacy?.url.startsWith('blob:')) URL.revokeObjectURL(legacy.url);
+          return prev.filter((v) => v.id !== legacyId);
+        });
       }
     } catch {
       // Keep in-memory session playback even if IndexedDB quota is full
