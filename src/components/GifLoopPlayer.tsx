@@ -62,9 +62,117 @@ export function GifLoopPlayer({
     let timerId: number | null = null;
     let rafId = 0;
     let decoder: WebCodecsImageDecoder | null = null;
+    let cachedCtx: CanvasRenderingContext2D | null = null;
+    let isInViewport = true;
+    let isLoopScheduled = false;
+    let frameIndex = 0;
+    let frameCount = 1;
+    let dimsReported = false;
     const abortController = new AbortController();
 
     setUseCanvas(false);
+
+    const canAnimate = () => !cancelled && !document.hidden && isInViewport;
+
+    const clearPendingTimers = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      isLoopScheduled = false;
+    };
+
+    const renderNextFrame = async () => {
+      isLoopScheduled = false;
+      if (!canAnimate() || !decoder) return;
+
+      try {
+        const result = await decoder.decode({ frameIndex });
+        const frame = result.image;
+
+        try {
+          if (cancelled) return;
+          const canvas = canvasRef.current;
+          if (canvas) {
+            const fw = frame.displayWidth || canvas.width || 1;
+            const fh = frame.displayHeight || canvas.height || 1;
+            if (canvas.width !== fw || canvas.height !== fh) {
+              canvas.width = fw;
+              canvas.height = fh;
+              cachedCtx = canvas.getContext('2d');
+            } else if (!cachedCtx) {
+              cachedCtx = canvas.getContext('2d');
+            }
+            if (!dimsReported && fw > 0 && fh > 0) {
+              dimsReported = true;
+              onDimensionsRef.current?.({ width: fw, height: fh });
+            }
+            if (cachedCtx) {
+              cachedCtx.clearRect(0, 0, fw, fh);
+              cachedCtx.drawImage(frame, 0, 0, fw, fh);
+            }
+          }
+
+          const rawDelayMs = (frame.duration ?? 100_000) / 1000;
+          // Match browser GIF clamping for sub-20ms frame delays
+          const baseDelayMs = rawDelayMs < 20 ? 100 : rawDelayMs;
+          const rate = Math.max(0.25, speedRef.current || 1);
+          const delayMs = Math.max(16, baseDelayMs / rate);
+
+          frameIndex = (frameIndex + 1) % frameCount;
+          if (canAnimate()) {
+            isLoopScheduled = true;
+            timerId = window.setTimeout(() => {
+              timerId = null;
+              if (canAnimate()) {
+                rafId = window.requestAnimationFrame(() => {
+                  rafId = 0;
+                  void renderNextFrame();
+                });
+              } else {
+                isLoopScheduled = false;
+              }
+            }, delayMs);
+          }
+        } finally {
+          frame.close();
+        }
+      } catch {
+        if (!cancelled) {
+          setUseCanvas(false);
+        }
+      }
+    };
+
+    const syncVisibility = () => {
+      if (canAnimate()) {
+        if (decoder && !isLoopScheduled) {
+          isLoopScheduled = true;
+          rafId = window.requestAnimationFrame(() => {
+            rafId = 0;
+            void renderNextFrame();
+          });
+        }
+      } else {
+        clearPendingTimers();
+      }
+    };
+
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isInViewport = entry.isIntersecting;
+        syncVisibility();
+      },
+      { threshold: 0 }
+    );
+    if (canvasRef.current) {
+      io.observe(canvasRef.current);
+    }
+    document.addEventListener('visibilitychange', syncVisibility);
 
     const startImageDecoder = async () => {
       const ImageDecoderCtor = (
@@ -96,7 +204,7 @@ export function GifLoopPlayer({
         return;
       }
 
-      const frameCount = decoder.tracks.selectedTrack?.frameCount ?? 1;
+      frameCount = decoder.tracks.selectedTrack?.frameCount ?? 1;
       if (frameCount <= 1) {
         decoder.close();
         decoder = null;
@@ -104,63 +212,13 @@ export function GifLoopPlayer({
       }
 
       setUseCanvas(true);
+      if (canvasRef.current) {
+        cachedCtx = canvasRef.current.getContext('2d');
+      }
 
-      let frameIndex = 0;
-      let dimsReported = false;
-
-      const renderNextFrame = async () => {
-        if (cancelled || !decoder) return;
-
-        try {
-          const result = await decoder.decode({ frameIndex });
-          const frame = result.image;
-
-          try {
-            if (cancelled) return;
-            const canvas = canvasRef.current;
-            if (canvas) {
-              const fw = frame.displayWidth || canvas.width || 1;
-              const fh = frame.displayHeight || canvas.height || 1;
-              if (canvas.width !== fw || canvas.height !== fh) {
-                canvas.width = fw;
-                canvas.height = fh;
-              }
-              if (!dimsReported && fw > 0 && fh > 0) {
-                dimsReported = true;
-                onDimensionsRef.current?.({ width: fw, height: fh });
-              }
-              const ctx = canvas.getContext('2d');
-              if (ctx) {
-                ctx.clearRect(0, 0, fw, fh);
-                ctx.drawImage(frame, 0, 0, fw, fh);
-              }
-            }
-
-            const rawDelayMs = (frame.duration ?? 100_000) / 1000;
-            // Match browser GIF clamping for sub-20ms frame delays
-            const baseDelayMs = rawDelayMs < 20 ? 100 : rawDelayMs;
-            const rate = Math.max(0.25, speedRef.current || 1);
-            const delayMs = Math.max(16, baseDelayMs / rate);
-
-            frameIndex = (frameIndex + 1) % frameCount;
-            timerId = window.setTimeout(() => {
-              if (!cancelled) {
-                rafId = window.requestAnimationFrame(() => {
-                  void renderNextFrame();
-                });
-              }
-            }, delayMs);
-          } finally {
-            frame.close();
-          }
-        } catch {
-          if (!cancelled) {
-            setUseCanvas(false);
-          }
-        }
-      };
-
-      void renderNextFrame();
+      if (canAnimate()) {
+        void renderNextFrame();
+      }
     };
 
     void startImageDecoder().catch(() => {
@@ -173,8 +231,9 @@ export function GifLoopPlayer({
     return () => {
       cancelled = true;
       abortController.abort();
-      if (timerId !== null) window.clearTimeout(timerId);
-      if (rafId) window.cancelAnimationFrame(rafId);
+      clearPendingTimers();
+      document.removeEventListener('visibilitychange', syncVisibility);
+      io.disconnect();
       if (decoder) {
         try {
           decoder.close();

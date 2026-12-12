@@ -164,6 +164,10 @@
   .stage-hud-transition {
     transition-duration: 0ms;
   }
+  .animate-spin,
+  .animate-pulse {
+    animation: none !important;
+  }
 }
 
 /* Range sliders */

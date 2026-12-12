@@ -40,6 +40,7 @@ import {
   type TvCategory,
   validateCustomVideoStreamUrl,
 } from '../utils/tvAndMovies';
+import { useModalFocusTrap } from '../utils/useModalFocusTrap';
 import { SourceIcon } from './SourceIcon';
 
 export type MediaDestination = 'radio' | 'tv' | 'archive' | 'integrations';
@@ -91,6 +92,7 @@ interface GitHubModalProps {
   pinnedVideoIds: Set<string>;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchTvOrMovie: (item: {
+    id?: string;
     url: string;
     title: string;
     format: string;
@@ -134,7 +136,22 @@ export function GitHubModal({
   initialTab = 'github',
   presentation = null,
 }: GitHubModalProps) {
+  const modalDialogRef = useRef<HTMLDivElement | null>(null);
+  const probeAbortRef = useRef<AbortController | null>(null);
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
+
+  useModalFocusTrap(isOpen && !presentation, modalDialogRef, onClose);
+
+  useEffect(() => {
+    if (!isOpen) {
+      probeAbortRef.current?.abort();
+      probeAbortRef.current = null;
+    }
+    return () => {
+      probeAbortRef.current?.abort();
+      probeAbortRef.current = null;
+    };
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) setActiveTab(initialTab);
@@ -183,8 +200,13 @@ export function GitHubModal({
   const [streamStatuses, setStreamStatuses] = useState<Record<string, StreamProbeStatus>>({});
 
   const checkStreamStatus = async (id: string, url: string, kind: StreamProbeKind) => {
+    if (!probeAbortRef.current || probeAbortRef.current.signal.aborted) {
+      probeAbortRef.current = new AbortController();
+    }
+    const { signal } = probeAbortRef.current;
     setStreamStatuses((current) => ({ ...current, [id]: 'checking' }));
-    const status = await probeStreamAvailability(url, kind);
+    const status = await probeStreamAvailability(url, kind, 9000, signal);
+    if (signal.aborted) return;
     setStreamStatuses((current) => ({ ...current, [id]: status }));
   };
 
@@ -421,12 +443,14 @@ export function GitHubModal({
       } catch {
         // ignore
       }
+      const videoCategory = validated.isLiveStream ? 'tv' : 'movie';
       onWatchTvOrMovie({
+        id: `${videoCategory}:${validated.url}`,
         url: validated.url,
         title: customTvTitle.trim() || fallbackTitle,
         format: validated.format,
         isLiveStream: validated.isLiveStream,
-        videoCategory: validated.isLiveStream ? 'tv' : 'movie',
+        videoCategory,
       });
       setCustomTvUrl('');
       setCustomTvTitle('');
@@ -453,6 +477,7 @@ export function GitHubModal({
     try {
       const resolved = await resolveArchiveMovieMp4(movie.identifier);
       onWatchTvOrMovie({
+        id: `archive:${movie.identifier}`,
         url: resolved.url,
         title: movie.year ? `${movie.title} (${movie.year})` : movie.title,
         format: resolved.format,
@@ -509,6 +534,14 @@ export function GitHubModal({
           icon: <SourceIcon source="cloud" className="h-4 w-4" />,
         },
         { id: 'direct', label: 'Files & URL', icon: <SourceIcon source="local" className="h-4 w-4" /> },
+      ],
+    },
+    {
+      heading: 'Live & Archive',
+      items: [
+        { id: 'radio', label: 'Live Radio', icon: <Radio className="h-4 w-4 text-[var(--pink)]" /> },
+        { id: 'tv', label: 'Live TV & Cinema', icon: <Tv className="h-4 w-4 text-[var(--pink)]" /> },
+        { id: 'music', label: 'Music Archive', icon: <Film className="h-4 w-4 text-[var(--pink)]" /> },
       ],
     },
   ];
@@ -573,7 +606,9 @@ export function GitHubModal({
       onClick={presentation ? undefined : onClose}
     >
       <div
-        className={presentation ? 'w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]' : 'flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]'}
+        ref={presentation ? undefined : modalDialogRef}
+        tabIndex={presentation ? undefined : -1}
+        className={presentation ? 'w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]' : 'flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] focus:outline-none'}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
@@ -609,9 +644,10 @@ export function GitHubModal({
           className="flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 md:hidden"
         >
           {visibleTabItems.map((tab) => {
-            const active = tab.id === 'github'
-              ? activeTab === 'github' || activeTab === 'direct'
-              : activeTab === tab.id;
+            const active =
+              presentation === 'integrations' && tab.id === 'github'
+                ? activeTab === 'github' || activeTab === 'direct'
+                : activeTab === tab.id;
             return (
               <button
                 key={tab.id}
@@ -647,9 +683,10 @@ export function GitHubModal({
                 </p>
                 <div className="mt-1.5 space-y-1">
                   {group.items.map((tab) => {
-                    const active = tab.id === 'github'
-                      ? activeTab === 'github' || activeTab === 'direct'
-                      : activeTab === tab.id;
+                    const active =
+                      presentation === 'integrations' && tab.id === 'github'
+                        ? activeTab === 'github' || activeTab === 'direct'
+                        : activeTab === tab.id;
                     return (
                       <button
                         key={tab.id}
@@ -1388,7 +1425,9 @@ export function GitHubModal({
                 <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
                   {PRESET_TV_CHANNELS.filter(
                     (ch) => tvCategoryFilter === 'all' || ch.category === tvCategoryFilter
-                  ).map((ch) => (
+                  ).map((ch) => {
+                    const isPinned = pinnedVideoIds.has(ch.id) || pinnedVideoIds.has(ch.url);
+                    return (
                     <div
                       key={ch.id}
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5"
@@ -1396,17 +1435,18 @@ export function GitHubModal({
                       <div className="flex min-w-0 items-center gap-2.5">
                         <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{renderStreamStatus(`tv:${ch.id}`)}</div>
+                          <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{renderStreamStatus(ch.id)}</div>
                           <p className="truncate text-[11px] text-[var(--muted)]">{ch.genre} · {ch.format}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                      <button type="button" onClick={() => void checkStreamStatus(`tv:${ch.id}`, ch.url, 'video')} disabled={streamStatuses[`tv:${ch.id}`] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[`tv:${ch.id}`] === 'checking' ? '…' : 'Check'}</button>
-                      <button type="button" onClick={() => onTogglePinnedVideo({ id: `tv:${ch.id}`, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={pinnedVideoIds.has(`tv:${ch.id}`) ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} title={pinnedVideoIds.has(`tv:${ch.id}`) ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`rounded-md border border-[var(--border)] p-2 transition-colors cursor-pointer ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${pinnedVideoIds.has(`tv:${ch.id}`) ? 'fill-current' : ''}`} /></button>
+                      <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video')} disabled={streamStatuses[ch.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
+                      <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
                       <button
                         type="button"
                         onClick={() => {
                           onWatchTvOrMovie({
+                            id: ch.id,
                             url: ch.url,
                             title: ch.title,
                             format: ch.format,
@@ -1421,7 +1461,8 @@ export function GitHubModal({
                       </button>
                       </div>
                     </div>
-                  ))}
+                  );
+                  })}
                 </div>
 
                 <form

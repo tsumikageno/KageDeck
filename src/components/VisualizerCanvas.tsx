@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { VisualizerStyle } from '../types/media';
 import { audioEngine } from '../utils/audioEngine';
 
@@ -24,6 +24,19 @@ export function VisualizerCanvas({
   lowPowerFps = false,
 }: VisualizerCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [prefersReduced, setPrefersReduced] = useState(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setPrefersReduced(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -32,14 +45,20 @@ export function VisualizerCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
     let rafId = 0;
     let lastFrameTime = 0;
     let isInViewport = true;
     const minFrameMs = prefersReduced ? 120 : lowPowerFps ? 33 : 16;
+
+    // Cache unit vertical gradients once per effect so horizon mode allocates 0 gradients per frame.
+    const unitBarGrad = ctx.createLinearGradient(0, 0, 0, 1);
+    unitBarGrad.addColorStop(0, 'rgba(255, 234, 242, 0.96)');
+    unitBarGrad.addColorStop(0.55, 'rgba(232, 184, 196, 0.65)');
+    unitBarGrad.addColorStop(1, 'rgba(245, 242, 240, 0.16)');
+
+    const unitReflGrad = ctx.createLinearGradient(0, 0, 0, 1);
+    unitReflGrad.addColorStop(0, 'rgba(232, 184, 196, 0.24)');
+    unitReflGrad.addColorStop(1, 'rgba(232, 184, 196, 0)');
 
     // Keep the animation loop dormant when the tab is backgrounded or the Stage
     // is scrolled out of view. This avoids spending CPU/GPU time on invisible work.
@@ -78,6 +97,7 @@ export function VisualizerCanvas({
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const targetW = Math.max(1, Math.floor(rect.width * dpr));
       const targetH = Math.max(1, Math.floor(rect.height * dpr));
@@ -85,11 +105,8 @@ export function VisualizerCanvas({
         canvas.width = targetW;
         canvas.height = targetH;
       }
+      scheduleFrame();
     };
-
-    resize();
-    const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
 
     const draw = (now: number) => {
       rafId = 0;
@@ -104,7 +121,10 @@ export function VisualizerCanvas({
 
       const w = canvas.width;
       const h = canvas.height;
-      if (w === 0 || h === 0) return;
+      if (w === 0 || h === 0) {
+        scheduleFrame();
+        return;
+      }
 
       ctx.clearRect(0, 0, w, h);
 
@@ -158,20 +178,21 @@ export function VisualizerCanvas({
           const x = horizontalPad + i * step + (step - barW) * 0.5;
           const y = baselineY - barH;
 
-          const grad = ctx.createLinearGradient(x, y, x, baselineY);
-          grad.addColorStop(0, 'rgba(255, 234, 242, 0.96)');
-          grad.addColorStop(0.55, 'rgba(232, 184, 196, 0.65)');
-          grad.addColorStop(1, 'rgba(245, 242, 240, 0.16)');
-          ctx.fillStyle = grad;
-          ctx.fillRect(x, y, barW, barH);
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(1, barH);
+          ctx.fillStyle = unitBarGrad;
+          ctx.fillRect(0, 0, barW, 1);
+          ctx.restore();
 
           // Mirror reflection below horizon
           const reflH = barH * 0.28;
-          const reflGrad = ctx.createLinearGradient(x, baselineY, x, baselineY + reflH);
-          reflGrad.addColorStop(0, 'rgba(232, 184, 196, 0.24)');
-          reflGrad.addColorStop(1, 'rgba(232, 184, 196, 0)');
-          ctx.fillStyle = reflGrad;
-          ctx.fillRect(x, baselineY + 2, barW, reflH);
+          ctx.save();
+          ctx.translate(x, baselineY + 2);
+          ctx.scale(1, reflH);
+          ctx.fillStyle = unitReflGrad;
+          ctx.fillRect(0, 0, barW, 1);
+          ctx.restore();
 
           // Peak cap
           const capY = baselineY - peakHold[i] * maxBarH - 3;
@@ -328,6 +349,10 @@ export function VisualizerCanvas({
       scheduleFrame();
     };
 
+    resize();
+    const ro = new ResizeObserver(resize);
+    ro.observe(canvas);
+
     const io = new IntersectionObserver(
       ([entry]) => {
         isInViewport = entry.isIntersecting;
@@ -345,7 +370,7 @@ export function VisualizerCanvas({
       io.disconnect();
       ro.disconnect();
     };
-  }, [styleMode, isPlaying, opacity, lowPowerFps]);
+  }, [styleMode, isPlaying, opacity, lowPowerFps, prefersReduced]);
 
   if (styleMode === 'off') return null;
 

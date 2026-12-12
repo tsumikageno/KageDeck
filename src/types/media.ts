@@ -52,6 +52,21 @@ export interface VideoLoopItem {
   isLiveStream?: boolean;
   posterUrl?: string;
   videoCategory?: 'loop' | 'tv' | 'movie';
+  sizeBytes?: number;
+  path?: string;
+}
+
+export interface LocalMediaPlaceholder {
+  id: string;
+  mediaType: 'audio' | 'video';
+  title: string;
+  source: 'local' | 'folder';
+  format: string;
+  kind?: VideoLoopItem['kind'];
+  artist?: string;
+  album?: string;
+  path?: string;
+  sizeBytes?: number;
 }
 
 export interface SavedGitHubRepo {

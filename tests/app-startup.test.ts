@@ -26,7 +26,15 @@ after(() => {
 test('application entry and React app are served by the Vite dev server', async () => {
   server = spawn(
     process.execPath,
-    ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    [
+      'node_modules/vite/bin/vite.js',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      String(port),
+      '--strictPort',
+      '--bypass-lock',
+    ],
     {stdio: 'ignore'},
   );
 

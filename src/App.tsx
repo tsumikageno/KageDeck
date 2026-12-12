@@ -10,6 +10,7 @@ import { TransportBar } from './components/TransportBar';
 import { VisualLoopsPanel } from './components/VisualLoopsPanel';
 import type {
   AudioTrack,
+  LocalMediaPlaceholder,
   LoopMode,
   SavedGitHubRepo,
   StageColorFilter,
@@ -65,8 +66,19 @@ const STORAGE_KEYS = {
   CLOUD_VIDEOS: 'kurodeck_cloud_videos_v1',
   DRIVE_TRACKS: 'kurodeck_drive_tracks_v1',
   DRIVE_VIDEOS: 'kurodeck_drive_videos_v1',
+  LOCAL_PLACEHOLDERS: 'kurodeck_local_placeholders_v1',
   PREFS: 'kurodeck_prefs_v1',
 };
+
+function getScrollBehavior(): ScrollBehavior {
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  ) {
+    return 'auto';
+  }
+  return 'smooth';
+}
 
 interface StoredPrefs {
   activeVisualId?: string;
@@ -161,6 +173,9 @@ function PlayerApp() {
     readJson<AudioTrack[]>(STORAGE_KEYS.FAVORITE_TRACKS, [])
   );
   const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
+  const [localPlaceholders, setLocalPlaceholders] = useState<LocalMediaPlaceholder[]>(() =>
+    readJson<LocalMediaPlaceholder[]>(STORAGE_KEYS.LOCAL_PLACEHOLDERS, [])
+  );
 
   const directoryTracks = useMemo(() => getDirectoryAudioTracks(), []);
   const directoryVideos = useMemo(() => getDirectoryVideoLoops(), []);
@@ -179,6 +194,7 @@ function PlayerApp() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const lastAudioSecondRef = useRef(-1);
 
   const [activeVisualId, setActiveVisualId] = useState<string>(() => {
     const dirVideos = getDirectoryVideoLoops();
@@ -186,13 +202,19 @@ function PlayerApp() {
       dirVideos.find((v) => v.id.endsWith('/default_visualizer.mp4')) ||
       dirVideos[0] ||
       FALLBACK_DEFAULT_VISUAL;
+    const savedId = initialPrefs.activeVisualId;
     if (
-      initialPrefs.activeVisualId &&
-      !initialPrefs.activeVisualId.startsWith('preset:') &&
-      !initialPrefs.activeVisualId.endsWith('/zero_two.gif')
+      savedId &&
+      !savedId.startsWith('preset:') &&
+      !savedId.endsWith('/zero_two.gif')
     ) {
-      const stillExists = dirVideos.some((v) => v.id === initialPrefs.activeVisualId);
-      if (stillExists) return initialPrefs.activeVisualId;
+      const stillExists =
+        savedId.startsWith('local-vid:') ||
+        dirVideos.some((v) => v.id === savedId) ||
+        customUrlVideos.some((v) => v.id === savedId) ||
+        cloudVideos.some((v) => v.id === savedId) ||
+        driveVideos.some((v) => v.id === savedId);
+      if (stillExists) return savedId;
     }
     return preferred.id;
   });
@@ -258,7 +280,7 @@ function PlayerApp() {
         if (!destination) return;
 
         const top = destination.getBoundingClientRect().top + window.scrollY - 88;
-        window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+        window.scrollTo({ top: Math.max(0, top), behavior: getScrollBehavior() });
       });
     });
 
@@ -317,6 +339,16 @@ function PlayerApp() {
   const activeVisual = useMemo(
     () => allVisualLoops.find((v) => v.id === activeVisualId) || defaultVisual,
     [allVisualLoops, activeVisualId, defaultVisual]
+  );
+
+  const pinnedVideoIds = useMemo(
+    () => new Set(pinnedVideos.flatMap((item) => (item.url ? [item.id, item.url] : [item.id]))),
+    [pinnedVideos]
+  );
+
+  const liveVisualIds = useMemo(
+    () => new Set(allVisualLoops.map((item) => item.id)),
+    [allVisualLoops]
   );
 
   const currentTrack = useMemo(
@@ -419,6 +451,14 @@ function PlayerApp() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(STORAGE_KEYS.LOCAL_PLACEHOLDERS, JSON.stringify(localPlaceholders));
+    } catch {
+      // Ignore storage quota errors.
+    }
+  }, [localPlaceholders]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_KEYS.CUSTOM_VIDEOS, JSON.stringify(customUrlVideos));
     } catch {
       // Ignore
@@ -487,22 +527,65 @@ function PlayerApp() {
     );
   }, []);
 
+  // Track blob URLs owned by App session/folder/IndexedDB state for unmount cleanup
+  const sessionBlobRegistryRef = useRef<{
+    localSessionTracks: AudioTrack[];
+    folderTracks: AudioTrack[];
+    folderVideos: VideoLoopItem[];
+    localDbVideos: VideoLoopItem[];
+  }>({
+    localSessionTracks: [],
+    folderTracks: [],
+    folderVideos: [],
+    localDbVideos: [],
+  });
+  sessionBlobRegistryRef.current = {
+    localSessionTracks,
+    folderTracks,
+    folderVideos,
+    localDbVideos,
+  };
+
+  useEffect(() => {
+    return () => {
+      const reg = sessionBlobRegistryRef.current;
+      for (const item of [
+        ...reg.localSessionTracks,
+        ...reg.folderTracks,
+        ...reg.folderVideos,
+        ...reg.localDbVideos,
+      ]) {
+        if (item.url.startsWith('blob:')) {
+          URL.revokeObjectURL(item.url);
+        }
+      }
+    };
+  }, []);
+
   // Load persisted local video loops from IndexedDB on mount
   useEffect(() => {
     loadAllLocalVideoLoops().then((items) => {
-      setLocalDbVideos(
-        items.map((item) => ({
-          id: item.id,
-          title: item.title,
-          kind: item.format.toUpperCase() === 'GIF' ? 'gif' : 'video',
-          url: item.url,
-          source: 'local',
-          format: item.format,
-          localDbKey: item.id,
-        }))
+      const loaded = items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        kind: (item.format.toUpperCase() === 'GIF' ? 'gif' : 'video') as VideoLoopItem['kind'],
+        url: item.url,
+        source: 'local' as const,
+        format: item.format,
+        localDbKey: item.id,
+      }));
+      setLocalDbVideos(loaded);
+      setActiveVisualId((prev) =>
+        prev.startsWith('local-vid:') && !loaded.some((v) => v.id === prev)
+          ? defaultVisual.id
+          : prev
       );
+      if (loaded.length > 0) {
+        const loadedIds = new Set(loaded.map((v) => v.id));
+        setLocalPlaceholders((prev) => prev.filter((p) => !loadedIds.has(p.id)));
+      }
     });
-  }, []);
+  }, [defaultVisual.id]);
 
   // Sync saved GitHub repositories on mount
   const syncSingleRepo = useCallback(
@@ -663,7 +746,11 @@ function PlayerApp() {
   useEffect(() => {
     audioEngine.setListeners({
       onTimeUpdate: (t, d) => {
-        setCurrentTime(t);
+        const wholeSecond = Math.floor(t);
+        if (wholeSecond !== lastAudioSecondRef.current || t === 0) {
+          lastAudioSecondRef.current = wholeSecond;
+          setCurrentTime(t);
+        }
         setDuration(d);
       },
       onPlayStateChange: (playing) => {
@@ -770,6 +857,15 @@ function PlayerApp() {
   // Global keyboard shortcuts for gaming sessions
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        isConnectOpen ||
+        isShortcutsOpen ||
+        document.querySelector('[role="dialog"][aria-modal="true"]')
+      ) {
+        return;
+      }
+
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -782,6 +878,15 @@ function PlayerApp() {
       }
 
       if (e.code === 'Space') {
+        if (
+          target &&
+          (target.tagName === 'BUTTON' ||
+            target.tagName === 'A' ||
+            target.tagName === 'SUMMARY' ||
+            Boolean(target.closest('[role="button"]')))
+        ) {
+          return;
+        }
         e.preventDefault();
         void handleTogglePlay();
       } else if (e.key === 'n' || e.key === 'N' || e.code === 'ArrowRight') {
@@ -811,7 +916,7 @@ function PlayerApp() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleNext, handlePrev, handleTogglePlay]);
+  }, [handleNext, handlePrev, handleTogglePlay, isConnectOpen, isShortcutsOpen]);
 
   // Connect GitHub repository handler
   const handleConnectRepo = async ({
@@ -1035,10 +1140,11 @@ function PlayerApp() {
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
         const objectUrl = URL.createObjectURL(file);
         addedTracks.push({
-          id: `local:${file.name}:${file.size}:${Date.now()}`,
+          id: `local:${file.name}:${file.size}`,
           title: formatTrackTitle(file.name),
           artist: 'Local File',
           album: 'Dropped Audio',
+          path: file.name,
           url: objectUrl,
           source: 'local',
           format: ext ? ext.toUpperCase() : 'AUDIO',
@@ -1047,22 +1153,50 @@ function PlayerApp() {
       }
     }
     if (addedTracks.length > 0) {
-      setLocalSessionTracks((prev) => [...addedTracks, ...prev]);
+      const addedIds = new Set(addedTracks.map((t) => t.id));
+      const addedTitleSizes = addedTracks.map((t) => ({
+        title: t.title,
+        sizeBytes: t.sizeBytes,
+      }));
+      setLocalSessionTracks((prev) => {
+        for (const existing of prev) {
+          if (addedIds.has(existing.id) && existing.url.startsWith('blob:')) {
+            URL.revokeObjectURL(existing.url);
+          }
+        }
+        return [...addedTracks, ...prev.filter((t) => !addedIds.has(t.id))];
+      });
+      setLocalPlaceholders((prev) =>
+        prev.filter(
+          (p) =>
+            !addedIds.has(p.id) &&
+            !addedTitleSizes.some(
+              (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
+            )
+        )
+      );
       void playSpecificTrack(addedTracks[0]);
     }
   };
 
   const handleAddVideoUrl = (urlInput: string, title?: string) => {
     const parsed = parseGitHubInput(urlInput);
-    const { url: cloudNormalized, provider } = normalizeCloudMediaUrl(urlInput);
-    const isCloudHost = provider !== 'cloud';
-    const resolvedUrl = parsed?.rawUrl || (isCloudHost ? cloudNormalized : urlInput);
+    let resolvedUrl: string;
+    let provider: VideoLoopItem['cloudProvider'] | 'cloud' = 'cloud';
+    if (parsed?.rawUrl) {
+      resolvedUrl = validateHttpUrl(parsed.rawUrl).toString();
+    } else {
+      const normalized = normalizeCloudMediaUrl(urlInput);
+      resolvedUrl = validateHttpUrl(normalized.url).toString();
+      provider = normalized.provider;
+    }
+    const isCloudHost = !parsed && provider !== 'cloud';
     const filename = resolvedUrl.split('/').pop()?.split('?')[0] || 'Looping Visual';
     const ext = getExtension(filename);
     const isGif = isGifExtension(ext);
 
     const item: VideoLoopItem = {
-      id: `url-vid:${Date.now()}`,
+      id: `url-vid:${resolvedUrl}`,
       title: title || formatTrackTitle(filename),
       kind: isGif ? 'gif' : 'video',
       url: resolvedUrl,
@@ -1074,7 +1208,10 @@ function PlayerApp() {
     if (isCloudHost) {
       setCloudVideos((prev) => [item, ...prev.filter((v) => v.url !== item.url)]);
     } else {
-      setCustomUrlVideos((prev) => [item, ...prev]);
+      setCustomUrlVideos((prev) => [
+        item,
+        ...prev.filter((v) => v.id !== item.id && v.url !== item.url),
+      ]);
     }
     setActiveVisualId(item.id);
   };
@@ -1137,16 +1274,33 @@ function PlayerApp() {
   // Local Folder Sync handlers
   const handlePickDirectory = async () => {
     const res = await pickLocalFolderMedia();
+    const matchedIds = new Set([
+      ...res.tracks.map((t) => t.id),
+      ...res.videos.map((v) => v.id),
+    ]);
+    if (matchedIds.size > 0) {
+      setLocalPlaceholders((prev) => prev.filter((p) => !matchedIds.has(p.id)));
+    }
     if (res.tracks.length > 0) {
+      const ids = new Set(res.tracks.map((t) => t.id));
       setFolderTracks((prev) => {
-        const ids = new Set(res.tracks.map((t) => t.id));
+        for (const existing of prev) {
+          if (ids.has(existing.id) && existing.url.startsWith('blob:')) {
+            URL.revokeObjectURL(existing.url);
+          }
+        }
         return [...res.tracks, ...prev.filter((t) => !ids.has(t.id))];
       });
       void playSpecificTrack(res.tracks[0]);
     }
     if (res.videos.length > 0) {
+      const ids = new Set(res.videos.map((v) => v.id));
       setFolderVideos((prev) => {
-        const ids = new Set(res.videos.map((v) => v.id));
+        for (const existing of prev) {
+          if (ids.has(existing.id) && existing.url.startsWith('blob:')) {
+            URL.revokeObjectURL(existing.url);
+          }
+        }
         return [...res.videos, ...prev.filter((v) => !ids.has(v.id))];
       });
       setActiveVisualId(res.videos[0].id);
@@ -1160,16 +1314,33 @@ function PlayerApp() {
 
   const handlePickDirectoryFallback = (files: FileList) => {
     const res = scanDirectoryFileList(files);
+    const matchedIds = new Set([
+      ...res.tracks.map((t) => t.id),
+      ...res.videos.map((v) => v.id),
+    ]);
+    if (matchedIds.size > 0) {
+      setLocalPlaceholders((prev) => prev.filter((p) => !matchedIds.has(p.id)));
+    }
     if (res.tracks.length > 0) {
+      const ids = new Set(res.tracks.map((t) => t.id));
       setFolderTracks((prev) => {
-        const ids = new Set(res.tracks.map((t) => t.id));
+        for (const existing of prev) {
+          if (ids.has(existing.id) && existing.url.startsWith('blob:')) {
+            URL.revokeObjectURL(existing.url);
+          }
+        }
         return [...res.tracks, ...prev.filter((t) => !ids.has(t.id))];
       });
       void playSpecificTrack(res.tracks[0]);
     }
     if (res.videos.length > 0) {
+      const ids = new Set(res.videos.map((v) => v.id));
       setFolderVideos((prev) => {
-        const ids = new Set(res.videos.map((v) => v.id));
+        for (const existing of prev) {
+          if (ids.has(existing.id) && existing.url.startsWith('blob:')) {
+            URL.revokeObjectURL(existing.url);
+          }
+        }
         return [...res.videos, ...prev.filter((v) => !ids.has(v.id))];
       });
       setActiveVisualId(res.videos[0].id);
@@ -1206,7 +1377,12 @@ function PlayerApp() {
     void playSpecificTrack(track);
   };
 
-  const handleImportLibraryBackup = (items: VideoLoopItem[], favoriteTracks: AudioTrack[], importedFavoriteIds: string[]) => {
+  const handleImportLibraryBackup = (
+    items: VideoLoopItem[],
+    favoriteTracks: AudioTrack[],
+    importedFavoriteIds: string[],
+    importedPlaceholders: LocalMediaPlaceholder[] = []
+  ) => {
     setPinnedVideos((prev) => {
       const merged = new Map(prev.map((item) => [item.id, item]));
       for (const item of items) merged.set(item.id, item);
@@ -1218,27 +1394,87 @@ function PlayerApp() {
       for (const track of favoriteTracks) merged.set(track.id, track);
       return Array.from(merged.values());
     });
+    if (importedPlaceholders.length > 0) {
+      const liveIds = new Set([
+        ...allTracks.map((t) => t.id),
+        ...allVisualLoops.map((v) => v.id),
+      ]);
+      const unresolved = importedPlaceholders.filter((p) => !liveIds.has(p.id));
+      if (unresolved.length > 0) {
+        setLocalPlaceholders((prev) => {
+          const merged = new Map(prev.map((entry) => [entry.id, entry]));
+          for (const entry of unresolved) merged.set(entry.id, entry);
+          return Array.from(merged.values());
+        });
+      }
+    }
   };
 
   const handleTogglePinnedVideo = (item: VideoLoopItem) => {
-    setPinnedVideos((prev) => prev.some((saved) => saved.id === item.id) ? prev.filter((saved) => saved.id !== item.id) : [item, ...prev]);
+    setPinnedVideos((prev) => {
+      const isAlreadyPinned = prev.some(
+        (saved) => saved.id === item.id || (Boolean(item.url) && saved.url === item.url)
+      );
+      if (isAlreadyPinned) {
+        return prev.filter(
+          (saved) => saved.id !== item.id && (!item.url || saved.url !== item.url)
+        );
+      }
+      const sanitized: VideoLoopItem =
+        item.url.startsWith('blob:') ? { ...item, url: '' } : item;
+      return [sanitized, ...prev];
+    });
   };
 
   // Live TV & Public-Domain Movie watch handler
   const handleWatchPinnedVideo = (item: VideoLoopItem) => {
-    if (item.videoCategory === 'tv' || item.videoCategory === 'movie') {
-      handleWatchTvOrMovie({ url: item.url, title: item.title, format: item.format, isLiveStream: Boolean(item.isLiveStream), posterUrl: item.posterUrl, videoCategory: item.videoCategory });
+    const liveMatch = allVisualLoops.find(
+      (visual) => visual.id === item.id || (Boolean(item.url) && visual.url === item.url)
+    );
+    if (liveMatch) {
+      setActiveVisualId(liveMatch.id);
+      if (liveMatch.videoCategory === 'tv' || liveMatch.videoCategory === 'movie') {
+        audioEngine.pause();
+        setVideoMuted(false);
+      } else {
+        setVideoMuted(true);
+      }
+      window.scrollTo({ top: 0, behavior: getScrollBehavior() });
       return;
     }
-    if (!allVisualLoops.some((visual) => visual.id === item.id)) {
-      setCustomUrlVideos((prev) => [item, ...prev.filter((saved) => saved.id !== item.id)]);
+
+    if (item.videoCategory === 'tv' || item.videoCategory === 'movie') {
+      handleWatchTvOrMovie({
+        id: item.id,
+        url: item.url,
+        title: item.title,
+        format: item.format,
+        isLiveStream: Boolean(item.isLiveStream),
+        posterUrl: item.posterUrl,
+        videoCategory: item.videoCategory,
+      });
+      return;
     }
+
+    if (
+      (item.source === 'local' || item.source === 'folder') &&
+      (!item.url || item.url.startsWith('blob:'))
+    ) {
+      setAudioError(
+        `"${item.title}" is device-local media that is not loaded on this device yet. Re-upload the video or sync its local folder to play it.`
+      );
+      setAudioErrorNeedsDriveReconnect(false);
+      return;
+    }
+
+    setCustomUrlVideos((prev) => [item, ...prev.filter((saved) => saved.id !== item.id)]);
     setActiveVisualId(item.id);
     setVideoMuted(true);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
   };
 
   const handleWatchTvOrMovie = (params: {
+    id?: string;
     url: string;
     title: string;
     format: string;
@@ -1247,7 +1483,7 @@ function PlayerApp() {
     videoCategory: 'tv' | 'movie';
   }) => {
     const item: VideoLoopItem = {
-      id: `${params.videoCategory}:${params.url}`,
+      id: params.id || `${params.videoCategory}:${params.url}`,
       title: params.title,
       kind: 'video',
       url: params.url,
@@ -1258,11 +1494,14 @@ function PlayerApp() {
       videoCategory: params.videoCategory,
     };
 
-    setCustomUrlVideos((prev) => [item, ...prev.filter((v) => v.url !== item.url)]);
+    setCustomUrlVideos((prev) => [
+      item,
+      ...prev.filter((v) => v.id !== item.id && v.url !== item.url),
+    ]);
     setActiveVisualId(item.id);
     audioEngine.pause();
     setVideoMuted(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
   };
 
   const handleToggleVideoMute = () => {
@@ -1296,7 +1535,7 @@ function PlayerApp() {
   };
 
   const handleUploadLocalVideo = async (file: File) => {
-    const id = `local-vid:${Date.now()}:${file.name}`;
+    const id = `local-vid:${file.name}:${file.size}`;
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
     const formatLabel = isGif ? 'GIF' : ext ? ext.toUpperCase() : 'MP4';
@@ -1311,9 +1550,25 @@ function PlayerApp() {
       source: 'local',
       format: formatLabel,
       localDbKey: id,
+      sizeBytes: file.size,
+      path: file.name,
     };
 
-    setLocalDbVideos((prev) => [item, ...prev]);
+    setLocalDbVideos((prev) => {
+      for (const existing of prev) {
+        if (existing.id === id && existing.url.startsWith('blob:')) {
+          URL.revokeObjectURL(existing.url);
+        }
+      }
+      return [item, ...prev.filter((v) => v.id !== id)];
+    });
+    setLocalPlaceholders((prev) =>
+      prev.filter(
+        (p) =>
+          p.id !== id &&
+          !(p.mediaType === 'video' && p.title === title && (!p.sizeBytes || p.sizeBytes === file.size))
+      )
+    );
     setActiveVisualId(id);
 
     try {
@@ -1324,6 +1579,11 @@ function PlayerApp() {
   };
 
   const handleDeleteCustomVisual = (id: string) => {
+    for (const v of [...folderVideos, ...localDbVideos]) {
+      if (v.id === id && v.url.startsWith('blob:')) {
+        URL.revokeObjectURL(v.url);
+      }
+    }
     setCustomUrlVideos((prev) => prev.filter((v) => v.id !== id));
     setCloudVideos((prev) => prev.filter((v) => v.id !== id));
     setDriveVideos((prev) => prev.filter((v) => v.id !== id));
@@ -1336,12 +1596,19 @@ function PlayerApp() {
   };
 
   const handleRemoveTrack = (trackId: string) => {
+    for (const t of [...localSessionTracks, ...folderTracks]) {
+      if (t.id === trackId && t.url.startsWith('blob:')) {
+        URL.revokeObjectURL(t.url);
+      }
+    }
+    audioEngine.revokeTrackBlobUrl(trackId);
     setDriveTracks((prev) => prev.filter((t) => t.id !== trackId));
     setFolderTracks((prev) => prev.filter((t) => t.id !== trackId));
     setCloudTracks((prev) => prev.filter((t) => t.id !== trackId));
     setRadioTracks((prev) => prev.filter((t) => t.id !== trackId));
     setDirectTracks((prev) => prev.filter((t) => t.id !== trackId));
     setLocalSessionTracks((prev) => prev.filter((t) => t.id !== trackId));
+    setImportedFavoriteTracks((prev) => prev.filter((t) => t.id !== trackId));
     setFavoriteIds((prev) => {
       if (!prev.has(trackId)) return prev;
       const next = new Set(prev);
@@ -1375,13 +1642,27 @@ function PlayerApp() {
   };
 
   const handleClearSavedStreams = () => {
+    const streamSources = new Set(['radio', 'cloud', 'url']);
+    const presetRadioIds = new Set(PRESET_RADIO_STATIONS.map((s) => s.id));
+    const clearedTrackIds = new Set(
+      allTracks.filter((t) => streamSources.has(t.source)).map((t) => t.id)
+    );
+
     setRadioTracks([]);
     setCloudTracks([]);
     setCloudVideos([]);
     setDirectTracks([]);
     setCustomUrlVideos([]);
+    setImportedFavoriteTracks((prev) =>
+      prev.filter((t) => !streamSources.has(t.source) && !presetRadioIds.has(t.id))
+    );
+    setFavoriteIds((prev) => {
+      const next = new Set(prev);
+      for (const id of clearedTrackIds) next.delete(id);
+      for (const id of presetRadioIds) next.delete(id);
+      return next;
+    });
 
-    const streamSources = new Set(['radio', 'cloud', 'url']);
     if (currentTrack && streamSources.has(currentTrack.source)) {
       audioEngine.pause();
       const remaining = allTracks.filter((t) => !streamSources.has(t.source));
@@ -1440,21 +1721,22 @@ function PlayerApp() {
       setIsShortcutsOpen(true);
       return;
     }
+    const scrollBehavior = getScrollBehavior();
     if (target === 'stage') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: scrollBehavior });
       return;
     }
     if (target === 'loops') {
       setMobilePanel('loops');
       window.requestAnimationFrame(() => {
-        loopsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        loopsSectionRef.current?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
       });
       return;
     }
     if (target === 'library') {
       setMobilePanel('queue');
       window.requestAnimationFrame(() => {
-        libraryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        libraryRef.current?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
       });
     }
   };
@@ -1582,6 +1864,17 @@ function PlayerApp() {
               isPlaying={isPlaying}
               favoriteIds={favoriteIds}
               pinnedVideos={pinnedVideos}
+              liveVisualIds={liveVisualIds}
+              localPlaceholders={localPlaceholders}
+              onDismissLocalPlaceholder={(id) =>
+                setLocalPlaceholders((prev) => prev.filter((item) => item.id !== id))
+              }
+              onRelinkLocalFiles={(files) => void handleUploadLocalFiles(files)}
+              onOpenLocalFolderTab={() => {
+                setConnectInitialTab('folder');
+                setSyncError(null);
+                setIsConnectOpen(true);
+              }}
               onTogglePinnedVideo={handleTogglePinnedVideo}
               onWatchPinnedVideo={handleWatchPinnedVideo}
               onImportLibraryBackup={handleImportLibraryBackup}
@@ -1638,7 +1931,7 @@ function PlayerApp() {
               onAddVideoUrl={handleAddVideoUrl}
               onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}
               onDeleteCustomVisual={handleDeleteCustomVisual}
-              pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
+              pinnedVideoIds={pinnedVideoIds}
               onTogglePinnedVideo={handleTogglePinnedVideo}
               loopsSectionRef={loopsSectionRef}
             />
@@ -1675,7 +1968,7 @@ function PlayerApp() {
         favoriteRadioIds={favoriteIds}
         onToggleRadioFavorite={handleToggleRadioFavorite}
         onWatchTvOrMovie={handleWatchTvOrMovie}
-        pinnedVideoIds={new Set(pinnedVideos.map((item) => item.id))}
+        pinnedVideoIds={pinnedVideoIds}
         onTogglePinnedVideo={handleTogglePinnedVideo}
         onAddCloudStorageUrl={handleAddCloudStorageUrl}
         onImportArchiveMusicTracks={handleImportArchiveMusicTracks}

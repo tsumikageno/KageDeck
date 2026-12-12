@@ -252,6 +252,8 @@ export async function pickLocalFolderMedia(): Promise<{
             url: URL.createObjectURL(file),
             source: 'folder',
             format: ext ? ext.toUpperCase() : isGif ? 'GIF' : 'VIDEO',
+            path: relPath,
+            sizeBytes: file.size,
           });
         } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
           scanned++;
@@ -306,6 +308,8 @@ export function scanDirectoryFileList(files: FileList): {
         url: URL.createObjectURL(file),
         source: 'folder',
         format: ext ? ext.toUpperCase() : isGif ? 'GIF' : 'VIDEO',
+        path: rel,
+        sizeBytes: file.size,
       });
     } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
       tracks.push({

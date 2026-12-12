@@ -57,6 +57,36 @@ class KuroAudioEngine {
     }
   }
 
+  private cacheBlobUrl(trackId: string, url: string) {
+    if (this.blobUrlCache.has(trackId)) {
+      const prev = this.blobUrlCache.get(trackId);
+      if (prev && prev !== url && prev.startsWith('blob:')) {
+        URL.revokeObjectURL(prev);
+      }
+      this.blobUrlCache.delete(trackId);
+    }
+    while (this.blobUrlCache.size >= 20) {
+      const oldestKey = this.blobUrlCache.keys().next().value;
+      if (!oldestKey) break;
+      const oldestUrl = this.blobUrlCache.get(oldestKey);
+      this.blobUrlCache.delete(oldestKey);
+      if (oldestUrl?.startsWith('blob:')) {
+        URL.revokeObjectURL(oldestUrl);
+      }
+    }
+    this.blobUrlCache.set(trackId, url);
+  }
+
+  public revokeTrackBlobUrl(trackId: string) {
+    const url = this.blobUrlCache.get(trackId);
+    if (url) {
+      this.blobUrlCache.delete(trackId);
+      if (url.startsWith('blob:')) {
+        URL.revokeObjectURL(url);
+      }
+    }
+  }
+
   public setListeners(listeners: EngineListener) {
     this.listeners = listeners;
   }
@@ -158,7 +188,6 @@ class KuroAudioEngine {
           )
             .then((blobUrl) => {
               if (loadId !== this.currentLoadId) return;
-              this.blobUrlCache.set(trackId, blobUrl);
               el.src = blobUrl;
               return el.play();
             })
@@ -247,27 +276,19 @@ class KuroAudioEngine {
 
     try {
       if (track.source === 'gdrive' && track.driveFileId) {
-        const cached = this.blobUrlCache.get(track.id);
-        if (cached) {
-          resolvedUrl = cached;
-        } else {
-          this.listeners.onLoadingChange?.({ loading: true });
-          const resolved = await resolveDrivePlayableUrl(
-            track.driveFileId,
-            driveToken,
-            (progress) => {
-              if (loadId === this.currentLoadId) {
-                this.listeners.onLoadingChange?.({ loading: true, progress });
-              }
-            },
-            track.sizeBytes
-          );
-          if (loadId !== this.currentLoadId) return;
-          resolvedUrl = resolved.url;
-          if (!resolved.isStream) {
-            this.blobUrlCache.set(track.id, resolvedUrl);
-          }
-        }
+        this.listeners.onLoadingChange?.({ loading: true });
+        const resolved = await resolveDrivePlayableUrl(
+          track.driveFileId,
+          driveToken,
+          (progress) => {
+            if (loadId === this.currentLoadId) {
+              this.listeners.onLoadingChange?.({ loading: true, progress });
+            }
+          },
+          track.sizeBytes
+        );
+        if (loadId !== this.currentLoadId) return;
+        resolvedUrl = resolved.url;
       } else if (track.isPrivateRepo && githubToken && track.repoSlug && track.path) {
         const cached = this.blobUrlCache.get(track.id);
         if (cached) {
@@ -284,7 +305,7 @@ class KuroAudioEngine {
               githubToken
             );
             if (loadId !== this.currentLoadId) return;
-            this.blobUrlCache.set(track.id, resolvedUrl);
+            this.cacheBlobUrl(track.id, resolvedUrl);
           }
         }
       }

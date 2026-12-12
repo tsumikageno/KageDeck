@@ -59,7 +59,37 @@ function createDriveAuthProvider(options?: {
 let isSigningIn = false;
 // Strictly in-memory OAuth access token (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
+const MAX_DRIVE_BLOB_CACHE = 20;
 const driveBlobUrlCache = new Map<string, string>();
+
+export function clearDriveBlobUrlCache(): void {
+  for (const url of driveBlobUrlCache.values()) {
+    if (url.startsWith('blob:')) {
+      URL.revokeObjectURL(url);
+    }
+  }
+  driveBlobUrlCache.clear();
+}
+
+function setCachedDriveBlobUrl(fileId: string, objectUrl: string): void {
+  if (driveBlobUrlCache.has(fileId)) {
+    const prev = driveBlobUrlCache.get(fileId);
+    if (prev && prev !== objectUrl && prev.startsWith('blob:')) {
+      URL.revokeObjectURL(prev);
+    }
+    driveBlobUrlCache.delete(fileId);
+  }
+  while (driveBlobUrlCache.size >= MAX_DRIVE_BLOB_CACHE) {
+    const oldestKey = driveBlobUrlCache.keys().next().value;
+    if (!oldestKey) break;
+    const oldestUrl = driveBlobUrlCache.get(oldestKey);
+    driveBlobUrlCache.delete(oldestKey);
+    if (oldestUrl?.startsWith('blob:')) {
+      URL.revokeObjectURL(oldestUrl);
+    }
+  }
+  driveBlobUrlCache.set(fileId, objectUrl);
+}
 
 const DRIVE_STREAM_SW_URL = '/drive-stream-sw.js';
 const DRIVE_STREAM_PREFIX = '/__kagedeck_drive_stream/';
@@ -329,6 +359,7 @@ export async function signInWithGoogleDrive(options?: {
 export async function signOutGoogleDrive(): Promise<void> {
   await auth.signOut();
   cachedAccessToken = null;
+  clearDriveBlobUrlCache();
   await syncTokenToServiceWorker(null);
 }
 
@@ -582,7 +613,7 @@ export async function fetchDriveMediaBlobUrl(
   }
 
   const objectUrl = URL.createObjectURL(blob);
-  driveBlobUrlCache.set(fileId, objectUrl);
+  setCachedDriveBlobUrl(fileId, objectUrl);
   return objectUrl;
 }
 

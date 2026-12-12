@@ -12,7 +12,14 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { AudioTrack, SavedGitHubRepo, TrackSource, VideoLoopItem } from '../types/media';
+import type {
+  AudioTrack,
+  LocalMediaPlaceholder,
+  SavedGitHubRepo,
+  TrackSource,
+  VideoLoopItem,
+} from '../types/media';
+import { isSafeBackupMediaUrl } from '../utils/securityValidation';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
 export type LibraryTab = 'all' | 'online' | 'favorites';
@@ -23,9 +30,19 @@ interface LibraryPanelProps {
   isPlaying: boolean;
   favoriteIds: Set<string>;
   pinnedVideos: VideoLoopItem[];
+  liveVisualIds?: Set<string>;
+  localPlaceholders?: LocalMediaPlaceholder[];
+  onDismissLocalPlaceholder?: (id: string) => void;
+  onRelinkLocalFiles?: (files: FileList) => void;
+  onOpenLocalFolderTab?: () => void;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchPinnedVideo: (item: VideoLoopItem) => void;
-  onImportLibraryBackup: (items: VideoLoopItem[], favoriteTracks: AudioTrack[], favoriteIds: string[]) => void;
+  onImportLibraryBackup: (
+    items: VideoLoopItem[],
+    favoriteTracks: AudioTrack[],
+    favoriteIds: string[],
+    localPlaceholders?: LocalMediaPlaceholder[]
+  ) => void;
   onSelectTrack: (track: AudioTrack) => void;
   onToggleFavorite: (trackId: string) => void;
   onRemoveTrack?: (trackId: string) => void;
@@ -51,6 +68,11 @@ export function LibraryPanel({
   isPlaying,
   favoriteIds,
   pinnedVideos,
+  liveVisualIds,
+  localPlaceholders = [],
+  onDismissLocalPlaceholder,
+  onRelinkLocalFiles,
+  onOpenLocalFolderTab,
   onTogglePinnedVideo,
   onWatchPinnedVideo,
   onImportLibraryBackup,
@@ -74,6 +96,7 @@ export function LibraryPanel({
   const [isDragging, setIsDragging] = useState(false);
   const [pinImportMessage, setPinImportMessage] = useState('');
   const pinFileInputRef = useRef<HTMLInputElement>(null);
+  const relinkFileInputRef = useRef<HTMLInputElement>(null);
 
   const folders = useMemo(() => {
     const set = new Set<string>();
@@ -116,28 +139,52 @@ export function LibraryPanel({
   }, [tracks, activeTab, searchQuery, selectedFolder, selectedSource, favoriteIds]);
 
   const handleExportPins = () => {
-    const exportablePins = pinnedVideos.filter((item) => {
-      try {
-        if (!item.url.trim()) return false;
-        const url = new URL(item.url, window.location.origin);
-        return (url.protocol === 'http:' || url.protocol === 'https:') &&
-          !item.url.startsWith('blob:') && !item.url.startsWith('data:');
-      } catch {
-        return false;
-      }
-    });
+    const exportablePins = pinnedVideos.filter((item) =>
+      isSafeBackupMediaUrl(item.url)
+    );
     const favoriteTracks = tracks.filter((track) => favoriteIds.has(track.id));
-    const exportableFavoriteTracks = favoriteTracks.filter((track) => {
-      try {
-        if (!track.url.trim()) return false;
-        const url = new URL(track.url, window.location.origin);
-        return (url.protocol === 'http:' || url.protocol === 'https:') &&
-          !url.username && !url.password &&
-          !track.url.startsWith('blob:') && !track.url.startsWith('data:');
-      } catch {
-        return false;
+    const exportableFavoriteTracks = favoriteTracks.filter((track) =>
+      isSafeBackupMediaUrl(track.url, { allowHttp: track.source === 'radio' })
+    );
+
+    const exportedPlaceholders: LocalMediaPlaceholder[] = [];
+    for (const track of favoriteTracks) {
+      if (
+        (track.source === 'local' || track.source === 'folder') &&
+        !track.id.startsWith('dir:') &&
+        !track.id.startsWith('dir-audio:')
+      ) {
+        exportedPlaceholders.push({
+          id: track.id,
+          mediaType: 'audio',
+          title: track.title,
+          source: track.source === 'folder' ? 'folder' : 'local',
+          format: track.format,
+          artist: track.artist,
+          album: track.album,
+          path: track.path,
+          sizeBytes: track.sizeBytes,
+        });
       }
-    });
+    }
+    for (const item of pinnedVideos) {
+      if (
+        (item.source === 'local' || item.source === 'folder') &&
+        !item.id.startsWith('dir-vid:')
+      ) {
+        exportedPlaceholders.push({
+          id: item.id,
+          mediaType: 'video',
+          title: item.title,
+          source: item.source === 'folder' ? 'folder' : 'local',
+          format: item.format,
+          kind: item.kind,
+          path: item.path,
+          sizeBytes: item.sizeBytes,
+        });
+      }
+    }
+
     const backup = {
       app: 'KageDeck',
       type: 'library-backup',
@@ -146,6 +193,7 @@ export function LibraryPanel({
       favoriteIds: Array.from(favoriteIds),
       favoriteTracks: exportableFavoriteTracks,
       pinnedVideos: exportablePins,
+      localPlaceholders: exportedPlaceholders,
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const downloadUrl = URL.createObjectURL(blob);
@@ -156,7 +204,15 @@ export function LibraryPanel({
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
     const skippedTracks = favoriteTracks.length - exportableFavoriteTracks.length;
     const skippedPins = pinnedVideos.length - exportablePins.length;
-    setPinImportMessage(`Exported ${exportableFavoriteTracks.length} audio favorite(s) and ${exportablePins.length} pinned video(s).${skippedTracks + skippedPins > 0 ? ` Skipped ${skippedTracks} audio and ${skippedPins} video item(s) with temporary or unsupported local URLs.` : ''}`);
+    const localNote =
+      exportedPlaceholders.length > 0
+        ? ` Recorded ${exportedPlaceholders.length} device-local manifest entry(s) for re-linking on another device (raw local bytes are not included).`
+        : skippedTracks + skippedPins > 0
+        ? ` Skipped ${skippedTracks} audio and ${skippedPins} video item(s) with temporary or unsupported local URLs.`
+        : '';
+    setPinImportMessage(
+      `Exported ${exportableFavoriteTracks.length} audio favorite(s) and ${exportablePins.length} pinned video(s).${localNote}`
+    );
   };
 
   const handleImportPins = async (file?: File) => {
@@ -175,6 +231,7 @@ export function LibraryPanel({
         pinnedVideos?: unknown;
         favoriteIds?: unknown;
         favoriteTracks?: unknown;
+        localPlaceholders?: unknown;
       };
       const isLegacy = backup.type === 'pinned-watchlist' && backup.version === 1 && Array.isArray(backup.items);
       const isCurrent = backup.type === 'library-backup' && backup.version === 2 &&
@@ -195,12 +252,7 @@ export function LibraryPanel({
           !['video', 'gif', 'backdrop'].includes(candidate.kind || '') ||
           !['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '')
         ) return false;
-        try {
-          const url = new URL(candidate.url, window.location.origin);
-          return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password;
-        } catch {
-          return false;
-        }
+        return isSafeBackupMediaUrl(candidate.url);
       });
       const validFavoriteIds = isCurrent
         ? (backup.favoriteIds as unknown[]).filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
@@ -217,22 +269,46 @@ export function LibraryPanel({
               typeof candidate.format !== 'string' ||
               !['github', 'gdrive', 'folder', 'radio', 'cloud', 'local', 'url'].includes(candidate.source || '')
             ) return false;
-            try {
-              const url = new URL(candidate.url, window.location.origin);
-              return (url.protocol === 'http:' || url.protocol === 'https:') && !url.username && !url.password;
-            } catch {
-              return false;
-            }
+            return isSafeBackupMediaUrl(candidate.url, { allowHttp: candidate.source === 'radio' });
           })
         : [];
-      if (validItems.length === 0 && validFavoriteTracks.length === 0 && validFavoriteIds.length === 0 && rawPins.length > 0) {
+      const validPlaceholders = isCurrent && Array.isArray(backup.localPlaceholders)
+        ? backup.localPlaceholders.filter((entry): entry is LocalMediaPlaceholder => {
+            if (!entry || typeof entry !== 'object') return false;
+            const candidate = entry as Partial<LocalMediaPlaceholder>;
+            return (
+              typeof candidate.id === 'string' && candidate.id.trim().length > 0 &&
+              typeof candidate.title === 'string' && candidate.title.trim().length > 0 &&
+              typeof candidate.format === 'string' && candidate.format.trim().length > 0 &&
+              (candidate.mediaType === 'audio' || candidate.mediaType === 'video') &&
+              (candidate.source === 'local' || candidate.source === 'folder')
+            );
+          })
+        : [];
+      if (
+        validItems.length === 0 &&
+        validFavoriteTracks.length === 0 &&
+        validFavoriteIds.length === 0 &&
+        validPlaceholders.length === 0 &&
+        rawPins.length > 0
+      ) {
         throw new Error('No restorable library items were found in that file.');
       }
-      onImportLibraryBackup(validItems, validFavoriteTracks, validFavoriteIds);
+      onImportLibraryBackup(validItems, validFavoriteTracks, validFavoriteIds, validPlaceholders);
       const skippedPins = rawPins.length - validItems.length;
       const rawTracks = isCurrent ? (backup.favoriteTracks as unknown[]).length : 0;
       const skippedTracks = rawTracks - validFavoriteTracks.length;
-      setPinImportMessage(`Restored ${validFavoriteTracks.length} audio favorite(s), ${validItems.length} pinned video(s), and ${validFavoriteIds.length} favorite tag(s). Existing items were kept; duplicates were updated.${skippedPins + skippedTracks > 0 ? ` Skipped ${skippedTracks} audio and ${skippedPins} video item(s) that were invalid or temporary.` : ''}`);
+      const placeholderNote =
+        validPlaceholders.length > 0
+          ? ` Found ${validPlaceholders.length} device-local file(s) needing re-link in Saved.`
+          : '';
+      const skippedNote =
+        skippedPins + skippedTracks > 0
+          ? ` Skipped ${skippedTracks} audio and ${skippedPins} video item(s) that were invalid or device-local URLs.`
+          : '';
+      setPinImportMessage(
+        `Restored ${validFavoriteTracks.length} audio favorite(s), ${validItems.length} pinned video(s), and ${validFavoriteIds.length} favorite tag(s).${placeholderNote}${skippedNote}`
+      );
     } catch (error) {
       setPinImportMessage(error instanceof Error ? error.message : 'Could not import that JSON file.');
     } finally {
@@ -281,8 +357,9 @@ export function LibraryPanel({
                 type="button"
                 onClick={onRefreshAllRepos}
                 disabled={isSyncing}
+                aria-label="Refresh connected GitHub repositories"
                 title="Refresh connected GitHub repositories"
-                className="rounded-md border border-[var(--border)] bg-[var(--bg)] p-1.5 text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
+                className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               </button>
@@ -290,7 +367,7 @@ export function LibraryPanel({
             <button
               type="button"
               onClick={onOpenConnectModal}
-              className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
+              className="min-h-8 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
             >
               All Sources
             </button>
@@ -345,12 +422,18 @@ export function LibraryPanel({
         </form>
 
         {syncError && (
-          <p className="mt-2 text-xs text-red-400">{syncError}</p>
+          <p role="alert" className="mt-2 text-xs text-red-400">{syncError}</p>
         )}
 
         {savedRepos.length > 0 && (
           <p className="mt-2 truncate font-mono text-[11px] text-[var(--muted)]">
             Synced: {savedRepos.map((r) => `${r.owner}/${r.repo}`).join(' · ')}
+          </p>
+        )}
+
+        {pinImportMessage && (
+          <p role="status" className="mt-2 rounded-md border border-[var(--border)] bg-[var(--bg)]/70 px-2.5 py-1.5 text-[11px] text-[var(--muted)]">
+            {pinImportMessage}
           </p>
         )}
       </div>
@@ -536,32 +619,164 @@ export function LibraryPanel({
                       type="button"
                       onClick={() => onToggleFavorite(track.id)}
                       aria-label={isFav ? `Remove ${track.title} from saved` : `Save ${track.title}`}
-                      className={`rounded-md p-1.5 transition-colors cursor-pointer ${
+                      aria-pressed={isFav}
+                      className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer ${
                         isFav
                           ? 'text-[var(--rose)] hover:text-[var(--pink)]'
-                          : 'text-[var(--muted)] opacity-75 sm:opacity-0 sm:group-hover:opacity-100 hover:text-[var(--text)]'
+                          : 'text-[var(--muted)] opacity-75 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:text-[var(--text)]'
                       }`}
                     >
                       <Heart className={`h-3.5 w-3.5 ${isFav ? 'fill-current' : ''}`} />
                     </button>
 
-                    {onRemoveTrack && !track.id.startsWith('dir:') && !track.repoId && (
-                      <button
-                        type="button"
-                        onClick={() => onRemoveTrack(track.id)}
-                        title="Remove from KageDeck"
-                        aria-label={`Remove ${track.title} from KageDeck`}
-                        className="rounded-md p-1.5 text-[var(--muted)] opacity-75 transition-colors sm:opacity-0 sm:group-hover:opacity-100 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                    {onRemoveTrack &&
+                      !track.id.startsWith('dir:') &&
+                      !track.id.startsWith('dir-audio:') &&
+                      !track.repoId && (
+                        <button
+                          type="button"
+                          onClick={() => onRemoveTrack(track.id)}
+                          title="Remove from KageDeck"
+                          aria-label={`Remove ${track.title} from KageDeck`}
+                          className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] opacity-75 transition-colors sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
                   </div>
                 </li>
               );
             })}
           </ul>
-          {activeTab === 'favorites' && <section className="mt-4 border-t border-[var(--border)] pt-3"><div className="mb-2 flex items-center justify-between gap-2 px-2"><h3 className="text-xs font-semibold text-[var(--text)]">Pinned to Watch Later</h3></div>{pinImportMessage && <p role="status" className="mb-2 px-2 text-[11px] text-[var(--muted)]">{pinImportMessage}</p>}{pinnedVideos.length > 0 ? <ul className="space-y-1">{pinnedVideos.map((item) => <li key={item.id} className="group flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2"><button type="button" onClick={() => onWatchPinnedVideo(item)} className="min-w-0 flex-1 text-left cursor-pointer"><span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span><span className="block text-[11px] text-[var(--muted)]">{item.videoCategory === 'tv' ? 'Live TV channel' : item.videoCategory === 'movie' ? 'Archive video' : 'Visualizer video / scene'}</span></button><button type="button" onClick={() => onTogglePinnedVideo(item)} title={`Unpin ${item.title}`} aria-label={`Unpin ${item.title}`} className="rounded-md p-1.5 text-[var(--pink)] transition-colors hover:text-[var(--rose)] cursor-pointer"><Bookmark className="h-3.5 w-3.5 fill-current" /></button></li>)}</ul> : <p className="px-2 py-3 text-[11px] text-[var(--muted)]">No pinned videos yet. Pin a TV channel, Archive pick, or visualizer scene to save it here.</p>}</section>}
+          {activeTab === 'favorites' && (
+            <section className="mt-4 space-y-4 border-t border-[var(--border)] pt-3">
+              <div>
+                <div className="mb-2 flex items-center justify-between gap-2 px-2">
+                  <h3 className="text-xs font-semibold text-[var(--text)]">Pinned to Watch Later</h3>
+                </div>
+                {pinnedVideos.length > 0 ? (
+                  <ul className="space-y-1">
+                    {pinnedVideos.map((item) => {
+                      const isDeviceLocalPin =
+                        (item.source === 'local' || item.source === 'folder') &&
+                        !item.id.startsWith('dir-vid:');
+                      const needsRelink =
+                        isDeviceLocalPin &&
+                        (!item.url || item.url.startsWith('blob:')) &&
+                        (!liveVisualIds || !liveVisualIds.has(item.id));
+                      return (
+                        <li key={item.id} className="group flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2">
+                          <button
+                            type="button"
+                            onClick={() => onWatchPinnedVideo(item)}
+                            className="min-w-0 flex-1 text-left cursor-pointer"
+                          >
+                            <span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span>
+                            <span className="block text-[11px] text-[var(--muted)]">
+                              {item.videoCategory === 'tv'
+                                ? 'Live TV channel'
+                                : item.videoCategory === 'movie'
+                                ? 'Archive video'
+                                : 'Visualizer video / scene'}
+                              {needsRelink ? ' · Needs re-link on this device' : isDeviceLocalPin ? ' · Device-local' : ''}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onTogglePinnedVideo(item)}
+                            title={`Unpin ${item.title}`}
+                            aria-label={`Unpin ${item.title}`}
+                            aria-pressed={true}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--pink)] transition-colors hover:text-[var(--rose)] cursor-pointer"
+                          >
+                            <Bookmark className="h-3.5 w-3.5 fill-current" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p className="px-2 py-2 text-[11px] text-[var(--muted)]">
+                    No pinned videos yet. Pin a TV channel, Archive pick, or visualizer scene to save it here.
+                  </p>
+                )}
+              </div>
+
+              {localPlaceholders.length > 0 && (
+                <div className="border-t border-[var(--border)] pt-3">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-2">
+                    <div>
+                      <h3 className="text-xs font-semibold text-[var(--text)]">
+                        Device-local media to re-link ({localPlaceholders.length})
+                      </h3>
+                      <p className="text-[11px] text-[var(--muted)]">
+                        Imported from a backup. Reselect matching files or folders on this device to restore playback.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {onRelinkLocalFiles && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => relinkFileInputRef.current?.click()}
+                            className="min-h-8 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--pink)] hover:border-[var(--rose)] cursor-pointer"
+                          >
+                            Re-link Files
+                          </button>
+                          <input
+                            ref={relinkFileInputRef}
+                            type="file"
+                            multiple
+                            accept="audio/*,video/*,image/gif,.gif"
+                            className="hidden"
+                            onChange={(e) => {
+                              if (e.target.files && e.target.files.length > 0) {
+                                onRelinkLocalFiles(e.target.files);
+                              }
+                              e.target.value = '';
+                            }}
+                          />
+                        </>
+                      )}
+                      {onOpenLocalFolderTab && (
+                        <button
+                          type="button"
+                          onClick={onOpenLocalFolderTab}
+                          className="min-h-8 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-[11px] font-medium text-[var(--text)] hover:border-[var(--rose)] cursor-pointer"
+                        >
+                          Sync Folder
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <ul className="space-y-1">
+                    {localPlaceholders.map((item) => (
+                      <li key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2">
+                        <div className="min-w-0">
+                          <span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span>
+                          <span className="block truncate font-mono text-[10px] text-[var(--muted)]">
+                            {item.mediaType === 'audio' ? 'Audio' : 'Visual'} · {item.source === 'folder' ? 'Local Folder' : 'Local File'} · {item.format}
+                            {item.path ? ` · ${item.path}` : ''}
+                          </span>
+                        </div>
+                        {onDismissLocalPlaceholder && (
+                          <button
+                            type="button"
+                            onClick={() => onDismissLocalPlaceholder(item.id)}
+                            aria-label={`Dismiss placeholder for ${item.title}`}
+                            title="Dismiss placeholder"
+                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--muted)] hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </section>
+          )}
           </>
         )}
       </div>

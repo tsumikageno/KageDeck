@@ -438,16 +438,22 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
     while (j < lines.length && lines[j].trim().startsWith('#')) {
       j++;
     }
-    const streamUrl = lines[j]?.trim();
-    if (!streamUrl || !streamUrl.startsWith('https://') || !streamUrl.toLowerCase().includes('.m3u8')) {
+    const rawStreamUrl = lines[j]?.trim();
+    if (!rawStreamUrl || !rawStreamUrl.toLowerCase().includes('.m3u8')) {
+      continue;
+    }
+    let validatedUrl: string;
+    try {
+      validatedUrl = validateHttpUrl(rawStreamUrl).toString();
+    } catch {
       continue;
     }
     channels.push({
-      id: `tv:${streamUrl}`,
+      id: `tv:${validatedUrl}`,
       title: rawName || 'Live TV Channel',
       genre: groupMatch?.[1] || 'Live TV',
       category: 'movies',
-      url: streamUrl,
+      url: validatedUrl,
       format: 'HLS LIVE',
     });
   }

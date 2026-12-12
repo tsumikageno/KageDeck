@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { Bookmark, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bookmark, Film, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
@@ -13,6 +13,48 @@ interface VisualLoopsPanelProps {
   pinnedVideoIds: Set<string>;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   loopsSectionRef: React.RefObject<HTMLDivElement | null>;
+}
+
+function LazyVideoThumbnail({ src }: { src: string }) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [shouldLoad, setShouldLoad] = useState(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+
+  useEffect(() => {
+    if (shouldLoad || typeof IntersectionObserver === 'undefined') return;
+    const node = containerRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setShouldLoad(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '200px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [shouldLoad]);
+
+  return (
+    <div ref={containerRef} className="h-full w-full bg-black">
+      {shouldLoad ? (
+        <video
+          src={src}
+          muted
+          playsInline
+          preload="metadata"
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[var(--card)] to-black">
+          <Film className="h-5 w-5 text-[var(--muted)]/70" />
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function VisualLoopsPanel({
@@ -30,6 +72,7 @@ export function VisualLoopsPanel({
   const [showUrlForm, setShowUrlForm] = useState(false);
   const [videoUrlInput, setVideoUrlInput] = useState('');
   const [videoTitleInput, setVideoTitleInput] = useState('');
+  const [urlError, setUrlError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [assetFilter, setAssetFilter] = useState<'all' | 'visualizer' | 'tv' | 'archive' | 'gif'>('all');
 
@@ -54,10 +97,15 @@ export function VisualLoopsPanel({
     e.preventDefault();
     const trimmed = videoUrlInput.trim();
     if (!trimmed) return;
-    onAddVideoUrl(trimmed, videoTitleInput.trim() || undefined);
-    setVideoUrlInput('');
-    setVideoTitleInput('');
-    setShowUrlForm(false);
+    setUrlError(null);
+    try {
+      onAddVideoUrl(trimmed, videoTitleInput.trim() || undefined);
+      setVideoUrlInput('');
+      setVideoTitleInput('');
+      setShowUrlForm(false);
+    } catch (err) {
+      setUrlError(err instanceof Error ? err.message : 'Enter a valid HTTPS video or GIF URL.');
+    }
   };
 
   return (
@@ -80,8 +128,11 @@ export function VisualLoopsPanel({
 
           <button
             type="button"
-            onClick={() => setShowUrlForm((v) => !v)}
-            className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+            onClick={() => {
+              setUrlError(null);
+              setShowUrlForm((v) => !v);
+            }}
+            className="flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             <span>Add Video / GIF URL</span>
@@ -90,7 +141,7 @@ export function VisualLoopsPanel({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+            className="flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
           >
             <Upload className="h-3.5 w-3.5" />
             <span>Upload Video / GIF</span>
@@ -114,38 +165,53 @@ export function VisualLoopsPanel({
       {showUrlForm && (
         <form
           onSubmit={handleUrlSubmit}
-          className="mt-3 flex flex-col gap-2.5 border-t border-[var(--border)] pt-3 sm:flex-row sm:items-center"
+          className="mt-3 space-y-2 border-t border-[var(--border)] pt-3"
         >
-          <input
-            type="url"
-            required
-            value={videoUrlInput}
-            onChange={(e) => setVideoUrlInput(e.target.value)}
-            placeholder="https://raw.githubusercontent.com/user/repo/main/loop.mp4"
-            className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
-          />
-          <input
-            type="text"
-            value={videoTitleInput}
-            onChange={(e) => setVideoTitleInput(e.target.value)}
-            placeholder="Optional title"
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none sm:w-44"
-          />
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="submit"
-              className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
-            >
-              Save Loop
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowUrlForm(false)}
-              className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
-            >
-              Cancel
-            </button>
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <input
+              type="url"
+              required
+              value={videoUrlInput}
+              onChange={(e) => {
+                setVideoUrlInput(e.target.value);
+                if (urlError) setUrlError(null);
+              }}
+              aria-label="Video or GIF URL"
+              placeholder="https://raw.githubusercontent.com/user/repo/main/loop.mp4"
+              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={videoTitleInput}
+              onChange={(e) => setVideoTitleInput(e.target.value)}
+              aria-label="Optional loop title"
+              placeholder="Optional title"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none sm:w-44"
+            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                className="min-h-9 rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
+              >
+                Save Loop
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUrlError(null);
+                  setShowUrlForm(false);
+                }}
+                className="min-h-9 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
           </div>
+          {urlError && (
+            <p role="alert" className="text-xs text-red-400">
+              {urlError}
+            </p>
+          )}
         </form>
       )}
 
@@ -181,7 +247,10 @@ export function VisualLoopsPanel({
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {filteredVisualLoops.map((item) => {
           const isSelected = item.id === activeVisual.id;
-          const isPinned = pinnedVideoIds.has(item.id);
+          const isPinned = pinnedVideoIds.has(item.id) || (Boolean(item.url) && pinnedVideoIds.has(item.url));
+          const isDeviceLocal =
+            item.source === 'folder' ||
+            (item.source === 'local' && !item.id.startsWith('dir-vid:'));
           const canDelete =
             Boolean(item.localDbKey) ||
             item.source === 'url' ||
@@ -220,6 +289,8 @@ export function VisualLoopsPanel({
                     <img
                       src={item.posterUrl}
                       alt={item.title}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
@@ -238,17 +309,13 @@ export function VisualLoopsPanel({
                     <img
                       src={item.url}
                       alt={item.title}
+                      loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                     />
                   ) : (
-                    <video
-                      src={item.url}
-                      muted
-                      playsInline
-                      preload="metadata"
-                      className="h-full w-full object-cover"
-                    />
+                    <LazyVideoThumbnail src={item.url} />
                   )}
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
                 </div>
@@ -272,6 +339,17 @@ export function VisualLoopsPanel({
                     </span>
                     <span aria-hidden="true">·</span>
                     <span className="shrink-0">{item.format}</span>
+                    {isDeviceLocal && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span
+                          title="Stored on this device only"
+                          className="shrink-0 text-[10px] text-[var(--rose)]/90"
+                        >
+                          Device-local
+                        </span>
+                      </>
+                    )}
                   </p>
                 </div>
               </button>
@@ -283,10 +361,11 @@ export function VisualLoopsPanel({
                   onTogglePinnedVideo(item);
                 }}
                 aria-label={isPinned ? `Unpin ${item.title}` : `Pin ${item.title} to Watch Later`}
+                aria-pressed={isPinned}
                 title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'}
-                className={`absolute top-1.5 left-1.5 rounded-md bg-black/75 p-1.5 transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-white/80 hover:text-[var(--pink)]'}`}
+                className={`absolute top-1.5 left-1.5 flex h-8 w-8 items-center justify-center rounded-md bg-black/75 transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-white/80 hover:text-[var(--pink)]'}`}
               >
-                <Bookmark className={`h-3 w-3 ${isPinned ? 'fill-current' : ''}`} />
+                <Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
               </button>
 
               {canDelete && (
@@ -297,9 +376,9 @@ export function VisualLoopsPanel({
                     onDeleteCustomVisual(item.id);
                   }}
                   aria-label={`Remove ${item.title}`}
-                  className="absolute top-1.5 right-1.5 rounded-md bg-black/75 p-1.5 text-[var(--text)] opacity-90 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 hover:bg-red-600 hover:text-white cursor-pointer"
+                  className="absolute top-1.5 right-1.5 flex h-8 w-8 items-center justify-center rounded-md bg-black/75 text-[var(--text)] opacity-90 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-red-600 hover:text-white cursor-pointer"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>

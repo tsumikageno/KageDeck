@@ -42,6 +42,7 @@ import {
 import { GifLoopPlayer } from './GifLoopPlayer';
 import { SourceIcon } from './SourceIcon';
 import { VisualizerCanvas } from './VisualizerCanvas';
+import { useModalFocusTrap } from '../utils/useModalFocusTrap';
 
 interface StagePanelProps {
   currentTrack: AudioTrack | null;
@@ -228,6 +229,11 @@ export function StagePanel({
   const hlsRef = useRef<Hls | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
   const pulseGlowRef = useRef<HTMLDivElement | null>(null);
+  const videoSoundPopoverRef = useRef<HTMLDivElement | null>(null);
+  const videoSoundTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const settingsDrawerRef = useRef<HTMLDivElement | null>(null);
+  const privateBlobUrlRef = useRef<string | null>(null);
+  const lastTimeSecondRef = useRef<number>(-1);
 
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [isCssFullscreenFallback, setIsCssFullscreenFallback] = useState(false);
@@ -250,6 +256,14 @@ export function StagePanel({
   const [hasBuiltInCaptions, setHasBuiltInCaptions] = useState(false);
   const [customSubtitle, setCustomSubtitle] = useState<{ vttUrl: string; label: string } | null>(
     null
+  );
+  const captionsEnabledRef = useRef(captionsEnabled);
+  captionsEnabledRef.current = captionsEnabled;
+  const customSubtitleRef = useRef(customSubtitle);
+  customSubtitleRef.current = customSubtitle;
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
   const isCinemaSource =
@@ -321,11 +335,19 @@ export function StagePanel({
     setImgFailed(false);
     setVideoDims(null);
 
+    const revokePrivateBlob = () => {
+      if (privateBlobUrlRef.current) {
+        URL.revokeObjectURL(privateBlobUrlRef.current);
+        privateBlobUrlRef.current = null;
+      }
+    };
+
     if (
       activeVisual.kind !== 'backdrop' &&
       activeVisual.source === 'gdrive' &&
       activeVisual.driveFileId
     ) {
+      revokePrivateBlob();
       const loader =
         activeVisual.kind === 'video'
           ? resolveDrivePlayableUrl(activeVisual.driveFileId, driveToken).then((r) => r.url)
@@ -368,21 +390,32 @@ export function StagePanel({
             githubToken
           )
             .then((blobUrl) => {
-              if (!cancelled) setResolvedVideoUrl(blobUrl);
+              if (cancelled) {
+                if (blobUrl.startsWith('blob:')) URL.revokeObjectURL(blobUrl);
+                return;
+              }
+              revokePrivateBlob();
+              if (blobUrl.startsWith('blob:')) {
+                privateBlobUrlRef.current = blobUrl;
+              }
+              setResolvedVideoUrl(blobUrl);
             })
             .catch(() => {
               if (!cancelled) setVideoError('Unable to stream private repository video.');
             });
           return () => {
             cancelled = true;
+            revokePrivateBlob();
           };
         }
       }
     }
 
+    revokePrivateBlob();
     setResolvedVideoUrl(activeVisual.url);
     return () => {
       cancelled = true;
+      revokePrivateBlob();
     };
   }, [activeVisual, githubToken, driveToken]);
 
@@ -390,7 +423,9 @@ export function StagePanel({
   useEffect(() => {
     setVideoPaused(false);
     setVideoCurrentTime(0);
+    lastTimeSecondRef.current = -1;
     setVideoDuration(0);
+    setVideoSoundOpen(false);
     setVideoBuffering(activeVisual.kind === 'video');
     setAssetLoading(activeVisual.kind !== 'video');
     setHasBuiltInCaptions(false);
@@ -399,6 +434,15 @@ export function StagePanel({
       return null;
     });
   }, [activeVisual.id, activeVisual.kind]);
+
+  // Revoke any uploaded custom subtitle object URL on unmount
+  useEffect(() => {
+    return () => {
+      if (customSubtitleRef.current) {
+        URL.revokeObjectURL(customSubtitleRef.current.vttUrl);
+      }
+    };
+  }, []);
 
   // Attach HLS.js for .m3u8 live TV streams (with WebVTT & CEA-608/708 subtitle support)
   useEffect(() => {
@@ -437,7 +481,7 @@ export function StagePanel({
             hls.subtitleTrack = enIdx >= 0 ? enIdx : 0;
           }
         }
-        hls.subtitleDisplay = captionsEnabled;
+        hls.subtitleDisplay = captionsEnabledRef.current && !customSubtitleRef.current;
       };
 
       hls.loadSource(resolvedVideoUrl);
@@ -502,12 +546,22 @@ export function StagePanel({
       setHasBuiltInCaptions(true);
 
       let chosenIndex = -1;
-      for (let i = 0; i < tracks.length; i++) {
-        if (tracks[i].kind === 'subtitles' || tracks[i].kind === 'captions') {
-          if (chosenIndex === -1) chosenIndex = i;
-          if (/^(en|eng)/i.test(tracks[i].language || tracks[i].label || '')) {
+      if (customSubtitle) {
+        for (let i = 0; i < tracks.length; i++) {
+          if (tracks[i].label === customSubtitle.label) {
             chosenIndex = i;
             break;
+          }
+        }
+      }
+      if (chosenIndex === -1) {
+        for (let i = 0; i < tracks.length; i++) {
+          if (tracks[i].kind === 'subtitles' || tracks[i].kind === 'captions') {
+            if (chosenIndex === -1) chosenIndex = i;
+            if (/^(en|eng)/i.test(tracks[i].language || tracks[i].label || '')) {
+              chosenIndex = i;
+              break;
+            }
           }
         }
       }
@@ -592,20 +646,50 @@ export function StagePanel({
     };
   }, [inFullscreen, hudPaused, wakeHud]);
 
-  // Close Stage Settings drawer on Escape and reset two-step clear confirmation
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closeVideoSound = useCallback(() => setVideoSoundOpen(false), []);
+
+  useModalFocusTrap(settingsOpen, settingsDrawerRef, closeSettings);
+  useModalFocusTrap(videoSoundOpen, videoSoundPopoverRef, closeVideoSound, {
+    enabled: activeVisual.kind === 'video',
+  });
+
+  // Reset two-step clear confirmation when Stage Settings drawer closes
   useEffect(() => {
     if (!settingsOpen) {
       setConfirmClearStreams(false);
-      return;
     }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSettingsOpen(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-    };
   }, [settingsOpen]);
+
+  // Close Video Sound popover on outside pointerdown
+  useEffect(() => {
+    if (!videoSoundOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (
+        videoSoundPopoverRef.current?.contains(target) ||
+        videoSoundTriggerRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setVideoSoundOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown, true);
+    };
+  }, [videoSoundOpen]);
+
+  // Listen to prefers-reduced-motion changes dynamically
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setPrefersReducedMotion(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   // Audio-reactive filter pulse (GPU compositor opacity + scale only, zero React re-renders)
   useEffect(() => {
@@ -618,10 +702,7 @@ export function StagePanel({
       return;
     }
 
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
+    if (prefersReducedMotion) {
       glowEl.style.opacity = String((0.18 * clampedIntensity).toFixed(3));
       glowEl.style.transform = 'scale(1)';
       return;
@@ -631,11 +712,17 @@ export function StagePanel({
     let rafId = 0;
     let lastTime = 0;
     let smoothedBass = 0;
+    let isVisible = typeof document !== 'undefined' ? !document.hidden : true;
+    let isInViewport = true;
     const minFrameMs = lowPowerFps ? 33 : 16;
 
     const tick = (now: number) => {
+      if (!isVisible || !isInViewport) {
+        rafId = 0;
+        return;
+      }
       rafId = window.requestAnimationFrame(tick);
-      if (now - lastTime < minFrameMs) return;
+      if (lastTime !== 0 && now - lastTime < minFrameMs) return;
       lastTime = now;
 
       audioEngine.getFrequencyData(freqBuffer);
@@ -650,11 +737,47 @@ export function StagePanel({
       glowEl.style.transform = `scale(${(1 + pulseStrength * 0.025).toFixed(4)})`;
     };
 
-    rafId = window.requestAnimationFrame(tick);
-    return () => {
-      window.cancelAnimationFrame(rafId);
+    const scheduleFrame = () => {
+      if (rafId !== 0 || !isVisible || !isInViewport) return;
+      lastTime = 0;
+      rafId = window.requestAnimationFrame(tick);
     };
-  }, [isPlaying, filterPulse, colorFilter, clampedIntensity, lowPowerFps]);
+
+    const stopFrame = () => {
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      isVisible = !document.hidden;
+      if (isVisible && isInViewport) scheduleFrame();
+      else stopFrame();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined' && stageRef.current) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          isInViewport = entry ? entry.isIntersecting : true;
+          if (isVisible && isInViewport) scheduleFrame();
+          else stopFrame();
+        },
+        { threshold: 0.01 }
+      );
+      observer.observe(stageRef.current);
+    }
+
+    scheduleFrame();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      observer?.disconnect();
+      stopFrame();
+    };
+  }, [isPlaying, filterPulse, colorFilter, clampedIntensity, lowPowerFps, prefersReducedMotion]);
 
   // Allow Escape to exit mobile/CSS fullscreen fallback
   useEffect(() => {
@@ -688,6 +811,8 @@ export function StagePanel({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -740,21 +865,29 @@ export function StagePanel({
 
   const handleToggleVideoPlay = () => {
     const el = videoRef.current;
+    const backdropEl = backdropVideoRef.current;
     if (!el) return;
     if (el.paused) {
       setVideoPaused(false);
       void el.play().catch(() => {});
+      void backdropEl?.play().catch(() => {});
     } else {
       setVideoPaused(true);
       el.pause();
+      backdropEl?.pause();
     }
   };
 
   const handleSeekVideo = (sec: number) => {
     wakeHud();
     const el = videoRef.current;
+    const backdropEl = backdropVideoRef.current;
     if (!el || activeVisual.isLiveStream) return;
     el.currentTime = sec;
+    if (backdropEl) {
+      backdropEl.currentTime = sec;
+    }
+    lastTimeSecondRef.current = Math.floor(sec);
     setVideoCurrentTime(sec);
   };
 
@@ -834,19 +967,13 @@ export function StagePanel({
               style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
               className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
             />
-          ) : activeVisual.kind === 'gif' ? (
-            <GifLoopPlayer
-              key={`ambient-gif-${resolvedVideoUrl}`}
-              src={resolvedVideoUrl}
-              alt=""
-              ariaHidden
-              speed={videoSpeed}
-              style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
-              className="pointer-events-none absolute inset-0 h-full w-full scale-110 object-cover opacity-30 blur-2xl"
-            />
           ) : (
             <img
-              src={activeVisual.posterUrl || activeVisual.url}
+              src={
+                activeVisual.kind === 'gif'
+                  ? resolvedVideoUrl
+                  : activeVisual.posterUrl || activeVisual.url
+              }
               alt=""
               aria-hidden="true"
               referrerPolicy="no-referrer"
@@ -908,7 +1035,11 @@ export function StagePanel({
                 }}
                 onTimeUpdate={(e) => {
                   const el = e.currentTarget;
-                  setVideoCurrentTime(el.currentTime);
+                  const wholeSecond = Math.floor(el.currentTime);
+                  if (wholeSecond !== lastTimeSecondRef.current) {
+                    lastTimeSecondRef.current = wholeSecond;
+                    setVideoCurrentTime(el.currentTime);
+                  }
                   if (Number.isFinite(el.duration) && el.duration > 0) {
                     setVideoDuration(el.duration);
                   }
@@ -917,8 +1048,12 @@ export function StagePanel({
                 onPlaying={() => {
                   setVideoBuffering(false);
                   setVideoPaused(false);
+                  void backdropVideoRef.current?.play().catch(() => {});
                 }}
-                onPause={() => setVideoPaused(true)}
+                onPause={() => {
+                  setVideoPaused(true);
+                  backdropVideoRef.current?.pause();
+                }}
                 onError={() => {
                   if (isHlsStream) return;
                   if (
@@ -1179,6 +1314,7 @@ export function StagePanel({
               {activeVisual.kind === 'video' && (
                 <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
+                    ref={videoSoundTriggerRef}
                     type="button"
                     onClick={() => setVideoSoundOpen((open) => !open)}
                     aria-label="Video sound settings"
@@ -1193,10 +1329,13 @@ export function StagePanel({
                   </button>
                   {videoSoundOpen && (
                     <div
+                      ref={videoSoundPopoverRef}
                       id="stage-video-sound-popover"
                       role="dialog"
+                      aria-modal="true"
                       aria-label="Video sound settings"
-                      className="absolute left-1/2 top-full z-50 mt-2 w-60 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl border border-[var(--border)] bg-[var(--card)]/85 p-3 text-[var(--text)] shadow-2xl backdrop-blur-xl"
+                      tabIndex={-1}
+                      className="absolute right-0 top-full z-50 mt-2 w-60 max-w-[calc(100vw-2rem)] rounded-xl border border-[var(--border)] bg-[var(--card)]/85 p-3 text-[var(--text)] shadow-2xl backdrop-blur-xl focus:outline-none"
                     >
                       <div className="mb-3 flex items-center justify-between">
                         <span className="text-xs font-semibold tracking-wide">Video audio</span>
@@ -1204,7 +1343,7 @@ export function StagePanel({
                           type="button"
                           onClick={() => setVideoSoundOpen(false)}
                           aria-label="Close video sound settings"
-                          className="flex h-6 w-6 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-white/10 hover:text-white"
+                          className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
                         >
                           <X className="h-3.5 w-3.5" />
                         </button>
@@ -1283,7 +1422,7 @@ export function StagePanel({
                 onClick={() => setSettingsOpen(true)}
                 aria-label="Open full Stage settings"
                 title="More Stage settings"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/70 hover:text-[var(--pink)] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-black/65 text-[var(--muted)] backdrop-blur-sm transition-colors hover:border-[var(--rose)]/70 hover:text-[var(--pink)] cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)]"
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </button>
@@ -1489,8 +1628,15 @@ export function StagePanel({
                               : 'Show subtitles / CC'
                             : 'Load local .SRT or .VTT subtitle file'
                         }
+                        aria-label={
+                          hasBuiltInCaptions || customSubtitle
+                            ? captionsEnabled
+                              ? 'Hide subtitles'
+                              : 'Show subtitles'
+                            : 'Load SRT or VTT subtitle file'
+                        }
                         aria-pressed={Boolean((hasBuiltInCaptions || customSubtitle) && captionsEnabled)}
-                        className={`flex items-center gap-1 px-2 py-1.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                        className={`flex min-h-9 items-center gap-1 px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
                           (hasBuiltInCaptions || customSubtitle) && captionsEnabled
                             ? 'text-[var(--pink)]'
                             : 'text-[var(--muted)] hover:text-[var(--text)]'
@@ -1502,8 +1648,9 @@ export function StagePanel({
                       <button
                         type="button"
                         onClick={() => subtitleInputRef.current?.click()}
+                        aria-label="Load SRT or VTT subtitle file"
                         title="Load .SRT or .VTT subtitle file"
-                        className="border-l border-[var(--border)] px-1.5 py-1.5 font-mono text-[10px] text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer"
+                        className="min-h-9 border-l border-[var(--border)] px-2 py-1.5 font-mono text-[10px] text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer"
                       >
                         +.SRT
                       </button>
@@ -1565,8 +1712,10 @@ export function StagePanel({
             className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 backdrop-blur-sm sm:items-center sm:justify-end sm:p-5"
           >
             <div
+              ref={settingsDrawerRef}
+              tabIndex={-1}
               onClick={(e) => e.stopPropagation()}
-              className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[var(--border)] bg-[var(--card)]/85 shadow-2xl backdrop-blur-xl sm:max-h-[88dvh] sm:w-[380px] sm:rounded-xl"
+              className="flex max-h-[85dvh] w-full flex-col overflow-hidden rounded-t-2xl border border-[var(--border)] bg-[var(--card)]/85 shadow-2xl backdrop-blur-xl sm:max-h-[88dvh] sm:w-[380px] sm:rounded-xl focus:outline-none"
             >
               {/* Mobile drag affordance */}
               <div className="mx-auto mt-2.5 h-1 w-10 rounded-full bg-[var(--border)] sm:hidden" />
@@ -1606,6 +1755,7 @@ export function StagePanel({
                       <button
                         type="button"
                         onClick={onToggleLowPowerFps}
+                        aria-pressed={lowPowerFps}
                         className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
                           lowPowerFps
                             ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
@@ -1623,6 +1773,7 @@ export function StagePanel({
                         key={opt.id}
                         type="button"
                         onClick={() => onChangeVisualizerStyle(opt.id)}
+                        aria-pressed={visualizerStyle === opt.id}
                         className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                           visualizerStyle === opt.id
                             ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
@@ -1685,6 +1836,7 @@ export function StagePanel({
                         type="button"
                         title={opt.title}
                         onClick={() => onChangeColorFilter(opt.id)}
+                        aria-pressed={colorFilter === opt.id}
                         className={`min-h-[38px] rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                           opt.id === 'raw' ? 'col-span-2' : ''
                         } ${
@@ -1740,6 +1892,7 @@ export function StagePanel({
                         key={mode.id}
                         type="button"
                         onClick={() => handleChangeViewMode(mode.id)}
+                        aria-pressed={stageViewMode === mode.id}
                         className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                           stageViewMode === mode.id
                             ? 'border-[var(--pink)] bg-[var(--pink)] text-black'
@@ -1765,6 +1918,7 @@ export function StagePanel({
                               key={rate}
                               type="button"
                               onClick={() => onChangeVideoSpeed(rate)}
+                              aria-pressed={videoSpeed === rate}
                               className={`min-h-[36px] rounded-lg border px-2 py-1 font-mono text-xs transition-colors whitespace-nowrap cursor-pointer ${
                                 videoSpeed === rate
                                   ? 'border-[var(--rose)] bg-[var(--rose)]/20 text-[var(--pink)]'
