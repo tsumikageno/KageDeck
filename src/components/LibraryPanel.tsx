@@ -114,7 +114,15 @@ export function LibraryPanel({
   }, [tracks, activeTab, searchQuery, selectedFolder, selectedSource, favoriteIds]);
 
   const handleExportPins = () => {
-    const exportablePins = pinnedVideos.filter((item) => !item.url.startsWith('blob:') && !item.url.startsWith('data:'));
+    const exportablePins = pinnedVideos.filter((item) => {
+      try {
+        const url = new URL(item.url, window.location.origin);
+        return (url.protocol === 'http:' || url.protocol === 'https:') &&
+          !item.url.startsWith('blob:') && !item.url.startsWith('data:');
+      } catch {
+        return false;
+      }
+    });
     const backup = {
       app: 'KageDeck',
       type: 'pinned-watchlist',
@@ -128,36 +136,49 @@ export function LibraryPanel({
     link.href = downloadUrl;
     link.download = `kagedeck-pins-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
-    URL.revokeObjectURL(downloadUrl);
+    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
     setPinImportMessage(exportablePins.length === pinnedVideos.length
       ? `Exported ${exportablePins.length} pinned items.`
-      : `Exported ${exportablePins.length} items. ${pinnedVideos.length - exportablePins.length} temporary local item(s) were skipped because their browser URLs cannot be restored from a backup.`);
+      : `Exported ${exportablePins.length} items. ${pinnedVideos.length - exportablePins.length} temporary or unsupported local item(s) were skipped because their URLs cannot be restored from a backup.`);
   };
 
   const handleImportPins = async (file?: File) => {
     if (!file) return;
     try {
       const parsed: unknown = JSON.parse(await file.text());
-      const rawItems = Array.isArray(parsed)
-        ? parsed
-        : parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'pinned-watchlist' && 'items' in parsed && Array.isArray(parsed.items)
-          ? parsed.items
-          : null;
-      if (!rawItems) throw new Error('This does not look like a KageDeck pins backup.');
+      const rawItems = parsed && typeof parsed === 'object' && !Array.isArray(parsed) &&
+        'app' in parsed && parsed.app === 'KageDeck' &&
+        'type' in parsed && parsed.type === 'pinned-watchlist' &&
+        'version' in parsed && parsed.version === 1 &&
+        'items' in parsed && Array.isArray(parsed.items)
+        ? parsed.items
+        : null;
+      if (!rawItems) throw new Error('Choose a valid KageDeck pins backup (version 1).');
       const validItems = rawItems.filter((item): item is VideoLoopItem => {
         if (!item || typeof item !== 'object') return false;
         const candidate = item as Partial<VideoLoopItem>;
-        return typeof candidate.id === 'string' && typeof candidate.title === 'string' &&
-          typeof candidate.url === 'string' && !candidate.url.startsWith('blob:') &&
-          typeof candidate.format === 'string' &&
-          ['video', 'gif', 'backdrop'].includes(candidate.kind || '') &&
-          ['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '');
+        if (
+          typeof candidate.id !== 'string' || !candidate.id.trim() ||
+          typeof candidate.title !== 'string' || !candidate.title.trim() ||
+          typeof candidate.url !== 'string' ||
+          typeof candidate.format !== 'string' ||
+          !['video', 'gif', 'backdrop'].includes(candidate.kind || '') ||
+          !['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '')
+        ) return false;
+        try {
+          const url = new URL(candidate.url, window.location.origin);
+          return (url.protocol === 'http:' || url.protocol === 'https:') &&
+            !url.username && !url.password;
+        } catch {
+          return false;
+        }
       });
       if (validItems.length === 0 && rawItems.length > 0) {
         throw new Error('No restorable pinned items were found in that file.');
       }
       onImportPinnedVideos(validItems);
-      setPinImportMessage(`Imported ${validItems.length} item(s). Existing pins were kept; duplicates were updated.`);
+      const skipped = rawItems.length - validItems.length;
+      setPinImportMessage(`Imported ${validItems.length} item(s). Existing pins were kept; duplicates were updated.${skipped > 0 ? ` Skipped ${skipped} invalid or temporary item(s).` : ''}`);
     } catch (error) {
       setPinImportMessage(error instanceof Error ? error.message : 'Could not import that JSON file.');
     } finally {
