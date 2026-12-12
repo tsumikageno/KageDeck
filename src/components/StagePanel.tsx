@@ -935,7 +935,7 @@ export function StagePanel({
                   setImgFailed(true);
                 }}
                 style={mediaFilterCss ? { filter: mediaFilterCss } : undefined}
-                className="stage-media-enter animate-backdrop-drift h-full w-full object-cover transition-[filter] duration-200"
+                className="stage-media-drift h-full w-full object-cover transition-[filter] duration-200"
               />
             )
           ) : (
