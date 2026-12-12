@@ -1396,7 +1396,7 @@ export function StagePanel({
               {activeVisual.kind === 'video' && (
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="flex items-center gap-1.5 shrink-0"
+                  className="ml-auto flex shrink-0 items-center gap-1.5 self-end"
                 >
                   {(hasBuiltInCaptions || customSubtitle || isWatchMode) && (
                     <div className="flex items-center rounded-lg border border-[var(--border)] bg-black/75 backdrop-blur-sm overflow-hidden">
