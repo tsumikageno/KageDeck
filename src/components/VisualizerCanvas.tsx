@@ -38,7 +38,26 @@ export function VisualizerCanvas({
 
     let rafId = 0;
     let lastFrameTime = 0;
+    let isInViewport = true;
     const minFrameMs = prefersReduced ? 120 : lowPowerFps ? 33 : 16;
+
+    // Keep the animation loop dormant when the tab is backgrounded or the Stage
+    // is scrolled out of view. This avoids spending CPU/GPU time on invisible work.
+    const canAnimate = () => !document.hidden && isInViewport;
+    const scheduleFrame = () => {
+      if (canAnimate() && rafId === 0) {
+        rafId = window.requestAnimationFrame(draw);
+      }
+    };
+    const syncVisibility = () => {
+      if (canAnimate()) {
+        lastFrameTime = 0;
+        scheduleFrame();
+      } else if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
 
     const binCount = 128;
     const freqBuffer = new Uint8Array(new ArrayBuffer(binCount));
@@ -73,9 +92,13 @@ export function VisualizerCanvas({
     ro.observe(canvas);
 
     const draw = (now: number) => {
-      rafId = window.requestAnimationFrame(draw);
+      rafId = 0;
+      if (!canAnimate()) return;
 
-      if (now - lastFrameTime < minFrameMs) return;
+      if (now - lastFrameTime < minFrameMs) {
+        scheduleFrame();
+        return;
+      }
       const dt = Math.min(0.05, (now - lastFrameTime) / 1000 || 0.016);
       lastFrameTime = now;
 
@@ -302,12 +325,24 @@ export function VisualizerCanvas({
       }
 
       ctx.restore();
+      scheduleFrame();
     };
 
-    rafId = window.requestAnimationFrame(draw);
+    const io = new IntersectionObserver(
+      ([entry]) => {
+        isInViewport = entry.isIntersecting;
+        syncVisibility();
+      },
+      { threshold: 0 }
+    );
+    io.observe(canvas);
+    document.addEventListener('visibilitychange', syncVisibility);
+    syncVisibility();
 
     return () => {
-      window.cancelAnimationFrame(rafId);
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', syncVisibility);
+      io.disconnect();
       ro.disconnect();
     };
   }, [styleMode, isPlaying, opacity, lowPowerFps]);
