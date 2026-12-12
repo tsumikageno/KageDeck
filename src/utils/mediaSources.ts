@@ -12,12 +12,76 @@ export interface PresetRadioStation {
   id: string;
   title: string;
   genre: string;
-  region: 'ph' | 'en';
+  region: 'ph' | 'en' | 'sleep';
   url: string;
   format: string;
 }
 
 export const PRESET_RADIO_STATIONS: PresetRadioStation[] = [
+  {
+    id: 'radio:sleep-nature-rain',
+    title: 'Nature Radio Rain',
+    genre: 'Rain Sounds · Deep Sleep',
+    region: 'sleep',
+    url: 'https://maggie.torontocast.com:2020/stream/natureradiorain',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:sleep-nature-sleep',
+    title: 'Nature Radio Sleep',
+    genre: 'Rain & Night Ambience · Sleep',
+    region: 'sleep',
+    url: 'https://az1.mediacp.eu/listen/natureradiosleep/radio.mp3',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:sleep-radio-nature',
+    title: 'Radio Nature',
+    genre: 'Rain, Forest & Ocean · Relax',
+    region: 'sleep',
+    url: 'https://stream.zeno.fm/3ac97ysh6f0uv.aac',
+    format: 'LIVE RADIO',
+  },
+  {
+    id: 'radio:sleep-asp',
+    title: 'Ambient Sleeping Pill',
+    genre: 'Beatless Sleep Ambient',
+    region: 'sleep',
+    url: 'https://radio.stereoscenic.com/asp-s',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:spa-positively-calm',
+    title: 'Positively Calm',
+    genre: 'Spa / Massage · Soft Ambient',
+    region: 'sleep',
+    url: 'https://streaming.positivity.radio/pr/calm/icecast.audio',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:spa-positively-stressrelief',
+    title: 'Positively Stress Relief',
+    genre: 'Spa / Massage · Relaxation',
+    region: 'sleep',
+    url: 'https://streaming.positivity.radio/pr/stressrelief/icecast.audio',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:spa-positively-calming',
+    title: 'Positively Calming 396Hz',
+    genre: 'Meditation / Healing · Ambient',
+    region: 'sleep',
+    url: 'https://streaming.positivity.radio/pr/calming/icecast.audio',
+    format: 'MP3 LIVE',
+  },
+  {
+    id: 'radio:sleep-max-richter',
+    title: 'Positively Sleep — Max Richter',
+    genre: 'Neo-Classical · Deep Sleep',
+    region: 'sleep',
+    url: 'https://streaming.positivity.radio/pr/maxrichter/icecast.audio',
+    format: 'MP3 LIVE',
+  },
   {
     id: 'radio:ph-monsterrx',
     title: 'Monster RX 93.1 Manila',

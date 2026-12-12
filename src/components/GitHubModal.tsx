@@ -112,7 +112,7 @@ export function GitHubModal({
   // Radio state
   const [radioUrl, setRadioUrl] = useState('');
   const [radioTitle, setRadioTitle] = useState('');
-  const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en'>('all');
+  const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep'>('all');
   const [radioLoading, setRadioLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
 
@@ -678,14 +678,15 @@ export function GitHubModal({
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-semibold text-[var(--text)]">
-                  Live PH &amp; English Radio Stations
+                  Live Radio Stations
                 </h3>
-                <div className="flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
+                <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
                   {(
                     [
                       { id: 'all', label: 'All' },
                       { id: 'ph', label: 'PH' },
                       { id: 'en', label: 'English / Focus' },
+                      { id: 'sleep', label: 'Rain / Sleep & Spa' },
                     ] as const
                   ).map((opt) => (
                     <button
