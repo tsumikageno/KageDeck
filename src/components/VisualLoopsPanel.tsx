@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Bookmark, Plus, Trash2, Upload } from 'lucide-react';
+import { Bookmark, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
@@ -30,6 +30,25 @@ export function VisualLoopsPanel({
   const [showUrlForm, setShowUrlForm] = useState(false);
   const [videoUrlInput, setVideoUrlInput] = useState('');
   const [videoTitleInput, setVideoTitleInput] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [assetFilter, setAssetFilter] = useState<'all' | 'visualizer' | 'tv' | 'archive' | 'gif'>('all');
+
+  const filteredVisualLoops = visualLoops.filter((item) => {
+    const query = searchQuery.trim().toLowerCase();
+    const matchesSearch = !query || [
+      item.title,
+      item.format,
+      item.repoSlug || '',
+      getSourceLabel(item.source, item.cloudProvider),
+      item.videoCategory || '',
+    ].some((value) => value.toLowerCase().includes(query));
+    const matchesType = assetFilter === 'all'
+      || (assetFilter === 'visualizer' && (!item.videoCategory || item.videoCategory === 'loop'))
+      || (assetFilter === 'tv' && item.videoCategory === 'tv')
+      || (assetFilter === 'archive' && item.videoCategory === 'movie')
+      || (assetFilter === 'gif' && item.kind === 'gif');
+    return matchesSearch && matchesType;
+  });
 
   const handleUrlSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,11 +69,10 @@ export function VisualLoopsPanel({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-sm font-semibold text-[var(--text)]">
-            Looping Visualizer Videos &amp; Scenes
+            Stage Visuals &amp; Video Library
           </h2>
-          <p className="mt-0.5 text-xs text-[var(--muted)]">
-            Plays continuously in loop behind the audio visualizer. Supports MP4, WebM, and animated GIFs
-            from GitHub, Google Drive, Local Folders, Dropbox / R2 / S3 links, or uploads.
+          <p className="mt-0.5 max-w-2xl text-xs text-[var(--muted)]">
+            Browse the media used on Stage: looping visualizer backgrounds, Live TV channels, Archive films, and animated GIFs. Search by title or source, then filter by asset type. Add your own MP4, WebM, or GIF from a URL or upload.
           </p>
         </div>
 
@@ -131,9 +149,37 @@ export function VisualLoopsPanel({
         </form>
       )}
 
-      {/* Loops Grid */}
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-        {visualLoops.map((item) => {
+      {/* Asset search and type filters */}
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search visuals, channels, films, or sources..."
+            aria-label="Search Stage assets"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-9 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+          />
+        </div>
+        <select
+          value={assetFilter}
+          onChange={(e) => setAssetFilter(e.target.value as typeof assetFilter)}
+          aria-label="Filter Stage assets by type"
+          className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none sm:w-48"
+        >
+          <option value="all">All asset types ({visualLoops.length})</option>
+          <option value="visualizer">Visualizer loops ({visualLoops.filter((item) => !item.videoCategory || item.videoCategory === 'loop').length})</option>
+          <option value="tv">Live TV ({visualLoops.filter((item) => item.videoCategory === 'tv').length})</option>
+          <option value="archive">Archive films ({visualLoops.filter((item) => item.videoCategory === 'movie').length})</option>
+          <option value="gif">Animated GIFs ({visualLoops.filter((item) => item.kind === 'gif').length})</option>
+        </select>
+      </div>
+
+      {/* Assets Grid */}
+      {filteredVisualLoops.length > 0 ? (
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+        {filteredVisualLoops.map((item) => {
           const isSelected = item.id === activeVisual.id;
           const isPinned = pinnedVideoIds.has(item.id);
           const canDelete =
@@ -259,7 +305,20 @@ export function VisualLoopsPanel({
             </div>
           );
         })}
-      </div>
+        </div>
+      ) : (
+        <div className="mt-3 rounded-lg border border-dashed border-[var(--border)] px-4 py-10 text-center">
+          <p className="text-xs font-medium text-[var(--text)]">No matching Stage assets</p>
+          <p className="mt-1 text-xs text-[var(--muted)]">Try another search or choose a different asset type.</p>
+          <button
+            type="button"
+            onClick={() => { setSearchQuery(''); setAssetFilter('all'); }}
+            className="mt-3 rounded-lg border border-[var(--border)] px-3 py-1.5 text-xs text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)] cursor-pointer"
+          >
+            Clear search and filters
+          </button>
+        </div>
+      )}
     </div>
   );
 }
