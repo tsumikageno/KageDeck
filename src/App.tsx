@@ -106,6 +106,41 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * Stable, cross-batch identity for a device-local file: the folder-relative path
+ * when the picker provides one, otherwise name + modification time (the only
+ * attributes a dropped file exposes). It is what re-link matching compares, so it
+ * must never depend on the order files were selected.
+ */
+function stableLocalPath(file: File): string {
+  return file.webkitRelativePath || `${file.name}::${file.lastModified}`;
+}
+
+/**
+ * Primary key for a device-local file. Two files can share a stable path (e.g.
+ * timestamp-preserved copies dropped together), so append a per-batch occurrence
+ * suffix when that happens to keep their keys — and their IndexedDB records —
+ * from colliding. The suffix guarantees uniqueness only; because it follows
+ * selection order it is never used for re-link matching, so such files stay
+ * unresolved until a stable discriminator exists.
+ */
+function uniqueLocalKey(stablePath: string, seen: Map<string, number>): string {
+  const count = (seen.get(stablePath) ?? 0) + 1;
+  seen.set(stablePath, count);
+  return count === 1 ? stablePath : `${stablePath}::#${count}`;
+}
+
+/** True when a dropped/picked file should be handled as a visual (video/GIF). */
+function isVideoFile(file: File): boolean {
+  const ext = getExtension(file.name);
+  return (
+    isVideoExtension(ext) ||
+    isGifExtension(ext) ||
+    file.type.startsWith('video/') ||
+    file.type === 'image/gif'
+  );
+}
+
 const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
   id: 'dir-vid:/media/video/default_visualizer.mp4',
   title: 'Default Visualizer',
@@ -1127,24 +1162,41 @@ function PlayerApp() {
   };
 
   const handleUploadLocalFiles = async (files: FileList) => {
+    const fileList = Array.from(files);
+    // Video pins re-link one file at a time, so share the batch's video
+    // descriptors to stop the title/size fallback guessing between two
+    // same-named uploads. `seenPaths` disambiguates files that also share a
+    // size and modification time.
+    const batchVideoFiles = fileList
+      .filter(isVideoFile)
+      .map((file) => ({
+        title: formatTrackTitle(file.name),
+        sizeBytes: file.size,
+        path: stableLocalPath(file),
+        legacyId: `local-vid:${file.name}:${file.size}`,
+      }));
+    const seenPaths = new Map<string, number>();
     const addedTracks: AudioTrack[] = [];
-    for (const file of Array.from(files)) {
+    // Device-local audio favorites used to be keyed by `local:<name>:<size>`; the
+    // stable identity now folds in the path/mtime, so an already-favorited file
+    // re-uploaded after the upgrade would otherwise lose its favorite. Remember each
+    // file's legacy id so we can migrate that tag onto the new key.
+    const addedTrackLegacyIds: Array<{ id: string; legacyId: string }> = [];
+    for (const file of fileList) {
       const ext = getExtension(file.name);
-      if (
-        isVideoExtension(ext) ||
-        isGifExtension(ext) ||
-        file.type.startsWith('video/') ||
-        file.type === 'image/gif'
-      ) {
-        await handleUploadLocalVideo(file);
+      if (isVideoFile(file)) {
+        await handleUploadLocalVideo(file, batchVideoFiles, seenPaths);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
+        const stable = stableLocalPath(file);
         const objectUrl = URL.createObjectURL(file);
+        const id = `local:${uniqueLocalKey(stable, seenPaths)}:${file.size}`;
+        addedTrackLegacyIds.push({ id, legacyId: `local:${file.name}:${file.size}` });
         addedTracks.push({
-          id: `local:${file.name}:${file.size}`,
+          id,
           title: formatTrackTitle(file.name),
           artist: 'Local File',
           album: 'Dropped Audio',
-          path: file.name,
+          path: stable,
           url: objectUrl,
           source: 'local',
           format: ext ? ext.toUpperCase() : 'AUDIO',
@@ -1154,10 +1206,59 @@ function PlayerApp() {
     }
     if (addedTracks.length > 0) {
       const addedIds = new Set(addedTracks.map((t) => t.id));
-      const addedTitleSizes = addedTracks.map((t) => ({
-        title: t.title,
-        sizeBytes: t.sizeBytes,
-      }));
+      // A re-linked folder/backup track resolves to a fresh `local:` id, so move any
+      // favorite tag from the old placeholder id onto the newly linked track. Only
+      // audio placeholders participate (a same-name/size video pin must not block the
+      // match). The title/size fallback is trusted only when it maps exactly one
+      // placeholder to one track; ambiguous matches stay unresolved so we neither
+      // favorite the wrong file nor delete a placeholder that still needs re-linking.
+      const audioTitleSizeMatches = (p: LocalMediaPlaceholder, t: AudioTrack) =>
+        p.mediaType === 'audio' &&
+        p.title === t.title &&
+        (!p.sizeBytes || p.sizeBytes === t.sizeBytes);
+      const resolveAddedTrack = (p: LocalMediaPlaceholder): AudioTrack | null => {
+        if (p.mediaType !== 'audio') return null;
+        // Match on the stable path first; fall back to title/size only when it maps
+        // exactly one placeholder to one freshly added track. Order-derived keys are
+        // never compared, so ambiguous uploads stay unresolved.
+        const pathMatches = addedTracks.filter(
+          (t) => p.path !== undefined && t.path === p.path && (!p.sizeBytes || p.sizeBytes === t.sizeBytes)
+        );
+        if (pathMatches.length === 1) {
+          // The path must single out one placeholder as well as one track: two
+          // favorites can share a stable path (same-name, same-mtime drops), and
+          // collapsing both onto one freshly linked file would lose a favorite.
+          const track = pathMatches[0];
+          const pathClaimants = localPlaceholders.filter(
+            (q) =>
+              q.mediaType === 'audio' &&
+              q.path === track.path &&
+              (!q.sizeBytes || q.sizeBytes === track.sizeBytes)
+          );
+          return pathClaimants.length === 1 ? track : null;
+        }
+        const candidates = addedTracks.filter((t) => audioTitleSizeMatches(p, t));
+        if (candidates.length !== 1) return null;
+        const match = candidates[0];
+        if (localPlaceholders.filter((q) => audioTitleSizeMatches(q, match)).length !== 1) return null;
+        return match;
+      };
+      const resolvedPlaceholderIds = new Set<string>();
+      const favoriteRemaps: Array<{ from: string; to: string }> = [];
+      for (const p of localPlaceholders) {
+        const match = resolveAddedTrack(p);
+        if (!match) continue;
+        resolvedPlaceholderIds.add(p.id);
+        if (match.id !== p.id) favoriteRemaps.push({ from: p.id, to: match.id });
+      }
+      // Migrate favorites persisted under the legacy `local:<name>:<size>` id. Trust a
+      // legacy id only when exactly one freshly added file claims it, so a name/size
+      // collision can never move a favorite onto the wrong track.
+      for (const { id, legacyId } of addedTrackLegacyIds) {
+        if (id === legacyId || !favoriteIds.has(legacyId)) continue;
+        if (addedTrackLegacyIds.filter((r) => r.legacyId === legacyId).length !== 1) continue;
+        favoriteRemaps.push({ from: legacyId, to: id });
+      }
       setLocalSessionTracks((prev) => {
         for (const existing of prev) {
           if (addedIds.has(existing.id) && existing.url.startsWith('blob:')) {
@@ -1166,15 +1267,19 @@ function PlayerApp() {
         }
         return [...addedTracks, ...prev.filter((t) => !addedIds.has(t.id))];
       });
-      setLocalPlaceholders((prev) =>
-        prev.filter(
-          (p) =>
-            !addedIds.has(p.id) &&
-            !addedTitleSizes.some(
-              (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
-            )
-        )
-      );
+      setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
+      if (favoriteRemaps.length > 0) {
+        setFavoriteIds((prev) => {
+          const next = new Set(prev);
+          for (const { from, to } of favoriteRemaps) {
+            if (next.has(from)) {
+              next.delete(from);
+              next.add(to);
+            }
+          }
+          return next;
+        });
+      }
       void playSpecificTrack(addedTracks[0]);
     }
   };
@@ -1407,6 +1512,43 @@ function PlayerApp() {
           return Array.from(merged.values());
         });
       }
+      // Rebuild Watch Later pins for device-local videos. Every device-local video
+      // placeholder in a backup represents a Watch Later pin (the export only emits
+      // video placeholders for pinned videos), so this also restores legacy v2
+      // backups written before pins were tracked explicitly. Use the live visual
+      // when the media is already present on this device, and consider every
+      // placeholder, not just the unresolved ones, so a pin is never dropped.
+      const pinnedPlaceholders = importedPlaceholders.filter((p) => p.mediaType === 'video');
+      if (pinnedPlaceholders.length > 0) {
+        setPinnedVideos((prev) => {
+          const merged = new Map(prev.map((item) => [item.id, item]));
+          for (const p of pinnedPlaceholders) {
+            const live = allVisualLoops.find((v) => v.id === p.id);
+            // A live IndexedDB item carries no stable path/size, so fold the
+            // placeholder's identity in; otherwise the next export drops it and a
+            // later re-link could match a wrong same-title file.
+            const pin: VideoLoopItem = live
+              ? {
+                  ...live,
+                  url: live.url.startsWith('blob:') ? '' : live.url,
+                  path: p.path ?? live.path,
+                  sizeBytes: p.sizeBytes ?? live.sizeBytes,
+                }
+              : {
+                  id: p.id,
+                  title: p.title,
+                  kind: p.kind ?? 'video',
+                  url: '',
+                  source: p.source,
+                  format: p.format,
+                  path: p.path,
+                  sizeBytes: p.sizeBytes,
+                };
+            merged.set(p.id, pin);
+          }
+          return Array.from(merged.values());
+        });
+      }
     }
   };
 
@@ -1534,8 +1676,25 @@ function PlayerApp() {
     return { tracks: res.tracks.length, videos: res.videos.length };
   };
 
-  const handleUploadLocalVideo = async (file: File) => {
-    const id = `local-vid:${file.name}:${file.size}`;
+  const handleUploadLocalVideo = async (
+    file: File,
+    batch?: Array<{ title: string; sizeBytes: number; path: string; legacyId: string }>,
+    seenPaths?: Map<string, number>
+  ) => {
+    const stable = stableLocalPath(file);
+    const id = `local-vid:${seenPaths ? uniqueLocalKey(stable, seenPaths) : stable}:${file.size}`;
+    // Videos uploaded before the stable-identity change were keyed by
+    // `local-vid:<name>:<size>`. Remember that legacy key so a re-upload can retire
+    // the stale IndexedDB record and move its pin onto the new id. Skip it when the
+    // batch holds another file that legacy id could equally describe.
+    const legacyId = `local-vid:${file.name}:${file.size}`;
+    // Migrate only when this upload is the sole claimant of the legacy key and a
+    // pre-fix record or pin actually exists under it.
+    const legacyIdIsSoleClaim =
+      legacyId !== id && (batch ? batch.filter((b) => b.legacyId === legacyId).length === 1 : true);
+    const migrateLegacyId =
+      legacyIdIsSoleClaim &&
+      (localDbVideos.some((v) => v.id === legacyId) || pinnedVideos.some((e) => e.id === legacyId));
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
     const formatLabel = isGif ? 'GIF' : ext ? ext.toUpperCase() : 'MP4';
@@ -1551,7 +1710,7 @@ function PlayerApp() {
       format: formatLabel,
       localDbKey: id,
       sizeBytes: file.size,
-      path: file.name,
+      path: stable,
     };
 
     setLocalDbVideos((prev) => {
@@ -1562,17 +1721,88 @@ function PlayerApp() {
       }
       return [item, ...prev.filter((v) => v.id !== id)];
     });
-    setLocalPlaceholders((prev) =>
-      prev.filter(
-        (p) =>
-          p.id !== id &&
-          !(p.mediaType === 'video' && p.title === title && (!p.sizeBytes || p.sizeBytes === file.size))
-      )
+    // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
+    // Watch Later pin onto the newly linked visual so it stays in the list. Prefer
+    // an exact stored-path match; otherwise fall back to title/size only when both
+    // the placeholder and the uploaded batch identify a single candidate, so two
+    // same-named uploads can't claim each other's pin. Ambiguous cases keep every
+    // placeholder so their re-link slots survive.
+    const pathMatches = localPlaceholders.filter(
+      (p) =>
+        p.mediaType === 'video' &&
+        p.id !== id &&
+        p.path === stable &&
+        (!p.sizeBytes || p.sizeBytes === file.size)
     );
+    const titleSizeMatches = localPlaceholders.filter(
+      (p) =>
+        p.mediaType === 'video' &&
+        p.id !== id &&
+        p.title === title &&
+        (!p.sizeBytes || p.sizeBytes === file.size)
+    );
+    const batchMatches = (batch ?? []).filter(
+      (b) => b.title === title && (!b.sizeBytes || !file.size || b.sizeBytes === file.size)
+    );
+    // Two files can share a stable path (identical name, size, and mtime — e.g.
+    // timestamp-preserved copies). The path then no longer identifies *this* file, so
+    // refuse to re-link on it: otherwise which copy claims the pin would hinge on
+    // selection order. A lone upload (no batch) is always unambiguous.
+    const pathIsUniqueInBatch = batch ? batch.filter((b) => b.path === stable).length === 1 : true;
+    const remapFrom =
+      pathMatches.length === 1 && pathIsUniqueInBatch
+        ? pathMatches[0].id
+        : titleSizeMatches.length === 1 && batchMatches.length <= 1
+          ? titleSizeMatches[0].id
+          : null;
+    const pinRemaps: Array<{ from: string; to: string }> = [];
+    if (remapFrom) pinRemaps.push({ from: remapFrom, to: id });
+    // Also retarget a pin still on the pre-fix `local-vid:<name>:<size>` id so it
+    // follows the record we are about to migrate instead of the orphaned old one.
+    if (migrateLegacyId) {
+      pinRemaps.push({ from: legacyId, to: id });
+    }
+    const resolvedPlaceholderIds = new Set<string>(pinRemaps.map((r) => r.from));
+    if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
+    setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
+    if (pinRemaps.length > 0) {
+      setPinnedVideos((prev) => {
+        const remapped = prev.map((entry) => {
+          const remap = pinRemaps.find((r) => r.from === entry.id);
+          // Refresh the stable path too: the pin now points at this device's file,
+          // so a later export must not carry the source device's stale path (which
+          // an exact path match would otherwise trust over the fallback).
+          return remap
+            ? { ...entry, id: remap.to, localDbKey: remap.to, path: stable, sizeBytes: file.size }
+            : entry;
+        });
+        // A placeholder-led pin can collide with a pin the video already had under
+        // its live id; collapse them by id so Watch Later (and later exports) don't
+        // show the same video twice.
+        const seenPinIds = new Set<string>();
+        return remapped.filter((entry) => {
+          if (seenPinIds.has(entry.id)) return false;
+          seenPinIds.add(entry.id);
+          return true;
+        });
+      });
+    }
     setActiveVisualId(id);
 
     try {
       await saveLocalVideoLoop(id, title, formatLabel, file);
+      // Retire the pre-fix IndexedDB record only once the replacement is safely
+      // stored, so a failed save (e.g. quota full) can't drop the only copy.
+      if (migrateLegacyId) {
+        void deleteLocalVideoLoop(legacyId);
+        // Deleting the record isn't enough: the old entry is already loaded into
+        // state, so drop it there too or both copies stay selectable until reload.
+        setLocalDbVideos((prev) => {
+          const legacy = prev.find((v) => v.id === legacyId);
+          if (legacy?.url.startsWith('blob:')) URL.revokeObjectURL(legacy.url);
+          return prev.filter((v) => v.id !== legacyId);
+        });
+      }
     } catch {
       // Keep in-memory session playback even if IndexedDB quota is full
     }
