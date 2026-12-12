@@ -1482,10 +1482,7 @@ export function GitHubModal({
                       { id: 'all', label: 'All Videos' },
                       { id: 'anime', label: 'PD Anime & Open Animation' },
                       { id: 'docs', label: 'Documentaries' },
-                      { id: 'scifi', label: 'Sci-Fi & Horror' },
                       { id: 'cartoons', label: 'Classic Cartoons' },
-                      { id: 'comedy', label: 'Comedy' },
-                      { id: 'noir', label: 'Action & Noir' },
                     ] as const
                   ).map((cat) => (
                     <button
