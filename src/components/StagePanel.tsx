@@ -1107,24 +1107,6 @@ export function StagePanel({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleTheaterButtonClick();
-              }}
-              aria-label={isTheaterMode && !inFullscreen ? 'Exit theater mode' : 'Theater'}
-              aria-pressed={isTheaterMode && !inFullscreen}
-              title={isTheaterMode && !inFullscreen ? 'Exit theater' : 'Theater'}
-              className={`flex h-10 w-10 items-center justify-center rounded-md border transition-colors shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
-                isTheaterMode && !inFullscreen
-                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
-                  : 'border-[var(--border)] bg-black/65 text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)]'
-              }`}
-            >
-              <RectangleHorizontal className="h-4 w-4" />
-            </button>
-
               {activeVisual.kind === 'video' && (
                 <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
@@ -1191,6 +1173,24 @@ export function StagePanel({
                   )}
                 </div>
               )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleTheaterButtonClick();
+              }}
+              aria-label={isTheaterMode && !inFullscreen ? 'Exit theater mode' : 'Theater'}
+              aria-pressed={isTheaterMode && !inFullscreen}
+              title={isTheaterMode && !inFullscreen ? 'Exit theater' : 'Theater'}
+              className={`flex h-10 w-10 items-center justify-center rounded-md border transition-colors shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--pink)] ${
+                isTheaterMode && !inFullscreen
+                  ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                  : 'border-[var(--border)] bg-black/65 text-[var(--text)] hover:border-[var(--rose)] hover:text-[var(--pink)]'
+              }`}
+            >
+              <RectangleHorizontal className="h-4 w-4" />
+            </button>
 
             <button
               type="button"
