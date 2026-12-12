@@ -106,6 +106,17 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * Device-local media are keyed by a path + byte size. Dragged-in files have no
+ * `webkitRelativePath`, so two files sharing a name and size (dropped from
+ * different folders) would collide on the same id. Fold in `lastModified` as a
+ * discriminator only in that case; folder-picker paths stay untouched so their
+ * ids keep matching backups exported from other devices.
+ */
+function buildLocalMediaPath(file: File): string {
+  return file.webkitRelativePath || `${file.name}::${file.lastModified}`;
+}
+
 const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
   id: 'dir-vid:/media/video/default_visualizer.mp4',
   title: 'Default Visualizer',
@@ -1138,7 +1149,7 @@ function PlayerApp() {
       ) {
         await handleUploadLocalVideo(file);
       } else if (isAudioExtension(ext) || file.type.startsWith('audio/')) {
-        const relPath = file.webkitRelativePath || file.name;
+        const relPath = buildLocalMediaPath(file);
         const objectUrl = URL.createObjectURL(file);
         addedTracks.push({
           id: `local:${relPath}:${file.size}`,
@@ -1155,27 +1166,32 @@ function PlayerApp() {
     }
     if (addedTracks.length > 0) {
       const addedIds = new Set(addedTracks.map((t) => t.id));
-      const addedTitleSizes = addedTracks.map((t) => ({
-        title: t.title,
-        sizeBytes: t.sizeBytes,
-      }));
       // A re-linked folder/backup track resolves to a fresh `local:` id, so move any
       // favorite tag from the old placeholder id onto the newly linked track. Only
       // audio placeholders participate (a same-name/size video pin must not block the
-      // match) and the title/size fallback is trusted only when it maps exactly one
-      // placeholder to one track; ambiguous matches would favorite the wrong file.
+      // match). The title/size fallback is trusted only when it maps exactly one
+      // placeholder to one track; ambiguous matches stay unresolved so we neither
+      // favorite the wrong file nor delete a placeholder that still needs re-linking.
       const audioTitleSizeMatches = (p: LocalMediaPlaceholder, t: AudioTrack) =>
         p.mediaType === 'audio' &&
         p.title === t.title &&
         (!p.sizeBytes || p.sizeBytes === t.sizeBytes);
+      const resolveAddedTrack = (p: LocalMediaPlaceholder): AudioTrack | null => {
+        if (p.mediaType !== 'audio') return null;
+        if (addedIds.has(p.id)) return addedTracks.find((t) => t.id === p.id) ?? null;
+        const candidates = addedTracks.filter((t) => audioTitleSizeMatches(p, t));
+        if (candidates.length !== 1) return null;
+        const match = candidates[0];
+        if (localPlaceholders.filter((q) => audioTitleSizeMatches(q, match)).length !== 1) return null;
+        return match;
+      };
+      const resolvedPlaceholderIds = new Set<string>();
       const favoriteRemaps: Array<{ from: string; to: string }> = [];
       for (const p of localPlaceholders) {
-        if (p.mediaType !== 'audio' || addedIds.has(p.id)) continue;
-        const candidates = addedTracks.filter((t) => audioTitleSizeMatches(p, t));
-        if (candidates.length !== 1) continue;
-        const match = candidates[0];
-        if (localPlaceholders.filter((q) => audioTitleSizeMatches(q, match)).length !== 1) continue;
-        favoriteRemaps.push({ from: p.id, to: match.id });
+        const match = resolveAddedTrack(p);
+        if (!match) continue;
+        resolvedPlaceholderIds.add(p.id);
+        if (!addedIds.has(p.id)) favoriteRemaps.push({ from: p.id, to: match.id });
       }
       setLocalSessionTracks((prev) => {
         for (const existing of prev) {
@@ -1185,16 +1201,7 @@ function PlayerApp() {
         }
         return [...addedTracks, ...prev.filter((t) => !addedIds.has(t.id))];
       });
-      setLocalPlaceholders((prev) =>
-        prev.filter(
-          (p) =>
-            p.mediaType !== 'audio' ||
-            (!addedIds.has(p.id) &&
-              !addedTitleSizes.some(
-                (a) => a.title === p.title && (!p.sizeBytes || p.sizeBytes === a.sizeBytes)
-              ))
-        )
-      );
+      setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
       if (favoriteRemaps.length > 0) {
         setFavoriteIds((prev) => {
           const next = new Set(prev);
@@ -1598,7 +1605,7 @@ function PlayerApp() {
   };
 
   const handleUploadLocalVideo = async (file: File) => {
-    const relPath = file.webkitRelativePath || file.name;
+    const relPath = buildLocalMediaPath(file);
     const id = `local-vid:${relPath}:${file.size}`;
     const ext = getExtension(file.name);
     const isGif = isGifExtension(ext) || file.type === 'image/gif';
@@ -1628,7 +1635,8 @@ function PlayerApp() {
     });
     // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
     // Watch Later pin onto the newly linked visual so it stays in the list. Only
-    // trust the title/size fallback when it identifies a single placeholder.
+    // trust the title/size fallback when it identifies a single placeholder;
+    // ambiguous matches keep every placeholder so their re-link slots survive.
     const fallbackPlaceholders = localPlaceholders.filter(
       (p) =>
         p.mediaType === 'video' &&
@@ -1638,13 +1646,9 @@ function PlayerApp() {
     );
     const pinRemaps: Array<{ from: string; to: string }> =
       fallbackPlaceholders.length === 1 ? [{ from: fallbackPlaceholders[0].id, to: id }] : [];
-    setLocalPlaceholders((prev) =>
-      prev.filter(
-        (p) =>
-          p.id !== id &&
-          !(p.mediaType === 'video' && p.title === title && (!p.sizeBytes || p.sizeBytes === file.size))
-      )
-    );
+    const resolvedPlaceholderIds = new Set<string>(pinRemaps.map((r) => r.from));
+    if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
+    setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
     if (pinRemaps.length > 0) {
       setPinnedVideos((prev) =>
         prev.map((entry) => {
