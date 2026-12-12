@@ -960,6 +960,7 @@ export function GitHubModal({
                       [
                         { id: 'all', label: 'All' },
                         { id: 'anime', label: 'Anime' },
+                        { id: 'docs', label: 'Docs' },
                         { id: 'movies', label: 'Movies' },
                         { id: 'ph', label: 'PH' },
                         { id: 'news', label: 'News' },
@@ -1095,6 +1096,7 @@ export function GitHubModal({
                     [
                       { id: 'all', label: 'All Classics' },
                       { id: 'anime', label: 'PD Anime & Open Animation' },
+                      { id: 'docs', label: 'Documentaries' },
                       { id: 'scifi', label: 'Sci-Fi & Horror' },
                       { id: 'cartoons', label: 'Classic Cartoons' },
                       { id: 'comedy', label: 'Comedy' },

@@ -1,6 +1,6 @@
 import { validateHttpUrl } from './securityValidation';
 
-export type TvCategory = 'anime' | 'movies' | 'ph' | 'news' | 'chill';
+export type TvCategory = 'anime' | 'docs' | 'movies' | 'ph' | 'news' | 'chill';
 
 export interface PresetTvChannel {
   id: string;
@@ -11,7 +11,7 @@ export interface PresetTvChannel {
   format: string;
 }
 
-export type ArchiveCategory = 'all' | 'anime' | 'scifi' | 'cartoons' | 'comedy' | 'noir';
+export type ArchiveCategory = 'all' | 'anime' | 'docs' | 'scifi' | 'cartoons' | 'comedy' | 'noir';
 
 export interface ArchiveMovieItem {
   identifier: string;
@@ -62,6 +62,79 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     genre: '24/7 Anime Stream · 1080p',
     category: 'anime',
     url: 'https://cdnlive.klicgo.net/maxanime/live/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Documentary, Science, History & Nature FAST Channels
+  {
+    id: 'tv:doc-curiosity-now',
+    title: 'Curiosity NOW',
+    genre: 'Science, Tech & Space Docs · 1080p',
+    category: 'docs',
+    url: 'https://eafbca58.wurl.com/master/319dc4325e352117ff2ba16d22f2fb8968990c39/U2VsZWN0VFZfQ3VyaW9zaXR5Tk9XVVNfSExT/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-documentary-plus',
+    title: 'Documentary+',
+    genre: 'Feature Documentaries · CC · 1080p',
+    category: 'docs',
+    url: 'https://ef79b15c8c7c46c7a9de9d33001dbd07.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-859-DOCUMENTARYPLUS-DOCUMENTARYPLUS/mt/documentaryplus/859/hls/master/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-cna-originals',
+    title: 'CNA Originals',
+    genre: 'Asia & World Documentaries · CC · 1080p',
+    category: 'docs',
+    url: 'https://amg01082-cna-amg01082c1-rlaxx-us-11304.playouts.now.amagi.tv/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-docubay',
+    title: 'DocuBay TV',
+    genre: 'Global Non-Fiction Films · 1080p',
+    category: 'docs',
+    url: 'https://cc-mgr91yrk4pehy.akamaized.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-mgr91yrk4pehy/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-adventure-earth',
+    title: 'Adventure Earth',
+    genre: 'Wildlife, Nature & Expeditions · 1080p',
+    category: 'docs',
+    url: 'https://a57e9c69976649b582a8d7604c00e69a.mediatailor.us-east-1.amazonaws.com/v1/master/44f73ba4d03e9607dcd9bebdcb8494d86964f1d8/RlaxxTV-eu_AdventureEarth/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-autentic-history',
+    title: 'Autentic History',
+    genre: 'History & Civilizations · 1080p',
+    category: 'docs',
+    url: 'https://9e754fa707344ccca6d84955c8fcaf36.mediatailor.us-east-1.amazonaws.com/v1/master/44f73ba4d03e9607dcd9bebdcb8494d86964f1d8/RlaxxTV-eu_AutenticHistory/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-get-factual',
+    title: 'Get.factual',
+    genre: 'Science, History & Culture · CC · 720p',
+    category: 'docs',
+    url: 'https://d1nhni5l2n8hjt.cloudfront.net/gf.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-docubox',
+    title: 'DocuBox',
+    genre: 'Nature, Space & Society · 720p',
+    category: 'docs',
+    url: 'https://dash3.antik.sk/live/test_docubox_medium_atk/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:doc-crime-360',
+    title: 'Crime 360',
+    genre: 'True Crime & Forensics · 1080p',
+    category: 'docs',
+    url: 'https://f82e592c.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/Vml6aW9fQ3JpbWUzNjBfSExT/playlist.m3u8',
     format: 'HLS LIVE',
   },
   // Movies & Entertainment
@@ -202,6 +275,8 @@ const ARCHIVE_CATEGORY_QUERY: Record<ArchiveCategory, string> = {
   all: 'collection:(feature_films OR classic_cartoons OR sci_fi_horror OR comedy_films)',
   anime:
     '(licenseurl:*creativecommons* OR licenseurl:*publicdomain*) AND (identifier:(hanawa-hekonai-meito-no-maki-1917 OR namakura-gatana-1917 OR Sintel OR CosmosLaundromatFirstCycle OR ElephantsDream OR BigBuckBunnyFULLHD60FPS OR tearsofsteelblendervfxopenmovie800p) OR creator:"Blender Foundation" OR collection:classic_cartoons)',
+  docs:
+    '(collection:prelinger OR collection:nasa OR subject:documentary) AND (licenseurl:*publicdomain* OR licenseurl:*creativecommons*)',
   scifi: 'collection:sci_fi_horror',
   cartoons: 'collection:classic_cartoons',
   comedy: 'collection:comedy_films',
