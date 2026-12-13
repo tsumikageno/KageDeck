@@ -19,7 +19,7 @@ export class AppErrorBoundary extends Component<
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('[KageDeck] Unhandled interface error:', error, info.componentStack);
+    console.error('[Nook] Unhandled interface error:', error, info.componentStack);
   }
 
   private handleRetry = () => {
@@ -43,7 +43,7 @@ export class AppErrorBoundary extends Component<
       >
         <section className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0a0a0b] p-8 shadow-2xl sm:p-10">
           <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-[#f2c6d4]">
-            KAGEDECK · RECOVERY MODE
+            NOOK · RECOVERY MODE
           </p>
           <h1 className="mt-5 font-display text-4xl font-light sm:text-5xl">
             Something went off track.
@@ -51,7 +51,7 @@ export class AppErrorBoundary extends Component<
           <p className="mt-4 text-sm leading-7 text-[#a8a3a1]">
             The interface hit an unexpected error. Your saved library and preferences
             have not been intentionally cleared. Try rendering the screen again, or
-            reload KageDeck to start a fresh session.
+            reload Nook to start a fresh session.
           </p>
 
           {isDevelopment && (
