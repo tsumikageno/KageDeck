@@ -59,8 +59,23 @@ function createDriveAuthProvider(options?: {
 let isSigningIn = false;
 // Strictly in-memory OAuth access token (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
+// Credential/session generation. Advanced whenever the Drive credential is
+// replaced (sign-in, reconnect, sign-out, stale-token invalidation) so a download
+// that started under an older credential is discarded instead of repopulating the
+// private blob cache or clobbering a fresher URL.
+let driveSessionGeneration = 0;
+
+function setCachedAccessToken(next: string | null, options?: { forceAdvance?: boolean }): void {
+  if (next === cachedAccessToken && !options?.forceAdvance) return;
+  cachedAccessToken = next;
+  driveSessionGeneration += 1;
+}
+
 const MAX_DRIVE_BLOB_CACHE = 20;
 const driveBlobUrlCache = new Map<string, string>();
+// In-flight downloads keyed by file id, so concurrent requests for the same
+// uncached file share one object URL instead of racing to revoke each other.
+const driveBlobUrlInflight = new Map<string, Promise<string>>();
 
 export function clearDriveBlobUrlCache(): void {
   for (const url of driveBlobUrlCache.values()) {
@@ -242,9 +257,22 @@ interface GoogleErrorPayload {
   };
 }
 
-async function parseDriveHttpError(res: Response, fallbackMessage: string): Promise<DriveApiError> {
+async function parseDriveHttpError(
+  res: Response,
+  fallbackMessage: string,
+  requestToken?: string | null
+): Promise<DriveApiError> {
+  // Only invalidate the cached token when the failed request actually used the
+  // current one; a stale request (its token rotated by a re-authorization) must
+  // not clear a newer session.
+  const invalidateCurrentToken = () => {
+    if (requestToken && cachedAccessToken === requestToken) {
+      setCachedAccessToken(null);
+    }
+  };
+
   if (res.status === 401) {
-    cachedAccessToken = null;
+    invalidateCurrentToken();
     return new DriveApiError(
       'Google Drive session expired. Please sign in again.',
       'unauthorized'
@@ -270,7 +298,7 @@ async function parseDriveHttpError(res: Response, fallbackMessage: string): Prom
     primaryReason === 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' ||
     /insufficient authentication scopes/i.test(apiMessage)
   ) {
-    cachedAccessToken = null;
+    invalidateCurrentToken();
     return new DriveApiError(
       'Google Drive read access was not granted on sign-in. Click Re-authorize below and check the Google Drive permission box.',
       'insufficientPermissions'
@@ -316,12 +344,12 @@ export function initDriveAuth(
         void syncTokenToServiceWorker(cachedAccessToken);
         onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
-        cachedAccessToken = null;
+        setCachedAccessToken(null);
         void syncTokenToServiceWorker(null);
         onAuthFailure?.(user);
       }
     } else {
-      cachedAccessToken = null;
+      setCachedAccessToken(null);
       void syncTokenToServiceWorker(null);
       onAuthFailure?.(null);
     }
@@ -346,11 +374,11 @@ export async function signInWithGoogleDrive(options?: {
     if (!credential?.accessToken) {
       throw new Error('Could not obtain Google Drive access permission.');
     }
-    cachedAccessToken = credential.accessToken;
+    setCachedAccessToken(credential.accessToken);
     void ensureDriveStreamServiceWorker().then((ready) => {
       if (ready) void syncTokenToServiceWorker(cachedAccessToken);
     });
-    return { user: result.user, accessToken: cachedAccessToken };
+    return { user: result.user, accessToken: cachedAccessToken ?? credential.accessToken };
   } finally {
     isSigningIn = false;
   }
@@ -358,7 +386,9 @@ export async function signInWithGoogleDrive(options?: {
 
 export async function signOutGoogleDrive(): Promise<void> {
   await auth.signOut();
-  cachedAccessToken = null;
+  // Advance unconditionally: a prior 401/scope error may have already cleared the
+  // token, and pending downloads started with it must still be invalidated.
+  setCachedAccessToken(null, { forceAdvance: true });
   clearDriveBlobUrlCache();
   await syncTokenToServiceWorker(null);
 }
@@ -413,24 +443,33 @@ function loadGooglePickerApi(): Promise<void> {
       if (browserWindow.gapi?.load) {
         loadPickerModule();
       } else {
-        script.addEventListener('load', loadPickerModule, { once: true });
-        script.addEventListener(
+        const existingScript = script;
+        existingScript.addEventListener('load', loadPickerModule, { once: true });
+        existingScript.addEventListener(
           'error',
-          () => reject(new Error('Google API client could not be downloaded.')),
+          () => {
+            existingScript.remove();
+            reject(new Error('Google API client could not be downloaded.'));
+          },
           { once: true }
         );
       }
       return;
     }
 
-    script = document.createElement('script');
-    script.src = 'https://apis.google.com/js/api.js';
-    script.async = true;
-    script.defer = true;
-    script.dataset.kagedeckGoogleApi = 'true';
-    script.onload = loadPickerModule;
-    script.onerror = () => reject(new Error('Google API client could not be downloaded.'));
-    document.head.appendChild(script);
+    const newScript = document.createElement('script');
+    newScript.src = 'https://apis.google.com/js/api.js';
+    newScript.async = true;
+    newScript.defer = true;
+    newScript.dataset.kagedeckGoogleApi = 'true';
+    newScript.onload = loadPickerModule;
+    // Remove a failed script so a retry creates a fresh element instead of
+    // waiting for a second load/error event that will never fire.
+    newScript.onerror = () => {
+      newScript.remove();
+      reject(new Error('Google API client could not be downloaded.'));
+    };
+    document.head.appendChild(newScript);
   }).catch((error: unknown) => {
     googlePickerApiPromise = null;
     throw error;
@@ -497,7 +536,11 @@ export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseRe
         { headers: { Authorization: `Bearer ${accessToken}` } }
       );
       if (!response.ok) {
-        throw await parseDriveHttpError(response, 'Unable to read a selected Google Drive file');
+        throw await parseDriveHttpError(
+          response,
+          'Unable to read a selected Google Drive file',
+          accessToken
+        );
       }
       return (await response.json()) as DriveApiFile;
     })
@@ -551,6 +594,39 @@ export async function fetchDriveMediaBlobUrl(
   const cached = driveBlobUrlCache.get(fileId);
   if (cached) return cached;
 
+  // Share a single in-flight download per file. Without this, two concurrent
+  // requests for the same uncached file each mint their own object URL, and the
+  // second would revoke the first out from under a consumer still using it. The
+  // key includes the credential generation: sign-out and reconnect both swap the
+  // token, so a request with fresh credentials must not inherit a download that
+  // started under the stale one.
+  const inflightKey = `${driveSessionGeneration}:${fileId}`;
+  const existing = driveBlobUrlInflight.get(inflightKey);
+  if (existing) return existing;
+
+  const download = downloadDriveMediaBlobUrl(
+    fileId,
+    accessToken,
+    onProgress,
+    expectedSizeBytes
+  );
+  driveBlobUrlInflight.set(inflightKey, download);
+  try {
+    return await download;
+  } finally {
+    if (driveBlobUrlInflight.get(inflightKey) === download) {
+      driveBlobUrlInflight.delete(inflightKey);
+    }
+  }
+}
+
+async function downloadDriveMediaBlobUrl(
+  fileId: string,
+  accessToken?: string | null,
+  onProgress?: (progress: DriveDownloadProgress) => void,
+  expectedSizeBytes?: number
+): Promise<string> {
+  const generation = driveSessionGeneration;
   const token = accessToken || cachedAccessToken;
   if (!token) {
     throw new DriveApiError(
@@ -569,7 +645,7 @@ export async function fetchDriveMediaBlobUrl(
   );
 
   if (!res.ok) {
-    throw await parseDriveHttpError(res, 'Unable to stream Google Drive file');
+    throw await parseDriveHttpError(res, 'Unable to stream Google Drive file', token);
   }
 
   const contentLengthHeader = res.headers.get('content-length');
@@ -613,6 +689,13 @@ export async function fetchDriveMediaBlobUrl(
   }
 
   const objectUrl = URL.createObjectURL(blob);
+  // If the credential changed while this download was in flight (sign-out,
+  // reconnect, or a rotated token), discard the result instead of caching a
+  // private URL for the wrong session or clobbering a fresher one.
+  if (generation !== driveSessionGeneration) {
+    URL.revokeObjectURL(objectUrl);
+    throw new DriveApiError('Google Drive session changed during download.', 'unauthorized');
+  }
   setCachedDriveBlobUrl(fileId, objectUrl);
   return objectUrl;
 }
@@ -673,7 +756,7 @@ export async function resolveDrivePlayableUrl(
         );
 
         if (!probeRes.ok) {
-          throw await parseDriveHttpError(probeRes, 'Unable to stream Google Drive file');
+          throw await parseDriveHttpError(probeRes, 'Unable to stream Google Drive file', token);
         }
 
         void probeRes.body?.cancel().catch(() => {});

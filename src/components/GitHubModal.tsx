@@ -237,6 +237,8 @@ export function GitHubModal({
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [resolvingMovieId, setResolvingMovieId] = useState<string | null>(null);
+  const archiveSearchIdRef = useRef(0);
+  const archiveDiscoveryStartedRef = useRef(false);
 
   // Archive.org Bands & CC Music state
   const [musicQuery, setMusicQuery] = useState('');
@@ -245,34 +247,46 @@ export function GitHubModal({
   const [musicLoading, setMusicLoading] = useState(false);
   const [musicError, setMusicError] = useState<string | null>(null);
   const [resolvingAlbumId, setResolvingAlbumId] = useState<string | null>(null);
+  const musicSearchIdRef = useRef(0);
+  const musicDiscoveryStartedRef = useRef(false);
 
   const runArchiveSearch = async (queryText: string, cat: ArchiveCategory) => {
+    const requestId = ++archiveSearchIdRef.current;
     setArchiveLoading(true);
     setArchiveError(null);
     try {
       const items = await searchArchiveMovies(queryText, cat);
+      if (archiveSearchIdRef.current !== requestId) return;
       setArchiveResults(items);
     } catch (err) {
+      if (archiveSearchIdRef.current !== requestId) return;
       setArchiveError(
         err instanceof Error ? err.message : 'Could not load movie discoveries.'
       );
     } finally {
-      setArchiveLoading(false);
+      if (archiveSearchIdRef.current === requestId) {
+        setArchiveLoading(false);
+      }
     }
   };
 
   const runMusicSearch = async (queryText: string, cat: ArchiveMusicCategory) => {
+    const requestId = ++musicSearchIdRef.current;
     setMusicLoading(true);
     setMusicError(null);
     try {
       const items = await searchArchiveMusic(queryText, cat);
+      if (musicSearchIdRef.current !== requestId) return;
       setMusicResults(items);
     } catch (err) {
+      if (musicSearchIdRef.current !== requestId) return;
       setMusicError(
         err instanceof Error ? err.message : 'Could not load music discoveries.'
       );
     } finally {
-      setMusicLoading(false);
+      if (musicSearchIdRef.current === requestId) {
+        setMusicLoading(false);
+      }
     }
   };
 
@@ -281,25 +295,23 @@ export function GitHubModal({
       isOpen &&
       activeTab === 'tv' &&
       tvSubTab === 'movies' &&
-      archiveResults.length === 0 &&
-      !archiveLoading &&
-      !archiveError
+      !archiveDiscoveryStartedRef.current
     ) {
+      archiveDiscoveryStartedRef.current = true;
       void runArchiveSearch('', archiveCategory);
     }
-  }, [isOpen, activeTab, tvSubTab, archiveCategory, archiveResults.length, archiveLoading, archiveError]);
+  }, [isOpen, activeTab, tvSubTab, archiveCategory]);
 
   useEffect(() => {
     if (
       isOpen &&
       activeTab === 'music' &&
-      musicResults.length === 0 &&
-      !musicLoading &&
-      !musicError
+      !musicDiscoveryStartedRef.current
     ) {
+      musicDiscoveryStartedRef.current = true;
       void runMusicSearch('', musicCategory);
     }
-  }, [isOpen, activeTab, musicCategory, musicResults.length, musicLoading, musicError]);
+  }, [isOpen, activeTab, musicCategory]);
 
 
   if (!isOpen) return null;

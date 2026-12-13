@@ -43,6 +43,7 @@ export interface VideoLoopItem {
   source: 'github' | 'gdrive' | 'folder' | 'cloud' | 'local' | 'url';
   cloudProvider?: CloudProvider;
   format: string;
+  repoId?: string;
   repoSlug?: string;
   branch?: string;
   isPrivateRepo?: boolean;

@@ -185,6 +185,17 @@ export function LibraryPanel({
       }
     }
 
+    // Preserve unresolved audio placeholders from an imported backup so a
+    // re-export before re-linking keeps their file metadata. Merge by id and
+    // prefer the live track metadata above when a favorite is already loaded.
+    const exportedPlaceholderIds = new Set(exportedPlaceholders.map((p) => p.id));
+    for (const placeholder of localPlaceholders) {
+      if (placeholder.mediaType !== 'audio') continue;
+      if (exportedPlaceholderIds.has(placeholder.id)) continue;
+      exportedPlaceholders.push(placeholder);
+      exportedPlaceholderIds.add(placeholder.id);
+    }
+
     const backup = {
       app: 'KageDeck',
       type: 'library-backup',
@@ -257,9 +268,9 @@ export function LibraryPanel({
       const validFavoriteIds = isCurrent
         ? (backup.favoriteIds as unknown[]).filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
         : [];
-      const validFavoriteTracks = isCurrent
-        ? (backup.favoriteTracks as unknown[]).filter((track): track is AudioTrack => {
-            if (!track || typeof track !== 'object') return false;
+      const validFavoriteTracks: AudioTrack[] = isCurrent
+        ? (backup.favoriteTracks as unknown[]).flatMap((track): AudioTrack[] => {
+            if (!track || typeof track !== 'object') return [];
             const candidate = track as Partial<AudioTrack>;
             if (
               typeof candidate.id !== 'string' || !candidate.id.trim() ||
@@ -268,8 +279,32 @@ export function LibraryPanel({
               typeof candidate.url !== 'string' || !candidate.url.trim() ||
               typeof candidate.format !== 'string' ||
               !['github', 'gdrive', 'folder', 'radio', 'cloud', 'local', 'url'].includes(candidate.source || '')
-            ) return false;
-            return isSafeBackupMediaUrl(candidate.url, { allowHttp: candidate.source === 'radio' });
+            ) return [];
+            if (!isSafeBackupMediaUrl(candidate.url, { allowHttp: candidate.source === 'radio' })) {
+              return [];
+            }
+            // Build a validated track, omitting optional metadata of the wrong
+            // type so a later `.toLowerCase()` on a search field never sees a
+            // non-string (e.g. a numeric `path`).
+            return [{
+              id: candidate.id,
+              title: candidate.title,
+              artist: candidate.artist,
+              album: candidate.album,
+              url: candidate.url,
+              source: candidate.source as TrackSource,
+              format: candidate.format,
+              ...(typeof candidate.path === 'string' ? { path: candidate.path } : {}),
+              ...(typeof candidate.cloudProvider === 'string' ? { cloudProvider: candidate.cloudProvider as AudioTrack['cloudProvider'] } : {}),
+              ...(typeof candidate.sizeBytes === 'number' ? { sizeBytes: candidate.sizeBytes } : {}),
+              ...(typeof candidate.repoId === 'string' ? { repoId: candidate.repoId } : {}),
+              ...(typeof candidate.repoSlug === 'string' ? { repoSlug: candidate.repoSlug } : {}),
+              ...(typeof candidate.branch === 'string' ? { branch: candidate.branch } : {}),
+              ...(typeof candidate.isPrivateRepo === 'boolean' ? { isPrivateRepo: candidate.isPrivateRepo } : {}),
+              ...(typeof candidate.driveFileId === 'string' ? { driveFileId: candidate.driveFileId } : {}),
+              ...(typeof candidate.isLiveStream === 'boolean' ? { isLiveStream: candidate.isLiveStream } : {}),
+              ...(typeof candidate.durationSec === 'number' ? { durationSec: candidate.durationSec } : {}),
+            }];
           })
         : [];
       const validPlaceholders = isCurrent && Array.isArray(backup.localPlaceholders)

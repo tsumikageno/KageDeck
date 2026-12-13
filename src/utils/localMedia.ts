@@ -145,7 +145,8 @@ export function audioTitleSizeMatches(
 export function resolveAddedLocalAudioTrack(
   placeholder: LocalMediaPlaceholder,
   addedTracks: TrackIdentity[],
-  allPlaceholders: LocalMediaPlaceholder[]
+  allPlaceholders: LocalMediaPlaceholder[],
+  reservedTrackIds?: ReadonlySet<string>
 ): TrackIdentity | null {
   if (placeholder.mediaType !== 'audio') return null;
   const pathMatches = addedTracks.filter(
@@ -167,7 +168,12 @@ export function resolveAddedLocalAudioTrack(
     );
     return pathClaimants.length === 1 ? track : null;
   }
-  const candidates = addedTracks.filter((t) => audioTitleSizeMatches(placeholder, t));
+  // Never let the title/size fallback reclaim a track another placeholder already
+  // owns by an exact stable-path match (see the reservation pass in
+  // `computeLocalAudioFavoriteRemaps`).
+  const candidates = addedTracks.filter(
+    (t) => !reservedTrackIds?.has(t.id) && audioTitleSizeMatches(placeholder, t)
+  );
   if (candidates.length !== 1) return null;
   const match = candidates[0];
   if (allPlaceholders.filter((q) => audioTitleSizeMatches(q, match)).length !== 1) return null;
@@ -189,8 +195,20 @@ export function computeLocalAudioFavoriteRemaps(params: {
   const { placeholders, addedTracks, addedTrackLegacyIds, favoriteIds } = params;
   const resolvedPlaceholderIds = new Set<string>();
   const favoriteRemaps: Array<{ from: string; to: string }> = [];
+  // Reserve every track a placeholder claims by an exact stable-path match *before*
+  // running the title/size fallback. Otherwise a placeholder with a stale path but a
+  // matching title/size could snatch a track that another placeholder already owns
+  // by path, collapsing two favorites onto one file.
+  const reservedTrackIds = new Set<string>();
   for (const p of placeholders) {
-    const match = resolveAddedLocalAudioTrack(p, addedTracks, placeholders);
+    if (p.mediaType !== 'audio' || p.path === undefined) continue;
+    const pathMatches = addedTracks.filter(
+      (t) => t.path === p.path && (!p.sizeBytes || p.sizeBytes === t.sizeBytes)
+    );
+    if (pathMatches.length === 1) reservedTrackIds.add(pathMatches[0].id);
+  }
+  for (const p of placeholders) {
+    const match = resolveAddedLocalAudioTrack(p, addedTracks, placeholders, reservedTrackIds);
     if (!match) continue;
     resolvedPlaceholderIds.add(p.id);
     if (match.id !== p.id) favoriteRemaps.push({ from: p.id, to: match.id });
@@ -218,6 +236,11 @@ export function resolveVideoPinRemapId(params: {
   sizeBytes: number;
 }): string | null {
   const { placeholders, batch, currentId, title, path, sizeBytes } = params;
+  // If a placeholder already carries this upload's id, the pin is already linked:
+  // leave it untouched. Running the title/size fallback here would let the
+  // `p.id !== currentId` exclusion expose a second same-title/size placeholder with
+  // a different path and move the pin onto the wrong file.
+  if (placeholders.some((p) => p.mediaType === 'video' && p.id === currentId)) return null;
   const pathMatches = placeholders.filter(
     (p) =>
       p.mediaType === 'video' &&

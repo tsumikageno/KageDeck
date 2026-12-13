@@ -46,14 +46,24 @@ export async function saveLocalVideoLoop(
       createdAt: Date.now(),
     };
     store.put(record);
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
+    let settled = false;
+    const fail = () => {
+      if (settled) return;
+      settled = true;
       db.close();
       reject(tx.error || new Error('Failed to store video loop'));
     };
+    tx.oncomplete = () => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      resolve();
+    };
+    // IndexedDB may emit `abort` without a preceding `error` when the final
+    // commit fails; without this the promise would hang and the connection
+    // would stay open.
+    tx.onerror = fail;
+    tx.onabort = fail;
   });
 }
 
@@ -94,14 +104,17 @@ export async function deleteLocalVideoLoop(id: string): Promise<void> {
     await new Promise<void>((resolve) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
         db.close();
         resolve();
       };
-      tx.onerror = () => {
-        db.close();
-        resolve();
-      };
+      tx.oncomplete = done;
+      // Deletion is best-effort cleanup, so an abort settles like an error.
+      tx.onerror = done;
+      tx.onabort = done;
     });
   } catch {
     // Ignore storage errors on cleanup

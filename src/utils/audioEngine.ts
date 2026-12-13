@@ -29,6 +29,15 @@ class KuroAudioEngine {
   private audioEl: HTMLAudioElement | null = null;
   private mediaSource: MediaElementAudioSourceNode | null = null;
   private mediaSourceConnected = false;
+  // Separate native element for cross-origin audio without CORS headers: the Web
+  // Audio graph silences such a source, and routing a media element through the
+  // graph is irreversible, so the fallback plays on its own element that is never
+  // connected to the graph and whose volume is applied directly.
+  private fallbackEl: HTMLAudioElement | null = null;
+  private usingFallback = false;
+  // The source the fallback element is currently expected to be loading, so a
+  // late error from a previous track can be ignored.
+  private fallbackSrc: string | null = null;
 
   private isPlayingState = false;
   private volume = 0.78;
@@ -39,6 +48,9 @@ class KuroAudioEngine {
   private hlsInstance: Hls | null = null;
   private cancelHlsLoad: (() => void) | null = null;
   private currentLoadId = 0;
+  // Latest user intent (play vs. pause). Guards against a background load
+  // finishing and starting playback after the user already paused.
+  private playbackIntent = false;
   private corsDisabledForCurrent = false;
   private activeDriveContext: {
     track: AudioTrack;
@@ -189,6 +201,7 @@ class KuroAudioEngine {
             .then((blobUrl) => {
               if (loadId !== this.currentLoadId) return;
               el.src = blobUrl;
+              if (!this.playbackIntent) return;
               return el.play();
             })
             .catch((err) => {
@@ -206,18 +219,37 @@ class KuroAudioEngine {
           return;
         }
 
-        // Fallback if CORS anonymous blocked an arbitrary third-party audio host
-        if (!this.corsDisabledForCurrent && el.crossOrigin) {
+        // Fallback if CORS anonymous blocked an arbitrary third-party audio host.
+        // The graph-connected element would stay silent for a non-CORS source, so
+        // hand playback to a separate native element that is never attached to Web
+        // Audio and can therefore play the tainted stream.
+        if (!this.corsDisabledForCurrent && el.crossOrigin && el === this.audioEl) {
           this.corsDisabledForCurrent = true;
-          const savedSrc = el.src;
-          el.crossOrigin = null;
-          el.src = savedSrc;
+          const sourceUrl = el.src;
           const loadId = this.currentLoadId;
-          void el.play().catch(() => {
-            if (loadId !== this.currentLoadId) return;
-            this.reportPlaybackStopped();
-            this.listeners.onError?.('Unable to stream this audio file. Check URL or format support.');
-          });
+          el.pause();
+          const nativeEl = this.ensureFallbackElement();
+          this.usingFallback = true;
+          nativeEl.src = sourceUrl;
+          this.fallbackSrc = nativeEl.src;
+          nativeEl.volume = this.muted ? 0 : this.volume;
+          this.listeners.onLoadingChange?.({ loading: true });
+          if (this.playbackIntent) {
+            void nativeEl.play().then(
+              () => {
+                if (loadId === this.currentLoadId) this.listeners.onLoadingChange?.(null);
+              },
+              () => {
+                if (loadId !== this.currentLoadId) return;
+                this.reportPlaybackStopped();
+                this.listeners.onError?.(
+                  'Unable to stream this audio file. Check URL or format support.'
+                );
+              }
+            );
+          } else {
+            this.listeners.onLoadingChange?.(null);
+          }
           return;
         }
         this.reportPlaybackStopped();
@@ -228,6 +260,67 @@ class KuroAudioEngine {
     }
 
     return this.audioEl;
+  }
+
+  /** The element currently producing sound: the graph element, or the CORS fallback. */
+  private activeEl(): HTMLAudioElement | null {
+    return this.usingFallback ? this.fallbackEl : this.audioEl;
+  }
+
+  /**
+   * Native element for cross-origin audio that lacks CORS headers. It mirrors the
+   * same playback/time/ended reporting as the main element but is never attached to
+   * the Web Audio graph, so a tainted source still plays instead of going silent.
+   */
+  private ensureFallbackElement(): HTMLAudioElement {
+    if (!this.fallbackEl) {
+      const el = new Audio();
+      el.preload = 'metadata';
+      // crossOrigin is left unset on purpose: this element is the whole point of
+      // bypassing the CORS requirement.
+
+      el.addEventListener('timeupdate', () => {
+        const duration = Number.isFinite(el.duration) ? el.duration : 0;
+        this.listeners.onTimeUpdate?.(el.currentTime, duration);
+      });
+
+      el.addEventListener('loadedmetadata', () => {
+        const duration = Number.isFinite(el.duration) ? el.duration : 0;
+        this.listeners.onTimeUpdate?.(el.currentTime, duration);
+      });
+
+      el.addEventListener('ended', () => {
+        if (!el.ended) return;
+        this.isPlayingState = false;
+        this.listeners.onPlayStateChange?.(false);
+        this.listeners.onEnded?.();
+      });
+
+      el.addEventListener('play', () => {
+        this.isPlayingState = true;
+        this.listeners.onPlayStateChange?.(true);
+      });
+
+      el.addEventListener('pause', () => {
+        if (!el.ended) {
+          this.isPlayingState = false;
+          this.listeners.onPlayStateChange?.(false);
+        }
+      });
+
+      el.addEventListener('error', () => {
+        // Ignore failures from a track we're no longer on: the element keeps this
+        // listener while paused, so a late error must not report against the
+        // current (working) track.
+        if (!this.usingFallback || el.src !== this.fallbackSrc) return;
+        this.reportPlaybackStopped();
+        this.listeners.onError?.('Unable to stream this audio file. Check URL or format support.');
+      });
+
+      this.fallbackEl = el;
+    }
+
+    return this.fallbackEl;
   }
 
   private reportPlaybackStopped() {
@@ -254,6 +347,7 @@ class KuroAudioEngine {
     driveToken?: string | null
   ): Promise<void> {
     const loadId = ++this.currentLoadId;
+    this.playbackIntent = true;
     this.destroyHls();
 
     this.corsDisabledForCurrent = false;
@@ -261,8 +355,14 @@ class KuroAudioEngine {
     if (ctx.state === 'suspended') {
       await ctx.resume();
     }
+    // Resuming the context can await; if a newer request superseded this one in
+    // the meantime, bail before pausing the shared element or overwriting the
+    // drive context.
+    if (loadId !== this.currentLoadId) return;
 
     const el = this.ensureAudioElement();
+    this.usingFallback = false;
+    this.fallbackEl?.pause();
     el.pause();
     el.crossOrigin = 'anonymous';
     this.connectMediaElementToGraph();
@@ -335,6 +435,13 @@ class KuroAudioEngine {
               settle(() => reject(new DOMException('HLS load superseded.', 'AbortError')));
               return;
             }
+            // Mirror the non-HLS path: keep the manifest attached so an explicit
+            // Resume can start it, but don't auto-play if the user paused while
+            // the manifest was loading.
+            if (!this.playbackIntent) {
+              settle(resolve);
+              return;
+            }
             el.play().then(
               () => settle(resolve),
               (err) => settle(() => reject(err))
@@ -358,7 +465,9 @@ class KuroAudioEngine {
       el.volume = this.mediaSourceConnected ? 1 : this.muted ? 0 : this.volume;
 
       try {
-        await el.play();
+        // Keep the resolved media on the element so an explicit Resume can start
+        // it, but don't auto-play if the user paused while it was loading.
+        if (this.playbackIntent) await el.play();
       } catch (err) {
         if (loadId !== this.currentLoadId) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -378,11 +487,12 @@ class KuroAudioEngine {
   }
 
   public async togglePlayPause(): Promise<boolean> {
-    const el = this.audioEl;
+    const el = this.activeEl();
     if (!el || !el.src) return false;
     if (el.paused) {
       this.ensureContext();
       try {
+        this.playbackIntent = true;
         await el.play();
         return true;
       } catch (err) {
@@ -390,19 +500,22 @@ class KuroAudioEngine {
         throw err;
       }
     } else {
+      this.playbackIntent = false;
       el.pause();
       return false;
     }
   }
 
   public pause() {
-    this.audioEl?.pause();
+    this.playbackIntent = false;
+    this.activeEl()?.pause();
     this.reportPlaybackStopped();
   }
 
   public seek(seconds: number) {
-    if (this.audioEl && Number.isFinite(this.audioEl.duration)) {
-      this.audioEl.currentTime = Math.max(0, Math.min(seconds, this.audioEl.duration));
+    const el = this.activeEl();
+    if (el && Number.isFinite(el.duration)) {
+      el.currentTime = Math.max(0, Math.min(seconds, el.duration));
     }
   }
 
@@ -414,6 +527,11 @@ class KuroAudioEngine {
         this.ctx.currentTime,
         0.02
       );
+    }
+    // The fallback element is never in the graph, so its volume is always set
+    // directly; the main element only needs it when it isn't graph-routed.
+    if (this.fallbackEl) {
+      this.fallbackEl.volume = this.muted ? 0 : this.volume;
     }
     if (this.audioEl && !this.mediaSourceConnected) {
       this.audioEl.volume = this.muted ? 0 : this.volume;
