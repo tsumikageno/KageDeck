@@ -800,7 +800,7 @@ function PlayerApp() {
       ? new MediaMetadata({
           title: currentTrack.title,
           artist: currentTrack.artist,
-          album: currentTrack.album || 'KageDeck',
+          album: currentTrack.album || 'Nook',
         })
       : null;
     ms.playbackState = isPlaying ? 'playing' : 'paused';
@@ -2139,7 +2139,7 @@ function PlayerApp() {
         onClose={() => setIsShortcutsOpen(false)}
       />
       <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-5 text-[10px] tracking-[0.14em] text-[var(--faint)] sm:px-6">
-        <span>KAGEDECK · NO CAP. JUST CARRY.</span>
+        <span>NOOK · NO CAP. JUST CARRY.</span>
         <nav aria-label="Legal" className="flex items-center gap-5">
           <a href="/privacy" className="transition hover:text-[var(--pink)]">PRIVACY</a>
           <a href="/terms" className="transition hover:text-[var(--pink)]">TERMS</a>
