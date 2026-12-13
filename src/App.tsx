@@ -1864,9 +1864,11 @@ function PlayerApp() {
       setDuration(0);
     }
 
+    // Ambient Scenes are app-provided, not user-added streams, so clearing
+    // saved streams must never discard a selected scene.
     if (
-      activeVisual.source === 'url' ||
-      activeVisual.source === 'cloud'
+      !activeVisual.isAmbient &&
+      (activeVisual.source === 'url' || activeVisual.source === 'cloud')
     ) {
       setActiveVisualId(defaultVisual.id);
       setVideoMuted(true);
