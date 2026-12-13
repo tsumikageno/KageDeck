@@ -19,48 +19,49 @@ export interface AmbientScene {
   format: string;
 }
 
-const env = import.meta.env as Record<string, string | undefined>;
-
-function readEnv(key: string): string {
-  const value = env[key];
+function readEnv(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
 /**
  * Scene catalog. Extend by adding another entry here (and, optionally, the
  * matching `VITE_AMBIENT_*` environment variables in the deployment).
+ *
+ * Each variable is read through a direct `import.meta.env.VITE_*` reference so
+ * Vite can statically inline it in production builds. Dynamic key lookups
+ * (e.g. `import.meta.env[key]`) are NOT replaced and would resolve to empty.
  */
 export const AMBIENT_SCENES: AmbientScene[] = [
   {
     id: 'ambient:rainy-night',
     title: 'Rainy Night',
     description: 'Rain falling against a window with distant city lights.',
-    videoUrl: readEnv('VITE_AMBIENT_RAINY_NIGHT_URL'),
-    posterUrl: readEnv('VITE_AMBIENT_RAINY_NIGHT_POSTER'),
+    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_RAINY_NIGHT_URL),
+    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_RAINY_NIGHT_POSTER),
     format: 'MP4',
   },
   {
     id: 'ambient:cozy-fireplace',
     title: 'Cozy Fireplace',
     description: 'A warm, gently flickering fireplace.',
-    videoUrl: readEnv('VITE_AMBIENT_COZY_FIREPLACE_URL'),
-    posterUrl: readEnv('VITE_AMBIENT_COZY_FIREPLACE_POSTER'),
+    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_COZY_FIREPLACE_URL),
+    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_COZY_FIREPLACE_POSTER),
     format: 'MP4',
   },
   {
     id: 'ambient:ocean-escape',
     title: 'Ocean Escape',
     description: 'Gentle waves and a peaceful ocean horizon.',
-    videoUrl: readEnv('VITE_AMBIENT_OCEAN_ESCAPE_URL'),
-    posterUrl: readEnv('VITE_AMBIENT_OCEAN_ESCAPE_POSTER'),
+    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_OCEAN_ESCAPE_URL),
+    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_OCEAN_ESCAPE_POSTER),
     format: 'MP4',
   },
   {
     id: 'ambient:forest-rain',
     title: 'Forest Rain',
     description: 'Rain falling through a lush green forest.',
-    videoUrl: readEnv('VITE_AMBIENT_FOREST_RAIN_URL'),
-    posterUrl: readEnv('VITE_AMBIENT_FOREST_RAIN_POSTER'),
+    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_FOREST_RAIN_URL),
+    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_FOREST_RAIN_POSTER),
     format: 'MP4',
   },
 ];
