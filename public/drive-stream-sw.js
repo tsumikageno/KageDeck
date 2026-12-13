@@ -226,14 +226,14 @@ async function cacheMediaForOffline(request, response) {
   const cache = await caches.open(MEDIA_CACHE);
   if (await cache.match(mediaCacheRequest(url))) return;
 
-  if (request.headers.has('range')) {
-    if (response.status !== 206) return;
+  if (request.headers.has('range') && response.status === 206) {
     // Keep initial playback progressive, then save a complete copy for future offline playback.
     const fullResponse = await fetch(mediaCacheRequest(url), { cache: 'no-store' });
     await cacheMediaResponse(url, fullResponse);
     return;
   }
 
+  // Some static hosts ignore Range and return the complete 200 response.
   await cacheMediaResponse(url, response.clone());
 }
 
