@@ -186,7 +186,7 @@ export function LibraryPanel({
     }
 
     const backup = {
-      app: 'Nook',
+      app: 'KageDeck',
       type: 'library-backup',
       version: 2,
       exportedAt: new Date().toISOString(),
@@ -220,7 +220,7 @@ export function LibraryPanel({
     try {
       const parsed: unknown = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
-        !('app' in parsed) || parsed.app !== 'Nook' || !('type' in parsed) ||
+        !('app' in parsed) || parsed.app !== 'KageDeck' || !('type' in parsed) ||
         !('version' in parsed)) {
         throw new Error('Choose a valid Nook library backup.');
       }
