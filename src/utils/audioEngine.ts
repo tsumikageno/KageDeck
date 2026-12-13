@@ -435,6 +435,13 @@ class KuroAudioEngine {
               settle(() => reject(new DOMException('HLS load superseded.', 'AbortError')));
               return;
             }
+            // Mirror the non-HLS path: keep the manifest attached so an explicit
+            // Resume can start it, but don't auto-play if the user paused while
+            // the manifest was loading.
+            if (!this.playbackIntent) {
+              settle(resolve);
+              return;
+            }
             el.play().then(
               () => settle(resolve),
               (err) => settle(() => reject(err))

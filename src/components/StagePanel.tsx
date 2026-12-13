@@ -1126,6 +1126,8 @@ export function StagePanel({
                 Try another GIF/MP4 loop or switch to another visual below.
               </p>
             </div>
+          ) : isVisualUrlPending ? (
+            <div data-stage-surface="true" className="h-full w-full bg-black" />
           ) : !imgFailed ? (
             activeVisual.kind === 'gif' ? (
               <GifLoopPlayer
