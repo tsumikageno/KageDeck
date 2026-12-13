@@ -59,9 +59,18 @@ function createDriveAuthProvider(options?: {
 let isSigningIn = false;
 // Strictly in-memory OAuth access token (never stored in localStorage/sessionStorage)
 let cachedAccessToken: string | null = null;
-// Bumped whenever the Drive session is torn down, so a download that finishes
-// after sign-out cannot repopulate the private blob cache.
-let driveSessionId = 0;
+// Credential/session generation. Advanced whenever the Drive credential is
+// replaced (sign-in, reconnect, sign-out, stale-token invalidation) so a download
+// that started under an older credential is discarded instead of repopulating the
+// private blob cache or clobbering a fresher URL.
+let driveSessionGeneration = 0;
+
+function setCachedAccessToken(next: string | null): void {
+  if (next === cachedAccessToken) return;
+  cachedAccessToken = next;
+  driveSessionGeneration += 1;
+}
+
 const MAX_DRIVE_BLOB_CACHE = 20;
 const driveBlobUrlCache = new Map<string, string>();
 // In-flight downloads keyed by file id, so concurrent requests for the same
@@ -258,7 +267,7 @@ async function parseDriveHttpError(
   // not clear a newer session.
   const invalidateCurrentToken = () => {
     if (requestToken && cachedAccessToken === requestToken) {
-      cachedAccessToken = null;
+      setCachedAccessToken(null);
     }
   };
 
@@ -335,12 +344,12 @@ export function initDriveAuth(
         void syncTokenToServiceWorker(cachedAccessToken);
         onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
-        cachedAccessToken = null;
+        setCachedAccessToken(null);
         void syncTokenToServiceWorker(null);
         onAuthFailure?.(user);
       }
     } else {
-      cachedAccessToken = null;
+      setCachedAccessToken(null);
       void syncTokenToServiceWorker(null);
       onAuthFailure?.(null);
     }
@@ -365,11 +374,11 @@ export async function signInWithGoogleDrive(options?: {
     if (!credential?.accessToken) {
       throw new Error('Could not obtain Google Drive access permission.');
     }
-    cachedAccessToken = credential.accessToken;
+    setCachedAccessToken(credential.accessToken);
     void ensureDriveStreamServiceWorker().then((ready) => {
       if (ready) void syncTokenToServiceWorker(cachedAccessToken);
     });
-    return { user: result.user, accessToken: cachedAccessToken };
+    return { user: result.user, accessToken: cachedAccessToken ?? credential.accessToken };
   } finally {
     isSigningIn = false;
   }
@@ -377,8 +386,7 @@ export async function signInWithGoogleDrive(options?: {
 
 export async function signOutGoogleDrive(): Promise<void> {
   await auth.signOut();
-  cachedAccessToken = null;
-  driveSessionId += 1;
+  setCachedAccessToken(null);
   clearDriveBlobUrlCache();
   await syncTokenToServiceWorker(null);
 }
@@ -587,11 +595,10 @@ export async function fetchDriveMediaBlobUrl(
   // Share a single in-flight download per file. Without this, two concurrent
   // requests for the same uncached file each mint their own object URL, and the
   // second would revoke the first out from under a consumer still using it. The
-  // key includes the session and the effective credential: sign-out and reconnect
-  // both swap the token without guaranteeing a new object URL, so a request made
-  // with fresh credentials must not inherit a download that used the stale token.
-  const token = accessToken || cachedAccessToken || '';
-  const inflightKey = `${driveSessionId}:${token}:${fileId}`;
+  // key includes the credential generation: sign-out and reconnect both swap the
+  // token, so a request with fresh credentials must not inherit a download that
+  // started under the stale one.
+  const inflightKey = `${driveSessionGeneration}:${fileId}`;
   const existing = driveBlobUrlInflight.get(inflightKey);
   if (existing) return existing;
 
@@ -617,7 +624,7 @@ async function downloadDriveMediaBlobUrl(
   onProgress?: (progress: DriveDownloadProgress) => void,
   expectedSizeBytes?: number
 ): Promise<string> {
-  const sessionId = driveSessionId;
+  const generation = driveSessionGeneration;
   const token = accessToken || cachedAccessToken;
   if (!token) {
     throw new DriveApiError(
@@ -680,9 +687,10 @@ async function downloadDriveMediaBlobUrl(
   }
 
   const objectUrl = URL.createObjectURL(blob);
-  // If the user signed out while this download was in flight, discard the result
-  // instead of caching a private URL for a session that no longer exists.
-  if (sessionId !== driveSessionId) {
+  // If the credential changed while this download was in flight (sign-out,
+  // reconnect, or a rotated token), discard the result instead of caching a
+  // private URL for the wrong session or clobbering a fresher one.
+  if (generation !== driveSessionGeneration) {
     URL.revokeObjectURL(objectUrl);
     throw new DriveApiError('Google Drive session changed during download.', 'unauthorized');
   }
