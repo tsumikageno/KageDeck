@@ -35,6 +35,9 @@ class KuroAudioEngine {
   // connected to the graph and whose volume is applied directly.
   private fallbackEl: HTMLAudioElement | null = null;
   private usingFallback = false;
+  // The source the fallback element is currently expected to be loading, so a
+  // late error from a previous track can be ignored.
+  private fallbackSrc: string | null = null;
 
   private isPlayingState = false;
   private volume = 0.78;
@@ -228,6 +231,7 @@ class KuroAudioEngine {
           const nativeEl = this.ensureFallbackElement();
           this.usingFallback = true;
           nativeEl.src = sourceUrl;
+          this.fallbackSrc = nativeEl.src;
           nativeEl.volume = this.muted ? 0 : this.volume;
           this.listeners.onLoadingChange?.({ loading: true });
           if (this.playbackIntent) {
@@ -305,6 +309,10 @@ class KuroAudioEngine {
       });
 
       el.addEventListener('error', () => {
+        // Ignore failures from a track we're no longer on: the element keeps this
+        // listener while paused, so a late error must not report against the
+        // current (working) track.
+        if (!this.usingFallback || el.src !== this.fallbackSrc) return;
         this.reportPlaybackStopped();
         this.listeners.onError?.('Unable to stream this audio file. Check URL or format support.');
       });
