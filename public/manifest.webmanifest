@@ -1,0 +1,20 @@
+{
+  "id": "/",
+  "name": "Nook — Your Personal Media Lounge",
+  "short_name": "Nook",
+  "description": "Your personal media lounge for music, visuals, radio, TV and cinema.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/nook-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

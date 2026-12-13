@@ -1,12 +1,44 @@
-const STREAM_PREFIX = '/__kagedeck_drive_stream/';
+const DRIVE_STREAM_PREFIX = '/__kagedeck_drive_stream/';
+const SHELL_CACHE = 'nook-shell-v1';
+const MEDIA_CACHE = 'nook-media-v1';
+const MAX_MEDIA_CACHE_BYTES = 250 * 1024 * 1024;
+const MEDIA_EXTENSION = /\.(mp3|wav|ogg|flac|m4a|aac|opus|mp4|webm|mov|m4v|gif)(?:$|\?)/i;
 let driveAccessToken = null;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    const shellUrls = ['/', '/index.html', '/manifest.webmanifest', '/nook-icon.svg'];
+    await Promise.allSettled(shellUrls.map((url) => cache.add(url)));
+    try {
+      const response = await fetch('/precache-manifest.json', { cache: 'no-store' });
+      if (response.ok) {
+        const assets = await response.json();
+        if (Array.isArray(assets)) {
+          await Promise.allSettled(
+            assets.filter((url) => typeof url === 'string' && url.startsWith('/')).map((url) =>
+              cache.add(url)
+            )
+          );
+        }
+      }
+    } catch {
+      // The shell remains installable even if an optional build manifest is unavailable.
+    }
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith('nook-') && key !== SHELL_CACHE && key !== MEDIA_CACHE)
+        .map((key) => caches.delete(key))
+    );
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('message', (event) => {
@@ -105,27 +137,172 @@ async function handleDriveStreamRequest(request, fileId) {
   });
 }
 
+function mediaCacheRequest(url) {
+  return new Request(url, { method: 'GET', credentials: 'same-origin' });
+}
+
+async function cacheMediaResponse(url, response) {
+  if (!response || response.status !== 200 || !response.ok) return;
+  const size = Number(response.headers.get('content-length'));
+  if (!Number.isFinite(size) || size <= 0 || size > MAX_MEDIA_CACHE_BYTES) return;
+
+  const cache = await caches.open(MEDIA_CACHE);
+  const keys = await cache.keys();
+  let totalBytes = 0;
+  const sizes = await Promise.all(keys.map(async (key) => {
+    const cached = await cache.match(key);
+    const bytes = Number(cached?.headers.get('content-length')) || 0;
+    totalBytes += bytes;
+    return { key, bytes };
+  }));
+
+  for (const entry of sizes) {
+    if (totalBytes + size <= MAX_MEDIA_CACHE_BYTES) break;
+    await cache.delete(entry.key);
+    totalBytes -= entry.bytes;
+  }
+
+  if (totalBytes + size <= MAX_MEDIA_CACHE_BYTES) {
+    await cache.put(mediaCacheRequest(url), response.clone());
+  }
+}
+
+async function responseFromCachedMedia(cached, rangeHeader) {
+  if (!rangeHeader) return cached;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
+  if (!match) return new Response(null, { status: 416 });
+
+  const blob = await cached.blob();
+  const size = blob.size;
+  let start = match[1] ? Number(match[1]) : null;
+  let end = match[2] ? Number(match[2]) : null;
+
+  if (start === null) {
+    const suffixLength = end || 0;
+    if (suffixLength <= 0) return new Response(null, { status: 416 });
+    start = Math.max(0, size - suffixLength);
+    end = size - 1;
+  } else {
+    end = end === null ? size - 1 : Math.min(end, size - 1);
+  }
+
+  if (start < 0 || start >= size || end < start) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${size}` },
+    });
+  }
+
+  const headers = new Headers(cached.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Content-Range', `bytes ${start}-${end}/${size}`);
+  headers.set('Content-Length', String(end - start + 1));
+  return new Response(blob.slice(start, end + 1, cached.headers.get('content-type') || ''), {
+    status: 206,
+    headers,
+  });
+}
+
+async function handleMediaRequest(event, request) {
+  const url = request.url;
+  const cache = await caches.open(MEDIA_CACHE);
+  const cached = await cache.match(mediaCacheRequest(url));
+  if (cached) {
+    return responseFromCachedMedia(cached, request.headers.get('range'));
+  }
+
+  try {
+    const response = await fetch(request);
+    if (request.headers.has('range')) {
+      // Keep playback progressive, while downloading a complete copy for later offline use.
+      event.waitUntil(
+        fetch(mediaCacheRequest(url), { cache: 'no-store' })
+          .then((fullResponse) => cacheMediaResponse(url, fullResponse))
+          .catch(() => {})
+      );
+    } else {
+      event.waitUntil(cacheMediaResponse(url, response.clone()).catch(() => {}));
+    }
+    return response;
+  } catch {
+    return new Response('This built-in media has not been cached for offline use yet.', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+}
+
+async function handleStaticAsset(request) {
+  const cache = await caches.open(SHELL_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+
+  try {
+    const response = await fetch(request);
+    if (response.ok && response.status === 200) {
+      cache.put(request, response.clone()).catch(() => {});
+    }
+    return response;
+  } catch {
+    return new Response('This Nook resource is not available offline yet.', {
+      status: 503,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+    });
+  }
+}
+
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  const request = event.request;
+  if (request.method !== 'GET') return;
 
-  const url = new URL(event.request.url);
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (url.pathname.startsWith(DRIVE_STREAM_PREFIX)) {
+    const fileId = decodeURIComponent(url.pathname.slice(DRIVE_STREAM_PREFIX.length));
+    if (!fileId) {
+      event.respondWith(
+        new Response('Missing Drive file id.', {
+          status: 400,
+          headers: { 'Cache-Control': 'no-store' },
+        })
+      );
+      return;
+    }
+    event.respondWith(handleDriveStreamRequest(request, fileId));
+    return;
+  }
+
+  if (MEDIA_EXTENSION.test(url.pathname)) {
+    event.respondWith(handleMediaRequest(event, request));
+    return;
+  }
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        const cache = await caches.open(SHELL_CACHE);
+        cache.put('/index.html', response.clone()).catch(() => {});
+        return response;
+      } catch {
+        const cache = await caches.open(SHELL_CACHE);
+        return (await cache.match('/index.html')) || (await cache.match('/')) ||
+          new Response('Nook is offline. Reconnect once to load the app.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          });
+      }
+    })());
+    return;
+  }
+
   if (
-    url.origin !== self.location.origin ||
-    !url.pathname.startsWith(STREAM_PREFIX)
+    url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/src/assets/') ||
+    url.pathname === '/manifest.webmanifest' ||
+    url.pathname === '/nook-icon.svg'
   ) {
-    return;
+    event.respondWith(handleStaticAsset(request));
   }
-
-  const fileId = decodeURIComponent(url.pathname.slice(STREAM_PREFIX.length));
-  if (!fileId) {
-    event.respondWith(
-      new Response('Missing Drive file id.', {
-        status: 400,
-        headers: { 'Cache-Control': 'no-store' },
-      })
-    );
-    return;
-  }
-
-  event.respondWith(handleDriveStreamRequest(event.request, fileId));
 });

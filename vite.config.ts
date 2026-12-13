@@ -4,6 +4,43 @@ import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
 
+function createOfflinePrecachePlugin() {
+  return {
+    name: 'generate-nook-offline-precache-manifest',
+    apply: 'build' as const,
+    closeBundle() {
+      const distDir = path.resolve(__dirname, 'dist');
+      const includedExtensions = new Set([
+        '.js', '.css', '.woff', '.woff2', '.ttf', '.otf',
+        '.svg', '.png', '.jpg', '.jpeg', '.webp', '.avif',
+      ]);
+      const urls: string[] = [];
+
+      const visit = (directory: string) => {
+        if (!fs.existsSync(directory)) return;
+        for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+          const absolutePath = path.join(directory, entry.name);
+          if (entry.isDirectory()) {
+            visit(absolutePath);
+            continue;
+          }
+          const relativePath = path.relative(distDir, absolutePath).split(path.sep).join('/');
+          if (includedExtensions.has(path.extname(entry.name).toLowerCase())) {
+            urls.push(`/${relativePath}`);
+          }
+        }
+      };
+
+      visit(path.join(distDir, 'assets'));
+      visit(path.join(distDir, 'src/assets'));
+      fs.writeFileSync(
+        path.join(distDir, 'precache-manifest.json'),
+        JSON.stringify(urls.sort(), null, 2)
+      );
+    },
+  };
+}
+
 export default defineConfig(() => {
   return {
     plugins: [
@@ -27,6 +64,7 @@ export default defineConfig(() => {
           }
         },
       },
+      createOfflinePrecachePlugin(),
     ],
     resolve: {
       alias: {
