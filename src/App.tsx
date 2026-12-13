@@ -613,10 +613,20 @@ function PlayerApp() {
       folder: string,
       token: string
     ) => {
-      const requestKey = `${owner}/${repo}@${branch}:${folder}`;
+      // `fetchGitHubRepoMedia` strips leading/trailing slashes before building each
+      // item's `repoId`, so normalize here too — otherwise the replace/removal
+      // filters never match and refreshed media duplicates.
+      const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
+      const requestKey = `${owner}/${repo}@${branch}:${cleanFolder}`;
       const generation = repoSyncGenerationRef.current.get(requestKey) ?? 0;
-      const result = await fetchGitHubRepoMedia({ owner, repo, branch, folder, token });
-      const repoId = `${owner}/${repo}@${result.resolvedBranch}:${folder}`;
+      const result = await fetchGitHubRepoMedia({
+        owner,
+        repo,
+        branch,
+        folder: cleanFolder,
+        token,
+      });
+      const repoId = `${owner}/${repo}@${result.resolvedBranch}:${cleanFolder}`;
 
       // The repo was removed while this sync was in flight, so don't resurrect its
       // media into state.
@@ -1109,8 +1119,9 @@ function PlayerApp() {
     setGithubVideos((prev) => prev.filter((v) => v.repoId !== repoId));
     if (target) {
       // Invalidate any in-flight sync for this connection so it can't re-add the
-      // media we're removing now.
-      const key = `${target.owner}/${target.repo}@${target.branch}:${target.folder}`;
+      // media we're removing now. Mirror `syncSingleRepo` key normalization.
+      const cleanFolder = target.folder.replace(/^\/+|\/+$/g, '');
+      const key = `${target.owner}/${target.repo}@${target.branch}:${cleanFolder}`;
       repoSyncGenerationRef.current.set(
         key,
         (repoSyncGenerationRef.current.get(key) ?? 0) + 1
