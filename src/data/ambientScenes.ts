@@ -5,10 +5,10 @@ import type { VideoLoopItem } from '../types/media';
  * existing Default Visualizer in the Stage Visual Library. They are additive:
  * the Default Visualizer stays the default experience and nothing else changes.
  *
- * Media references are intentionally configurable through environment variables
- * so no unlicensed or temporary stock-library URLs are committed to the repo.
- * A scene with no configured video URL still renders a card and reports that its
- * media is pending; Stage playback falls back gracefully for unusable assets.
+ * Media is discovered from the repo's local media folder
+ * (`media/video/ambient/`) at build time, so no external URLs or licensing
+ * config are required. Drop an image with the same name (any common image
+ * extension) next to a clip to give that scene a poster thumbnail.
  */
 export interface AmbientScene {
   id: string;
@@ -19,49 +19,74 @@ export interface AmbientScene {
   format: string;
 }
 
-function readEnv(value: string | undefined): string {
-  return typeof value === 'string' ? value.trim() : '';
+const videoModules = import.meta.glob<string>(
+  '/media/video/ambient/**/*.{mp4,MP4,webm,WEBM,mov,MOV,m4v,M4V}',
+  {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }
+);
+
+const posterModules = import.meta.glob<string>(
+  '/media/video/ambient/**/*.{jpg,JPG,jpeg,JPEG,png,PNG,webp,WEBP,avif,AVIF}',
+  {
+    eager: true,
+    query: '?url',
+    import: 'default',
+  }
+);
+
+function fileStem(path: string): string {
+  const name = path.split('/').pop() || path;
+  return name.replace(/\.[^.]+$/, '');
+}
+
+/** Resolve a discovered media module by its file name (e.g. `rainy_night.mp4`). */
+function resolveByFileName(modules: Record<string, string>, fileName: string): string {
+  return Object.entries(modules).find(([path]) => path.endsWith(`/${fileName}`))?.[1] ?? '';
+}
+
+/** Resolve a poster by matching the clip's base name with any image extension. */
+function resolvePoster(stem: string): string {
+  return Object.entries(posterModules).find(([path]) => fileStem(path) === stem)?.[1] ?? '';
 }
 
 /**
- * Scene catalog. Extend by adding another entry here (and, optionally, the
- * matching `VITE_AMBIENT_*` environment variables in the deployment).
- *
- * Each variable is read through a direct `import.meta.env.VITE_*` reference so
- * Vite can statically inline it in production builds. Dynamic key lookups
- * (e.g. `import.meta.env[key]`) are NOT replaced and would resolve to empty.
+ * Scene catalog. Extend by adding another entry here and dropping a matching
+ * clip into `media/video/ambient/`.
  */
 export const AMBIENT_SCENES: AmbientScene[] = [
   {
     id: 'ambient:rainy-night',
     title: 'Rainy Night',
     description: 'Rain falling against a window with distant city lights.',
-    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_RAINY_NIGHT_URL),
-    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_RAINY_NIGHT_POSTER),
+    videoUrl: resolveByFileName(videoModules, 'rainy_night.mp4'),
+    posterUrl: resolvePoster('rainy_night'),
     format: 'MP4',
   },
   {
     id: 'ambient:cozy-fireplace',
     title: 'Cozy Fireplace',
     description: 'A warm, gently flickering fireplace.',
-    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_COZY_FIREPLACE_URL),
-    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_COZY_FIREPLACE_POSTER),
+    videoUrl: resolveByFileName(videoModules, 'cozy_fireplace.mp4'),
+    posterUrl: resolvePoster('cozy_fireplace'),
     format: 'MP4',
   },
   {
     id: 'ambient:ocean-escape',
     title: 'Ocean Escape',
     description: 'Gentle waves and a peaceful ocean horizon.',
-    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_OCEAN_ESCAPE_URL),
-    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_OCEAN_ESCAPE_POSTER),
+    videoUrl: resolveByFileName(videoModules, 'ocean_escape.mp4'),
+    posterUrl: resolvePoster('ocean_escape'),
     format: 'MP4',
   },
   {
     id: 'ambient:forest-rain',
     title: 'Forest Rain',
     description: 'Rain falling through a lush green forest.',
-    videoUrl: readEnv(import.meta.env.VITE_AMBIENT_FOREST_RAIN_URL),
-    posterUrl: readEnv(import.meta.env.VITE_AMBIENT_FOREST_RAIN_POSTER),
+    videoUrl: resolveByFileName(videoModules, 'rainy_forest.mp4'),
+    posterUrl: resolvePoster('rainy_forest'),
     format: 'MP4',
   },
 ];
@@ -73,7 +98,7 @@ export function ambientSceneToLoopItem(scene: AmbientScene): VideoLoopItem {
     title: scene.title,
     kind: 'video',
     url: scene.videoUrl,
-    source: 'url',
+    source: 'local',
     format: scene.format,
     posterUrl: scene.posterUrl || undefined,
     videoCategory: 'loop',
@@ -84,7 +109,7 @@ export function ambientSceneToLoopItem(scene: AmbientScene): VideoLoopItem {
 
 /**
  * Whether a Stage visual id is an Ambient Scene that is actually usable.
- * Scenes without a configured URL only render a disabled card, so a saved id
+ * Scenes without a resolved clip only render a disabled card, so a saved id
  * pointing at one must not be restored (it would leave the Stage on an empty
  * source instead of falling back to the default visual).
  */
