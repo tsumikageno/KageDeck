@@ -120,6 +120,22 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+/**
+ * Normalize a saved repo's folder (and the id derived from it) so records written
+ * before folder normalization was enforced still key media the same way
+ * `syncSingleRepo` does. Returns the same reference when nothing needs changing.
+ */
+function normalizeSavedRepo(repo: SavedGitHubRepo): SavedGitHubRepo {
+  const folder = repo.folder ?? '';
+  const cleanFolder = folder.replace(/^\/+|\/+$/g, '');
+  if (cleanFolder === folder) return repo;
+  const suffix = `:${folder}`;
+  const id = repo.id.endsWith(suffix)
+    ? `${repo.id.slice(0, repo.id.length - suffix.length)}:${cleanFolder}`
+    : repo.id;
+  return { ...repo, folder: cleanFolder, id };
+}
+
 const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
   id: 'dir-vid:/media/video/default_visualizer.mp4',
   title: 'Default Visualizer',
@@ -133,7 +149,7 @@ function PlayerApp() {
   const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
 
   const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() =>
-    readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, [])
+    readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, []).map(normalizeSavedRepo)
   );
   const [githubToken, setGithubToken] = useState<string>(() => {
     try {
