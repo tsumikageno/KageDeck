@@ -271,6 +271,9 @@ function PlayerApp() {
   const [audioLoading, setAudioLoading] = useState<AudioLoadingStatus | null>(null);
   const pendingDriveTrackRef = useRef<AudioTrack | null>(null);
   const playbackRequestRef = useRef(0);
+  // Per-connection sync generation. Bumped when a saved repo is removed so an
+  // in-flight refresh can't write its media back into state after removal.
+  const repoSyncGenerationRef = useRef<Map<string, number>>(new Map());
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [activeDestination, setActiveDestination] = useState<'radio' | 'tv' | 'archive' | 'integrations' | null>(null);
@@ -610,21 +613,26 @@ function PlayerApp() {
       folder: string,
       token: string
     ) => {
+      const requestKey = `${owner}/${repo}@${branch}:${folder}`;
+      const generation = repoSyncGenerationRef.current.get(requestKey) ?? 0;
       const result = await fetchGitHubRepoMedia({ owner, repo, branch, folder, token });
       const repoId = `${owner}/${repo}@${result.resolvedBranch}:${folder}`;
+
+      // The repo was removed while this sync was in flight, so don't resurrect its
+      // media into state.
+      if ((repoSyncGenerationRef.current.get(requestKey) ?? 0) !== generation) {
+        return { result, repoId };
+      }
 
       setGithubTracks((prev) => [
         ...prev.filter((t) => t.repoId !== repoId),
         ...result.tracks,
       ]);
 
-      setGithubVideos((prev) => {
-        const slug = `${owner}/${repo}`;
-        return [
-          ...prev.filter((v) => v.repoSlug !== slug),
-          ...result.videos,
-        ];
-      });
+      setGithubVideos((prev) => [
+        ...prev.filter((v) => v.repoId !== repoId),
+        ...result.videos,
+      ]);
 
       return { result, repoId };
     },
@@ -1096,9 +1104,17 @@ function PlayerApp() {
     const target = savedRepos.find((r) => r.id === repoId);
     setSavedRepos((prev) => prev.filter((r) => r.id !== repoId));
     setGithubTracks((prev) => prev.filter((t) => t.repoId !== repoId));
+    // Scope by the branch+folder key, not the bare repo slug, so removing one
+    // folder of a repo leaves its other folders' videos intact.
+    setGithubVideos((prev) => prev.filter((v) => v.repoId !== repoId));
     if (target) {
-      const slug = `${target.owner}/${target.repo}`;
-      setGithubVideos((prev) => prev.filter((v) => v.repoSlug !== slug));
+      // Invalidate any in-flight sync for this connection so it can't re-add the
+      // media we're removing now.
+      const key = `${target.owner}/${target.repo}@${target.branch}:${target.folder}`;
+      repoSyncGenerationRef.current.set(
+        key,
+        (repoSyncGenerationRef.current.get(key) ?? 0) + 1
+      );
     }
   };
 
@@ -1634,56 +1650,58 @@ function PlayerApp() {
       }
       return [item, ...prev.filter((v) => v.id !== id)];
     });
-    // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
-    // Watch Later pin onto the newly linked visual so it stays in the list. The
-    // resolver only returns a match that is unambiguous among both the stored
-    // placeholders and the uploaded batch, so two same-named uploads can't claim
-    // each other's pin; ambiguous cases keep every placeholder so their re-link
-    // slots survive.
-    const remapFrom = resolveVideoPinRemapId({
-      placeholders: localPlaceholders,
-      batch,
-      currentId: id,
-      title,
-      path: stable,
-      sizeBytes: file.size,
-    });
-    const pinRemaps: Array<{ from: string; to: string }> = [];
-    if (remapFrom) pinRemaps.push({ from: remapFrom, to: id });
-    // Also retarget a pin still on the pre-fix `local-vid:<name>:<size>` id so it
-    // follows the record we are about to migrate instead of the orphaned old one.
-    if (migrateLegacyId) {
-      pinRemaps.push({ from: legacyId, to: id });
-    }
-    const resolvedPlaceholderIds = new Set<string>(pinRemaps.map((r) => r.from));
-    if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
-    setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
-    if (pinRemaps.length > 0) {
-      setPinnedVideos((prev) => {
-        const remapped = prev.map((entry) => {
-          const remap = pinRemaps.find((r) => r.from === entry.id);
-          // Refresh the stable path too: the pin now points at this device's file,
-          // so a later export must not carry the source device's stale path (which
-          // an exact path match would otherwise trust over the fallback).
-          return remap
-            ? { ...entry, id: remap.to, localDbKey: remap.to, path: stable, sizeBytes: file.size }
-            : entry;
-        });
-        // A placeholder-led pin can collide with a pin the video already had under
-        // its live id; collapse them by id so Watch Later (and later exports) don't
-        // show the same video twice.
-        const seenPinIds = new Set<string>();
-        return remapped.filter((entry) => {
-          if (seenPinIds.has(entry.id)) return false;
-          seenPinIds.add(entry.id);
-          return true;
-        });
-      });
-    }
+    // Session playback starts immediately; the durable re-link below waits for the
+    // IndexedDB write so a failed save can't leave a pin pointing at a missing id.
     setActiveVisualId(id);
 
     try {
       await saveLocalVideoLoop(id, title, formatLabel, file);
+      // A re-linked backup pin resolves to a fresh `local-vid:` id, so move the
+      // Watch Later pin onto the newly linked visual so it stays in the list. The
+      // resolver only returns a match that is unambiguous among both the stored
+      // placeholders and the uploaded batch, so two same-named uploads can't claim
+      // each other's pin; ambiguous cases keep every placeholder so their re-link
+      // slots survive. This runs only once the new record is safely stored.
+      const remapFrom = resolveVideoPinRemapId({
+        placeholders: localPlaceholders,
+        batch,
+        currentId: id,
+        title,
+        path: stable,
+        sizeBytes: file.size,
+      });
+      const pinRemaps: Array<{ from: string; to: string }> = [];
+      if (remapFrom) pinRemaps.push({ from: remapFrom, to: id });
+      // Also retarget a pin still on the pre-fix `local-vid:<name>:<size>` id so it
+      // follows the record we are about to migrate instead of the orphaned old one.
+      if (migrateLegacyId) {
+        pinRemaps.push({ from: legacyId, to: id });
+      }
+      const resolvedPlaceholderIds = new Set<string>(pinRemaps.map((r) => r.from));
+      if (localPlaceholders.some((p) => p.id === id)) resolvedPlaceholderIds.add(id);
+      setLocalPlaceholders((prev) => prev.filter((p) => !resolvedPlaceholderIds.has(p.id)));
+      if (pinRemaps.length > 0) {
+        setPinnedVideos((prev) => {
+          const remapped = prev.map((entry) => {
+            const remap = pinRemaps.find((r) => r.from === entry.id);
+            // Refresh the stable path too: the pin now points at this device's file,
+            // so a later export must not carry the source device's stale path (which
+            // an exact path match would otherwise trust over the fallback).
+            return remap
+              ? { ...entry, id: remap.to, localDbKey: remap.to, path: stable, sizeBytes: file.size }
+              : entry;
+          });
+          // A placeholder-led pin can collide with a pin the video already had under
+          // its live id; collapse them by id so Watch Later (and later exports) don't
+          // show the same video twice.
+          const seenPinIds = new Set<string>();
+          return remapped.filter((entry) => {
+            if (seenPinIds.has(entry.id)) return false;
+            seenPinIds.add(entry.id);
+            return true;
+          });
+        });
+      }
       // Retire the pre-fix IndexedDB record only once the replacement is safely
       // stored, so a failed save (e.g. quota full) can't drop the only copy.
       if (migrateLegacyId) {

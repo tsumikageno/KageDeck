@@ -245,6 +245,9 @@ export function StagePanel({
   const hudTimerRef = useRef<number | null>(null);
   const [confirmClearStreams, setConfirmClearStreams] = useState(false);
   const [resolvedVideoUrl, setResolvedVideoUrl] = useState<string>(activeVisual.url);
+  const [resolvedVideoId, setResolvedVideoId] = useState<string>(activeVisual.id);
+  const activeVisualIdRef = useRef(activeVisual.id);
+  activeVisualIdRef.current = activeVisual.id;
   const [videoError, setVideoError] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
   const [videoPaused, setVideoPaused] = useState(false);
@@ -273,10 +276,11 @@ export function StagePanel({
     activeVisual.kind === 'video' &&
     (activeVisual.format?.toUpperCase().includes('HLS') ||
       resolvedVideoUrl.toLowerCase().includes('.m3u8'));
+  const isVisualUrlPending = resolvedVideoId !== activeVisual.id;
   const showVisualLoading =
     !videoError &&
     !imgFailed &&
-    (activeVisual.kind === 'video' ? videoBuffering : assetLoading);
+    (activeVisual.kind === 'video' ? videoBuffering || isVisualUrlPending : assetLoading);
 
   const inFullscreen = isFullscreen || isCssFullscreenFallback;
   const hudPaused = settingsOpen || videoSoundOpen || Boolean(videoError) || imgFailed;
@@ -355,7 +359,9 @@ export function StagePanel({
 
       loader
         .then((playableUrl) => {
-          if (!cancelled) setResolvedVideoUrl(playableUrl);
+          if (cancelled) return;
+          setResolvedVideoUrl(playableUrl);
+          setResolvedVideoId(activeVisual.id);
         })
         .catch((err) => {
           if (!cancelled) {
@@ -399,6 +405,7 @@ export function StagePanel({
                 privateBlobUrlRef.current = blobUrl;
               }
               setResolvedVideoUrl(blobUrl);
+              setResolvedVideoId(activeVisual.id);
             })
             .catch(() => {
               if (!cancelled) setVideoError('Unable to stream private repository video.');
@@ -413,6 +420,7 @@ export function StagePanel({
 
     revokePrivateBlob();
     setResolvedVideoUrl(activeVisual.url);
+    setResolvedVideoId(activeVisual.id);
     return () => {
       cancelled = true;
       revokePrivateBlob();
@@ -952,7 +960,7 @@ export function StagePanel({
         }`}
       >
         {/* Ambient blurred flanks when rendering a portrait frame inside a widescreen stage */}
-        {effectivePortrait && !videoError && !imgFailed && (
+        {effectivePortrait && !videoError && !imgFailed && !isVisualUrlPending && (
           activeVisual.kind === 'video' && !isHlsStream ? (
             <video
               ref={backdropVideoRef}
@@ -1012,6 +1020,11 @@ export function StagePanel({
                   Try another stream, MP4/WebM/GIF loop, or switch to another visual below.
                 </p>
               </div>
+            ) : isVisualUrlPending ? (
+              <div
+                data-stage-surface="true"
+                className="h-full w-full bg-black"
+              />
             ) : (
               <video
                 ref={videoRef}
@@ -1061,9 +1074,15 @@ export function StagePanel({
                     activeVisual.driveFileId &&
                     isDriveStreamUrl(resolvedVideoUrl)
                   ) {
+                    const requestedVisualId = activeVisual.id;
                     void fetchDriveMediaBlobUrl(activeVisual.driveFileId, driveToken)
-                      .then((blobUrl) => setResolvedVideoUrl(blobUrl))
+                      .then((blobUrl) => {
+                        if (activeVisualIdRef.current !== requestedVisualId) return;
+                        setResolvedVideoUrl(blobUrl);
+                        setResolvedVideoId(requestedVisualId);
+                      })
                       .catch((err) => {
+                        if (activeVisualIdRef.current !== requestedVisualId) return;
                         setVideoDims(null);
                         setVideoError(
                           err instanceof Error

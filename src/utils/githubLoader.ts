@@ -279,6 +279,7 @@ export async function fetchGitHubRepoMedia(
         url: rawUrl,
         source: 'github',
         format: ext.toUpperCase(),
+        repoId,
         repoSlug,
         branch: resolvedBranch,
         isPrivateRepo: isPrivate,
@@ -313,7 +314,11 @@ async function walkContentsDirectory(
   )}/contents/${cleanPath}?ref=${encodeURIComponent(branch)}`;
 
   const resp = await fetch(url, { headers });
-  if (!resp.ok) return [];
+  if (!resp.ok) {
+    throw new Error(
+      `Unable to list "${folderPath || '/'}" in ${owner}/${repo} (HTTP ${resp.status}).`
+    );
+  }
 
   const data = (await resp.json()) as GitHubContentItem[] | GitHubContentItem;
   const items = Array.isArray(data) ? data : [data];
