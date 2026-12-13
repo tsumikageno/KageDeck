@@ -587,9 +587,11 @@ export async function fetchDriveMediaBlobUrl(
   // Share a single in-flight download per file. Without this, two concurrent
   // requests for the same uncached file each mint their own object URL, and the
   // second would revoke the first out from under a consumer still using it. The
-  // session id is part of the key so a download started before sign-out can't be
-  // handed to a request made in a newer session (which would fail its token check).
-  const inflightKey = `${driveSessionId}:${fileId}`;
+  // key includes the session and the effective credential: sign-out and reconnect
+  // both swap the token without guaranteeing a new object URL, so a request made
+  // with fresh credentials must not inherit a download that used the stale token.
+  const token = accessToken || cachedAccessToken || '';
+  const inflightKey = `${driveSessionId}:${token}:${fileId}`;
   const existing = driveBlobUrlInflight.get(inflightKey);
   if (existing) return existing;
 

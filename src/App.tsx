@@ -148,9 +148,18 @@ const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
 function PlayerApp() {
   const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
 
-  const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() =>
-    readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, []).map(normalizeSavedRepo)
-  );
+  const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() => {
+    // Normalizing can collapse a slash-folder record onto an already-clean one, so
+    // dedupe by the canonical id to avoid duplicate rows (and duplicate React keys).
+    const seenIds = new Set<string>();
+    return readJson<SavedGitHubRepo[]>(STORAGE_KEYS.REPOS, [])
+      .map(normalizeSavedRepo)
+      .filter((repo) => {
+        if (seenIds.has(repo.id)) return false;
+        seenIds.add(repo.id);
+        return true;
+      });
+  });
   const [githubToken, setGithubToken] = useState<string>(() => {
     try {
       // Clear credentials left by older versions; tokens now last for this tab only.
