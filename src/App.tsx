@@ -1916,6 +1916,9 @@ function PlayerApp() {
     setActiveDestination(null);
     if (target === 'shortcuts') {
       setIsShortcutsOpen(true);
+      // Shortcuts is an action, not a destination: reset the highlight so a
+      // previously open destination's nav item doesn't stay lit while its panel is gone.
+      setActiveTarget('stage');
       return;
     }
     setActiveTarget(target);
