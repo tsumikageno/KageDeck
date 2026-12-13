@@ -1,0 +1,87 @@
+import type { VideoLoopItem } from '../types/media';
+
+/**
+ * Ambient Scenes are optional, decorative Stage visuals that sit alongside the
+ * existing Default Visualizer in the Stage Visual Library. They are additive:
+ * the Default Visualizer stays the default experience and nothing else changes.
+ *
+ * Media references are intentionally configurable through environment variables
+ * so no unlicensed or temporary stock-library URLs are committed to the repo.
+ * A scene with no configured video URL still renders a card and reports that its
+ * media is pending; Stage playback falls back gracefully for unusable assets.
+ */
+export interface AmbientScene {
+  id: string;
+  title: string;
+  description: string;
+  videoUrl: string;
+  posterUrl: string;
+  format: string;
+}
+
+const env = import.meta.env as Record<string, string | undefined>;
+
+function readEnv(key: string): string {
+  const value = env[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+/**
+ * Scene catalog. Extend by adding another entry here (and, optionally, the
+ * matching `VITE_AMBIENT_*` environment variables in the deployment).
+ */
+export const AMBIENT_SCENES: AmbientScene[] = [
+  {
+    id: 'ambient:rainy-night',
+    title: 'Rainy Night',
+    description: 'Rain falling against a window with distant city lights.',
+    videoUrl: readEnv('VITE_AMBIENT_RAINY_NIGHT_URL'),
+    posterUrl: readEnv('VITE_AMBIENT_RAINY_NIGHT_POSTER'),
+    format: 'MP4',
+  },
+  {
+    id: 'ambient:cozy-fireplace',
+    title: 'Cozy Fireplace',
+    description: 'A warm, gently flickering fireplace.',
+    videoUrl: readEnv('VITE_AMBIENT_COZY_FIREPLACE_URL'),
+    posterUrl: readEnv('VITE_AMBIENT_COZY_FIREPLACE_POSTER'),
+    format: 'MP4',
+  },
+  {
+    id: 'ambient:ocean-escape',
+    title: 'Ocean Escape',
+    description: 'Gentle waves and a peaceful ocean horizon.',
+    videoUrl: readEnv('VITE_AMBIENT_OCEAN_ESCAPE_URL'),
+    posterUrl: readEnv('VITE_AMBIENT_OCEAN_ESCAPE_POSTER'),
+    format: 'MP4',
+  },
+  {
+    id: 'ambient:forest-rain',
+    title: 'Forest Rain',
+    description: 'Rain falling through a lush green forest.',
+    videoUrl: readEnv('VITE_AMBIENT_FOREST_RAIN_URL'),
+    posterUrl: readEnv('VITE_AMBIENT_FOREST_RAIN_POSTER'),
+    format: 'MP4',
+  },
+];
+
+/** Adapt an Ambient Scene to the Stage visual item shape. */
+export function ambientSceneToLoopItem(scene: AmbientScene): VideoLoopItem {
+  return {
+    id: scene.id,
+    title: scene.title,
+    kind: 'video',
+    url: scene.videoUrl,
+    source: 'url',
+    format: scene.format,
+    posterUrl: scene.posterUrl || undefined,
+    videoCategory: 'loop',
+    isAmbient: true,
+    description: scene.description,
+  };
+}
+
+/** Whether a Stage visual item comes from the Ambient Scenes collection. */
+export function isAmbientSceneId(id: string): boolean {
+  return AMBIENT_SCENES.some((scene) => scene.id === id);
+}

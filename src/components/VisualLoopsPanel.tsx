@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Film, Plus, Search, Trash2, Upload } from 'lucide-react';
+import { Bookmark, Check, Film, Plus, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import type { VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 
 interface VisualLoopsPanelProps {
   visualLoops: VideoLoopItem[];
+  ambientScenes: VideoLoopItem[];
   activeVisual: VideoLoopItem;
   onSelectVisual: (item: VideoLoopItem) => void;
+  onSelectDefaultVisual: () => void;
   onAddVideoUrl: (url: string, title?: string) => void;
   onUploadLocalVideo: (file: File) => void;
   onDeleteCustomVisual: (id: string) => void;
@@ -59,8 +61,10 @@ function LazyVideoThumbnail({ src }: { src: string }) {
 
 export function VisualLoopsPanel({
   visualLoops,
+  ambientScenes,
   activeVisual,
   onSelectVisual,
+  onSelectDefaultVisual,
   onAddVideoUrl,
   onUploadLocalVideo,
   onDeleteCustomVisual,
@@ -160,6 +164,107 @@ export function VisualLoopsPanel({
           />
         </div>
       </div>
+
+      {/* Ambient Scenes collection */}
+      {ambientScenes.length > 0 && (
+        <section
+          aria-labelledby="ambient-scenes-title"
+          className="mt-4 border-t border-[var(--border)] pt-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3
+                id="ambient-scenes-title"
+                className="font-display text-sm font-semibold text-[var(--text)]"
+              >
+                Ambient Scenes
+              </h3>
+              <p className="mt-0.5 max-w-2xl text-xs text-[var(--muted)]">
+                Optional atmospheric loops for the Stage. They play muted and never interrupt your
+                music.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onSelectDefaultVisual}
+              className="flex min-h-9 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-xs font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>Default Visualizer</span>
+            </button>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {ambientScenes.map((scene) => {
+              const isSelected = scene.id === activeVisual.id;
+              const isConfigured = Boolean(scene.url);
+              return (
+                <div
+                  key={scene.id}
+                  className={`group relative overflow-hidden rounded-lg border transition-colors ${
+                    isSelected
+                      ? 'border-[var(--rose)] bg-black'
+                      : 'border-[var(--border)] bg-[var(--bg)] hover:border-[var(--rose)]/50'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => isConfigured && onSelectVisual(scene)}
+                    disabled={!isConfigured}
+                    aria-pressed={isSelected}
+                    title={
+                      isConfigured
+                        ? `Play ${scene.title} on the Stage`
+                        : 'Media not configured yet — add a hosted video URL.'
+                    }
+                    className="block w-full text-left cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <div className="relative aspect-video w-full overflow-hidden bg-black">
+                      {scene.posterUrl ? (
+                        <img
+                          src={scene.posterUrl}
+                          alt={scene.title}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-[#1B1016] via-[var(--card)] to-black">
+                          <Sparkles className="h-6 w-6 text-[var(--rose)]/80" />
+                        </div>
+                      )}
+                      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
+                      {isSelected && (
+                        <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded bg-black/75 text-[var(--pink)]">
+                          <Check className="h-3.5 w-3.5" />
+                        </span>
+                      )}
+                      {!isConfigured && (
+                        <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)]">
+                          Media pending
+                        </span>
+                      )}
+                    </div>
+                    <div className="px-2.5 py-2">
+                      <p
+                        className={`truncate text-xs font-medium ${
+                          isSelected ? 'text-[var(--pink)]' : 'text-[var(--text)]'
+                        }`}
+                      >
+                        {scene.title}
+                      </p>
+                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--muted)]">
+                        {scene.description}
+                      </p>
+                    </div>
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Inline Add Video URL Form */}
       {showUrlForm && (
