@@ -65,8 +65,8 @@ let cachedAccessToken: string | null = null;
 // private blob cache or clobbering a fresher URL.
 let driveSessionGeneration = 0;
 
-function setCachedAccessToken(next: string | null): void {
-  if (next === cachedAccessToken) return;
+function setCachedAccessToken(next: string | null, options?: { forceAdvance?: boolean }): void {
+  if (next === cachedAccessToken && !options?.forceAdvance) return;
   cachedAccessToken = next;
   driveSessionGeneration += 1;
 }
@@ -386,7 +386,9 @@ export async function signInWithGoogleDrive(options?: {
 
 export async function signOutGoogleDrive(): Promise<void> {
   await auth.signOut();
-  setCachedAccessToken(null);
+  // Advance unconditionally: a prior 401/scope error may have already cleared the
+  // token, and pending downloads started with it must still be invalidated.
+  setCachedAccessToken(null, { forceAdvance: true });
   clearDriveBlobUrlCache();
   await syncTokenToServiceWorker(null);
 }
