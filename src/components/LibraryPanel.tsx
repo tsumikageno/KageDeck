@@ -186,7 +186,7 @@ export function LibraryPanel({
     }
 
     const backup = {
-      app: 'KageDeck',
+      app: 'Nook',
       type: 'library-backup',
       version: 2,
       exportedAt: new Date().toISOString(),
@@ -199,7 +199,7 @@ export function LibraryPanel({
     const downloadUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = downloadUrl;
-    link.download = `kagedeck-library-${new Date().toISOString().slice(0, 10)}.json`;
+    link.download = `nook-library-${new Date().toISOString().slice(0, 10)}.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
     const skippedTracks = favoriteTracks.length - exportableFavoriteTracks.length;
@@ -220,9 +220,9 @@ export function LibraryPanel({
     try {
       const parsed: unknown = JSON.parse(await file.text());
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
-        !('app' in parsed) || parsed.app !== 'KageDeck' || !('type' in parsed) ||
+        !('app' in parsed) || parsed.app !== 'Nook' || !('type' in parsed) ||
         !('version' in parsed)) {
-        throw new Error('Choose a valid KageDeck library backup.');
+        throw new Error('Choose a valid Nook library backup.');
       }
       const backup = parsed as {
         type: unknown;
@@ -238,7 +238,7 @@ export function LibraryPanel({
         Array.isArray(backup.pinnedVideos) && Array.isArray(backup.favoriteIds) &&
         Array.isArray(backup.favoriteTracks);
       if (!isLegacy && !isCurrent) {
-        throw new Error('Unsupported backup format. Choose a KageDeck library backup (version 2) or an older pins backup (version 1).');
+        throw new Error('Unsupported backup format. Choose a Nook library backup (version 2) or an older pins backup (version 1).');
       }
       const rawPins = (isLegacy ? backup.items : backup.pinnedVideos) as unknown[];
       const validItems = rawPins.filter((item): item is VideoLoopItem => {
@@ -397,8 +397,8 @@ export function LibraryPanel({
             type="button"
             onClick={handleExportPins}
             disabled={pinnedVideos.length === 0 && favoriteIds.size === 0}
-            title="Export audio favorites and Watch Later pins as a KageDeck JSON backup"
-            aria-label="Export full KageDeck library backup"
+            title="Export audio favorites and Watch Later pins as a Nook JSON backup"
+            aria-label="Export full Nook library backup"
             className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
           >
             <Download className="h-4 w-4" />
@@ -406,8 +406,8 @@ export function LibraryPanel({
           <button
             type="button"
             onClick={() => pinFileInputRef.current?.click()}
-            title="Import a KageDeck library or older pins backup"
-            aria-label="Import KageDeck library backup"
+            title="Import a Nook library or older pins backup"
+            aria-label="Import Nook library backup"
             className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
           >
             <FileUp className="h-4 w-4" />
@@ -636,8 +636,8 @@ export function LibraryPanel({
                         <button
                           type="button"
                           onClick={() => onRemoveTrack(track.id)}
-                          title="Remove from KageDeck"
-                          aria-label={`Remove ${track.title} from KageDeck`}
+                          title="Remove from Nook"
+                          aria-label={`Remove ${track.title} from Nook`}
                           className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] opacity-75 transition-colors sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 hover:bg-red-500/15 hover:text-red-300 cursor-pointer"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
