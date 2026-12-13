@@ -55,6 +55,10 @@ export interface VideoLoopItem {
   videoCategory?: 'loop' | 'tv' | 'movie';
   sizeBytes?: number;
   path?: string;
+  /** Optional Ambient Scene: a decorative Stage visual that always plays muted. */
+  isAmbient?: boolean;
+  /** Short description shown on Ambient Scene cards. */
+  description?: string;
 }
 
 export interface LocalMediaPlaceholder {

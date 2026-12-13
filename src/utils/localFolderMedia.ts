@@ -61,6 +61,9 @@ export function getDirectoryAudioTracks(): AudioTrack[] {
 
 export function getDirectoryVideoLoops(): VideoLoopItem[] {
   return Object.entries(videoModules)
+    // Ambient clips are surfaced through the dedicated Ambient Scenes
+    // collection; keep them out of the generic visuals list to avoid duplicates.
+    .filter(([filePath]) => !filePath.startsWith('/media/video/ambient/'))
     .filter(([, url]) => isUsableMediaUrl(url))
     .map(([filePath, url]) => {
       const filename = filePath.split('/').pop() || filePath;

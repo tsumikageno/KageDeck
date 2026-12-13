@@ -66,6 +66,11 @@ import {
   getDirectoryAudioTracks,
   getDirectoryVideoLoops,
 } from './utils/localFolderMedia';
+import {
+  AMBIENT_SCENES,
+  ambientSceneToLoopItem,
+  isConfiguredAmbientSceneId,
+} from './data/ambientScenes';
 
 const STORAGE_KEYS = {
   REPOS: 'kurodeck_saved_repos_v1',
@@ -249,6 +254,7 @@ function PlayerApp() {
     ) {
       const stillExists =
         savedId.startsWith('local-vid:') ||
+        isConfiguredAmbientSceneId(savedId) ||
         dirVideos.some((v) => v.id === savedId) ||
         customUrlVideos.some((v) => v.id === savedId) ||
         cloudVideos.some((v) => v.id === savedId) ||
@@ -378,9 +384,19 @@ function PlayerApp() {
     ]
   );
 
+  // Ambient Scenes are a separate, decorative collection. Keeping them out of
+  // `allVisualLoops` avoids polluting pin/delete/search logic for user assets.
+  const ambientVisualLoops = useMemo(
+    () => AMBIENT_SCENES.map(ambientSceneToLoopItem),
+    []
+  );
+
   const activeVisual = useMemo(
-    () => allVisualLoops.find((v) => v.id === activeVisualId) || defaultVisual,
-    [allVisualLoops, activeVisualId, defaultVisual]
+    () =>
+      allVisualLoops.find((v) => v.id === activeVisualId) ||
+      ambientVisualLoops.find((v) => v.id === activeVisualId) ||
+      defaultVisual,
+    [allVisualLoops, ambientVisualLoops, activeVisualId, defaultVisual]
   );
 
   const pinnedVideoIds = useMemo(
@@ -1848,9 +1864,11 @@ function PlayerApp() {
       setDuration(0);
     }
 
+    // Ambient Scenes are app-provided, not user-added streams, so clearing
+    // saved streams must never discard a selected scene.
     if (
-      activeVisual.source === 'url' ||
-      activeVisual.source === 'cloud'
+      !activeVisual.isAmbient &&
+      (activeVisual.source === 'url' || activeVisual.source === 'cloud')
     ) {
       setActiveVisualId(defaultVisual.id);
       setVideoMuted(true);
@@ -2095,6 +2113,7 @@ function PlayerApp() {
           >
             <VisualLoopsPanel
               visualLoops={allVisualLoops}
+              ambientScenes={ambientVisualLoops}
               activeVisual={activeVisual}
               onSelectVisual={(item) => {
                 setActiveVisualId(item.id);
@@ -2104,6 +2123,10 @@ function PlayerApp() {
                 } else {
                   setVideoMuted(true);
                 }
+              }}
+              onSelectDefaultVisual={() => {
+                setActiveVisualId(defaultVisual.id);
+                setVideoMuted(true);
               }}
               onAddVideoUrl={handleAddVideoUrl}
               onUploadLocalVideo={(file) => void handleUploadLocalVideo(file)}

@@ -269,9 +269,13 @@ export function StagePanel({
     window.matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
+  // Ambient Scenes are decorative: always muted and never treated as watch mode,
+  // so they cannot take over audio playback.
+  const ambientMuted = activeVisual.isAmbient === true;
   const isCinemaSource =
     activeVisual.videoCategory === 'tv' || activeVisual.videoCategory === 'movie';
-  const isWatchMode = isCinemaSource || (!videoMuted && activeVisual.kind === 'video');
+  const isWatchMode =
+    isCinemaSource || (!videoMuted && !ambientMuted && activeVisual.kind === 'video');
   const isHlsStream =
     activeVisual.kind === 'video' &&
     (activeVisual.format?.toUpperCase().includes('HLS') ||
@@ -592,7 +596,7 @@ export function StagePanel({
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.playbackRate = activeVisual.isLiveStream ? 1 : videoSpeed;
-      videoRef.current.muted = videoMuted;
+      videoRef.current.muted = ambientMuted || videoMuted;
       videoRef.current.volume = Math.max(0, Math.min(1, videoVolume));
       if (!videoPaused) {
         videoRef.current.play().catch(() => {
@@ -612,6 +616,7 @@ export function StagePanel({
     videoSpeed,
     effectivePortrait,
     videoMuted,
+    ambientMuted,
     videoVolume,
     videoPaused,
     activeVisual.isLiveStream,
@@ -1033,7 +1038,7 @@ export function StagePanel({
                 src={isHlsStream ? undefined : resolvedVideoUrl}
                 poster={activeVisual.posterUrl}
                 loop={!activeVisual.isLiveStream && activeVisual.videoCategory !== 'movie'}
-                muted={videoMuted}
+                muted={ambientMuted || videoMuted}
                 autoPlay
                 playsInline
                 onLoadedMetadata={(e) => {
@@ -1332,7 +1337,7 @@ export function StagePanel({
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {activeVisual.kind === 'video' && (
+              {activeVisual.kind === 'video' && !ambientMuted && (
                 <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
                   <button
                     ref={videoSoundTriggerRef}
