@@ -238,9 +238,10 @@ function PlayerApp() {
     () => getDirectoryAudioTracks()[0]?.id || null
   );
   const [isPlaying, setIsPlaying] = useState(false);
-  const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const lastAudioSecondRef = useRef(-1);
+  // Playback progress stays outside PlayerApp state so media time updates do not
+  // rerender the entire application. TransportBar subscribes directly to the engine.
+  const currentTimeRef = useRef(0);
+  const durationRef = useRef(0);
 
   const [activeVisualId, setActiveVisualId] = useState<string>(() => {
     const dirVideos = getDirectoryVideoLoops();
@@ -736,8 +737,9 @@ function PlayerApp() {
       setVideoMuted(true);
       pendingDriveTrackRef.current = null;
       setCurrentTrackId(track.id);
-      setCurrentTime(0);
-      setDuration(track.durationSec || 0);
+      currentTimeRef.current = 0;
+      durationRef.current = track.durationSec || 0;
+      audioEngine.resetProgress(durationRef.current);
       try {
         await audioEngine.playTrack(
           track,
@@ -785,21 +787,21 @@ function PlayerApp() {
 
   const handlePrev = useCallback(() => {
     if (allTracks.length === 0) return;
-    if (currentTime > 4) {
+    if (currentTimeRef.current > 4) {
       audioEngine.seek(0);
       return;
     }
     const currentIndex = allTracks.findIndex((t) => t.id === currentTrack?.id);
     const prevIdx = currentIndex <= 0 ? allTracks.length - 1 : currentIndex - 1;
     void playSpecificTrack(allTracks[prevIdx]);
-  }, [allTracks, currentTrack, currentTime, playSpecificTrack]);
+  }, [allTracks, currentTrack, playSpecificTrack]);
 
   const handleTogglePlay = useCallback(async () => {
     setAudioError(null);
     if (!currentTrack) return;
 
     // If audio engine hasn't loaded the active track yet, start playing it
-    if (currentTime === 0 && !isPlaying && duration === 0) {
+    if (currentTimeRef.current === 0 && !isPlaying && durationRef.current === 0) {
       await playSpecificTrack(currentTrack);
       return;
     }
@@ -818,18 +820,14 @@ function PlayerApp() {
     } catch {
       await playSpecificTrack(currentTrack);
     }
-  }, [currentTrack, currentTime, duration, isPlaying, playSpecificTrack]);
+  }, [currentTrack, isPlaying, playSpecificTrack]);
 
   // Wire audio engine listeners
   useEffect(() => {
     audioEngine.setListeners({
       onTimeUpdate: (t, d) => {
-        const wholeSecond = Math.floor(t);
-        if (wholeSecond !== lastAudioSecondRef.current || t === 0) {
-          lastAudioSecondRef.current = wholeSecond;
-          setCurrentTime(t);
-        }
-        setDuration(d);
+        currentTimeRef.current = t;
+        durationRef.current = d;
       },
       onPlayStateChange: (playing) => {
         setIsPlaying(playing);
@@ -1817,8 +1815,9 @@ function PlayerApp() {
       audioEngine.pause();
       const remaining = allTracks.filter((t) => t.id !== trackId);
       setCurrentTrackId(remaining[0]?.id || null);
-      setCurrentTime(0);
-      setDuration(0);
+      currentTimeRef.current = 0;
+      durationRef.current = 0;
+      audioEngine.resetProgress(0);
     }
   };
 
@@ -1865,8 +1864,9 @@ function PlayerApp() {
       audioEngine.pause();
       const remaining = allTracks.filter((t) => !streamSources.has(t.source));
       setCurrentTrackId(remaining[0]?.id || null);
-      setCurrentTime(0);
-      setDuration(0);
+      currentTimeRef.current = 0;
+      durationRef.current = 0;
+      audioEngine.resetProgress(0);
     }
 
     // Ambient Scenes are app-provided, not user-added streams, so clearing
@@ -2195,8 +2195,6 @@ function PlayerApp() {
       <TransportBar
         currentTrack={currentTrack}
         isPlaying={isPlaying}
-        currentTime={currentTime}
-        duration={duration}
         volume={volume}
         muted={muted}
         shuffle={shuffle}
