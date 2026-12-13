@@ -25,6 +25,35 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+
+          // Generate the offline asset list after copied assets are in place.
+          // Audio/video are deliberately excluded and cached only when played.
+          const includedExtensions = new Set([
+            '.js', '.css', '.woff', '.woff2', '.ttf', '.otf',
+            '.svg', '.png', '.jpg', '.jpeg', '.webp', '.avif',
+          ]);
+          const urls: string[] = [];
+          const visit = (directory: string) => {
+            if (!fs.existsSync(directory)) return;
+            for (const entry of fs.readdirSync(directory, {withFileTypes: true})) {
+              const absolutePath = path.join(directory, entry.name);
+              if (entry.isDirectory()) {
+                visit(absolutePath);
+                continue;
+              }
+              const relativePath = path.relative(distDir, absolutePath).split(path.sep).join('/');
+              if (includedExtensions.has(path.extname(entry.name).toLowerCase())) {
+                urls.push(`/${relativePath}`);
+              }
+            }
+          };
+
+          visit(path.join(distDir, 'assets'));
+          visit(path.join(distDir, 'src/assets'));
+          fs.writeFileSync(
+            path.join(distDir, 'precache-manifest.json'),
+            JSON.stringify(urls.sort(), null, 2)
+          );
         },
       },
     ],
