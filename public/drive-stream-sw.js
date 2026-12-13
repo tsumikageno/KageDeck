@@ -203,7 +203,7 @@ async function responseFromCachedMedia(cached, rangeHeader) {
   });
 }
 
-async function handleMediaRequest(event, request) {
+async function handleMediaRequest(request) {
   const url = request.url;
   const cache = await caches.open(MEDIA_CACHE);
   const cached = await cache.match(mediaCacheRequest(url));
@@ -212,24 +212,29 @@ async function handleMediaRequest(event, request) {
   }
 
   try {
-    const response = await fetch(request);
-    if (request.headers.has('range')) {
-      // Keep playback progressive, while downloading a complete copy for later offline use.
-      event.waitUntil(
-        fetch(mediaCacheRequest(url), { cache: 'no-store' })
-          .then((fullResponse) => cacheMediaResponse(url, fullResponse))
-          .catch(() => {})
-      );
-    } else {
-      event.waitUntil(cacheMediaResponse(url, response.clone()).catch(() => {}));
-    }
-    return response;
+    return await fetch(request);
   } catch {
     return new Response('This built-in media has not been cached for offline use yet.', {
       status: 503,
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
     });
   }
+}
+
+async function cacheMediaForOffline(request, response) {
+  const url = request.url;
+  const cache = await caches.open(MEDIA_CACHE);
+  if (await cache.match(mediaCacheRequest(url))) return;
+
+  if (request.headers.has('range')) {
+    if (response.status !== 206) return;
+    // Keep initial playback progressive, then save a complete copy for future offline playback.
+    const fullResponse = await fetch(mediaCacheRequest(url), { cache: 'no-store' });
+    await cacheMediaResponse(url, fullResponse);
+    return;
+  }
+
+  await cacheMediaResponse(url, response.clone());
 }
 
 async function handleStaticAsset(request) {
@@ -240,7 +245,7 @@ async function handleStaticAsset(request) {
   try {
     const response = await fetch(request);
     if (response.ok && response.status === 200) {
-      cache.put(request, response.clone()).catch(() => {});
+      await cache.put(request, response.clone()).catch(() => {});
     }
     return response;
   } catch {
@@ -274,7 +279,14 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (MEDIA_EXTENSION.test(url.pathname)) {
-    event.respondWith(handleMediaRequest(event, request));
+    const mediaResponse = handleMediaRequest(request);
+    event.respondWith(mediaResponse);
+    // Register the background cache operation while the fetch event is still dispatching.
+    event.waitUntil(
+      mediaResponse
+        .then((response) => cacheMediaForOffline(request, response))
+        .catch(() => {})
+    );
     return;
   }
 
