@@ -47,7 +47,7 @@ export function TopBar({ onNavigate, driveReconnectNeeded = false, driveReconnec
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-2.5 sm:px-5 sm:py-3">
         <a href="#stage" onClick={e => { e.preventDefault(); go('stage'); }} className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap">
           <span className="text-2xl leading-none text-[var(--pink)]">影</span>
-          <span className="leading-tight"><span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">KAGEDECK</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[var(--muted)]">NO CAP. JUST CARRY.</span></span>
+          <span className="leading-tight"><span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">NOOK</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[var(--muted)]">NO CAP. JUST CARRY.</span></span>
         </a>
         <nav aria-label="Primary navigation" className="hidden items-center gap-4 text-[11px] font-medium tracking-wide text-[var(--muted)] xl:flex 2xl:gap-5">
           {links.map(({id,label}) => <button key={id} type="button" onClick={() => go(id)} className="whitespace-nowrap transition-colors hover:text-[var(--pink)] cursor-pointer">{label}</button>)}
