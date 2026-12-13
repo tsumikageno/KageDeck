@@ -44,18 +44,6 @@ function assertSupportedUrl(url: string): void {
   }
 }
 
-async function readMetadata(url: string): Promise<OfflineMediaEntry | null> {
-  const cache = await caches.open(OFFLINE_MEDIA_META_CACHE);
-  const response = await cache.match(metadataRequest(url));
-  if (!response) return null;
-  try {
-    return (await response.json()) as OfflineMediaEntry;
-  } catch {
-    await cache.delete(metadataRequest(url));
-    return null;
-  }
-}
-
 async function writeMetadata(entry: OfflineMediaEntry): Promise<void> {
   const cache = await caches.open(OFFLINE_MEDIA_META_CACHE);
   await cache.put(
