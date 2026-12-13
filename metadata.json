@@ -1,6 +1,6 @@
 {
-  "name": "KageDeck",
-  "description": "Gaming background music deck with GitHub repository streaming and looping video visualizer.",
+  "name": "Nook",
+  "description": "A cozy browser-based entertainment space for music, live radio, TV, cinema, local media, and immersive visual experiences.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
