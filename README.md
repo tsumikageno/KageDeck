@@ -2,7 +2,7 @@
 
 > **NO CAP. JUST CARRY.**
 
-A dark gaming background music player, cinema stage, and audio-reactive visualizer built for desktop second monitors, tablets, and mobile.
+A cozy, atmospheric media nook for music, live radio, cinema, and looping visuals—built for desktop second monitors, tablets, and mobile.
 
 ## Features
 
