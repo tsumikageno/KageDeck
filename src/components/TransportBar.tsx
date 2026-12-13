@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+import { audioEngine } from '../utils/audioEngine';
 import {
   Loader2,
   Pause,
@@ -18,8 +20,6 @@ import { SourceIcon } from './SourceIcon';
 interface TransportBarProps {
   currentTrack: AudioTrack | null;
   isPlaying: boolean;
-  currentTime: number;
-  duration: number;
   volume: number;
   muted: boolean;
   shuffle: boolean;
@@ -50,8 +50,6 @@ function formatTime(sec: number): string {
 export function TransportBar({
   currentTrack,
   isPlaying,
-  currentTime,
-  duration,
   volume,
   muted,
   shuffle,
@@ -70,6 +68,11 @@ export function TransportBar({
   onToggleBassBoost,
   onCycleSleepTimer,
 }: TransportBarProps) {
+  const { currentTime, duration } = useSyncExternalStore(
+    audioEngine.subscribeProgress,
+    audioEngine.getProgressSnapshot,
+    audioEngine.getProgressSnapshot
+  );
   const safeDuration = duration > 0 ? duration : 0;
 
   const loadingText = (() => {
