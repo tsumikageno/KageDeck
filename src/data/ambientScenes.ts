@@ -82,7 +82,12 @@ export function ambientSceneToLoopItem(scene: AmbientScene): VideoLoopItem {
   };
 }
 
-/** Whether a Stage visual item comes from the Ambient Scenes collection. */
-export function isAmbientSceneId(id: string): boolean {
-  return AMBIENT_SCENES.some((scene) => scene.id === id);
+/**
+ * Whether a Stage visual id is an Ambient Scene that is actually usable.
+ * Scenes without a configured URL only render a disabled card, so a saved id
+ * pointing at one must not be restored (it would leave the Stage on an empty
+ * source instead of falling back to the default visual).
+ */
+export function isConfiguredAmbientSceneId(id: string): boolean {
+  return AMBIENT_SCENES.some((scene) => scene.id === id && scene.videoUrl.length > 0);
 }

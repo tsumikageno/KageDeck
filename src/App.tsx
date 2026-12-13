@@ -66,7 +66,11 @@ import {
   getDirectoryAudioTracks,
   getDirectoryVideoLoops,
 } from './utils/localFolderMedia';
-import { AMBIENT_SCENES, ambientSceneToLoopItem, isAmbientSceneId } from './data/ambientScenes';
+import {
+  AMBIENT_SCENES,
+  ambientSceneToLoopItem,
+  isConfiguredAmbientSceneId,
+} from './data/ambientScenes';
 
 const STORAGE_KEYS = {
   REPOS: 'kurodeck_saved_repos_v1',
@@ -250,7 +254,7 @@ function PlayerApp() {
     ) {
       const stillExists =
         savedId.startsWith('local-vid:') ||
-        isAmbientSceneId(savedId) ||
+        isConfiguredAmbientSceneId(savedId) ||
         dirVideos.some((v) => v.id === savedId) ||
         customUrlVideos.some((v) => v.id === savedId) ||
         cloudVideos.some((v) => v.id === savedId) ||
