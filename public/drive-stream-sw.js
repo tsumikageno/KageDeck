@@ -8,7 +8,7 @@ let driveAccessToken = null;
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
-    const shellUrls = ['/', '/index.html', '/manifest.webmanifest', '/nook-icon.svg'];
+    const shellUrls = ['/', '/index.html', '/manifest.webmanifest', '/nook-icon.svg', '/nook-icon-192.png', '/nook-icon-512.png'];
     await Promise.allSettled(shellUrls.map((url) => cache.add(url)));
     try {
       const response = await fetch('/precache-manifest.json', { cache: 'no-store' });
