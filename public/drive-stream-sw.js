@@ -170,7 +170,9 @@ async function cacheMediaResponse(url, response) {
 async function responseFromCachedMedia(cached, rangeHeader) {
   if (!rangeHeader) return cached;
   const match = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader.trim());
-  if (!match) return new Response(null, { status: 416 });
+  // Multi-range requests need multipart/byteranges encoding. Returning the full
+  // cached response is safer than rejecting a valid request and breaking playback.
+  if (!match) return cached;
 
   const blob = await cached.blob();
   const size = blob.size;
