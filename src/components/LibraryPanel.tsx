@@ -21,6 +21,7 @@ import type {
 } from '../types/media';
 import { isSafeBackupMediaUrl } from '../utils/securityValidation';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
+import type { OfflineMediaDescriptor, OfflineMediaEntry } from '../utils/offlineMedia';
 
 export type LibraryTab = 'all' | 'online' | 'favorites';
 
@@ -54,6 +55,13 @@ interface LibraryPanelProps {
   isSyncing: boolean;
   syncError: string | null;
   libraryRef: React.RefObject<HTMLDivElement | null>;
+  offlineEntries: OfflineMediaEntry[];
+  offlineBusyIds: ReadonlySet<string>;
+  offlineProgressById: Record<string, number | null>;
+  offlineStorageBytes: number;
+  offlineError: string | null;
+  onDownloadOffline: (item: OfflineMediaDescriptor) => void;
+  onRemoveOffline: (item: Pick<OfflineMediaDescriptor, 'id' | 'url'>) => void;
 }
 
 function formatBytes(bytes?: number): string {
@@ -87,6 +95,13 @@ export function LibraryPanel({
   isSyncing,
   syncError,
   libraryRef,
+  offlineEntries,
+  offlineBusyIds,
+  offlineProgressById,
+  offlineStorageBytes,
+  offlineError,
+  onDownloadOffline,
+  onRemoveOffline,
 }: LibraryPanelProps) {
   const [activeTab, setActiveTab] = useState<LibraryTab>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,6 +110,7 @@ export function LibraryPanel({
   const [quickRepoInput, setQuickRepoInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [pinImportMessage, setPinImportMessage] = useState('');
+  const [showOfflineManager, setShowOfflineManager] = useState(false);
   const pinFileInputRef = useRef<HTMLInputElement>(null);
   const relinkFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -473,6 +489,65 @@ export function LibraryPanel({
         )}
       </div>
 
+      <section className="border-b border-[var(--border)] px-4 py-3">
+        <button
+          type="button"
+          onClick={() => setShowOfflineManager((value) => !value)}
+          aria-expanded={showOfflineManager}
+          className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
+        >
+          <span className="flex min-w-0 items-center gap-2">
+            <Download className="h-4 w-4 shrink-0 text-[var(--pink)]" />
+            <span className="text-xs font-semibold text-[var(--text)]">
+              Offline Downloads ({offlineEntries.length})
+            </span>
+          </span>
+          <span className="shrink-0 font-mono text-[10px] text-[var(--muted)]">
+            {(offlineStorageBytes / (1024 * 1024)).toFixed(1)} MB
+          </span>
+        </button>
+        {offlineError && (
+          <p role="alert" className="mt-2 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 text-[11px] text-red-300">
+            {offlineError}
+          </p>
+        )}
+        {showOfflineManager && (
+          <div className="mt-3 space-y-1.5">
+            {offlineEntries.length === 0 ? (
+              <p className="rounded-md bg-[var(--bg)] px-3 py-2 text-[11px] text-[var(--muted)]">
+                Nothing downloaded yet. Save built-in albums or ambient scenes to use them offline.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {offlineEntries.map((entry) => (
+                  <li key={entry.url} className="flex items-center gap-2 rounded-md bg-[var(--bg)] px-2.5 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-medium text-[var(--text)]">{entry.title}</p>
+                      <p className="mt-0.5 font-mono text-[10px] text-[var(--muted)]">
+                        {entry.kind === 'audio' ? 'Audio' : entry.kind === 'scene' ? 'Ambient scene' : 'Visual'} · {(entry.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveOffline(entry)}
+                      disabled={offlineBusyIds.has(entry.id)}
+                      title={`Remove ${entry.title} from offline storage`}
+                      aria-label={`Remove ${entry.title} from offline storage`}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-red-500/15 hover:text-red-300 disabled:opacity-40 cursor-pointer"
+                    >
+                      {offlineBusyIds.has(entry.id) ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="text-[10px] leading-relaxed text-[var(--muted)]">
+              Downloads are stored on this device only. Removing one never deletes the original media.
+            </p>
+          </div>
+        )}
+      </section>
+
       {/* Filter Tabs & Search */}
       <div className="space-y-2.5 border-b border-[var(--border)] px-4 py-3">
         <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
@@ -592,6 +667,12 @@ export function LibraryPanel({
               const isCurrent = track.id === currentTrackId;
               const isFav = favoriteIds.has(track.id);
               const sizeLabel = formatBytes(track.sizeBytes);
+              const canDownloadOffline =
+                track.source === 'local' &&
+                track.id.startsWith('dir-audio:') &&
+                track.url.length > 0;
+              const offlineEntry = offlineEntries.find((entry) => entry.url === track.url);
+              const isOfflineBusy = offlineBusyIds.has(track.id);
 
               return (
                 <li
@@ -650,6 +731,27 @@ export function LibraryPanel({
                   </button>
 
                   <div className="flex items-center gap-0.5 shrink-0">
+                    {canDownloadOffline && (
+                      <button
+                        type="button"
+                        onClick={() => offlineEntry
+                          ? onRemoveOffline(offlineEntry)
+                          : onDownloadOffline({ id: track.id, title: track.title, url: track.url, kind: 'audio' })}
+                        disabled={isOfflineBusy}
+                        title={offlineEntry ? 'Remove offline download' : 'Download for offline'}
+                        aria-label={offlineEntry ? `Remove ${track.title} from offline storage` : `Download ${track.title} for offline use`}
+                        aria-pressed={Boolean(offlineEntry)}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:opacity-40 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}
+                      >
+                        {isOfflineBusy ? (
+                          <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                        ) : offlineEntry ? (
+                          <Trash2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <Download className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onToggleFavorite(track.id)}
