@@ -296,8 +296,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       try {
         const response = await fetch(request);
-        const cache = await caches.open(SHELL_CACHE);
-        cache.put('/index.html', response.clone()).catch(() => {});
+        if (response.ok) {
+          const cache = await caches.open(SHELL_CACHE);
+          cache.put('/index.html', response.clone()).catch(() => {});
+        }
         return response;
       } catch {
         const cache = await caches.open(SHELL_CACHE);
