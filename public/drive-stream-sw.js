@@ -1,6 +1,7 @@
 const DRIVE_STREAM_PREFIX = '/__kagedeck_drive_stream/';
 const SHELL_CACHE = 'nook-shell-v1';
 const MEDIA_CACHE = 'nook-media-v1';
+const OFFLINE_META_CACHE = 'nook-offline-meta-v1';
 const MAX_MEDIA_CACHE_BYTES = 250 * 1024 * 1024;
 const MEDIA_EXTENSION = /\.(mp3|wav|ogg|flac|m4a|aac|opus|mp4|webm|mov|m4v|gif)(?:$|\?)/i;
 let driveAccessToken = null;
@@ -34,7 +35,7 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((key) => key.startsWith('nook-') && key !== SHELL_CACHE && key !== MEDIA_CACHE)
+        .filter((key) => key.startsWith('nook-') && key !== SHELL_CACHE && key !== MEDIA_CACHE && key !== OFFLINE_META_CACHE)
         .map((key) => caches.delete(key))
     );
     await self.clients.claim();
@@ -141,6 +142,22 @@ function mediaCacheRequest(url) {
   return new Request(url, { method: 'GET', credentials: 'same-origin' });
 }
 
+async function getPinnedOfflineMediaUrls() {
+  const metadataCache = await caches.open(OFFLINE_META_CACHE);
+  const keys = await metadataCache.keys();
+  const urls = new Set();
+  for (const key of keys) {
+    const response = await metadataCache.match(key);
+    try {
+      const entry = await response?.json();
+      if (typeof entry?.url === 'string') urls.add(new URL(entry.url, self.location.origin).href);
+    } catch {
+      // Ignore malformed metadata; the app removes stale entries during refresh.
+    }
+  }
+  return urls;
+}
+
 async function cacheMediaResponse(url, response) {
   if (!response || response.status !== 200 || !response.ok) return;
   const size = Number(response.headers.get('content-length'));
@@ -148,6 +165,7 @@ async function cacheMediaResponse(url, response) {
 
   const cache = await caches.open(MEDIA_CACHE);
   const keys = await cache.keys();
+  const pinnedUrls = await getPinnedOfflineMediaUrls();
   let totalBytes = 0;
   const sizes = await Promise.all(keys.map(async (key) => {
     const cached = await cache.match(key);
@@ -158,6 +176,8 @@ async function cacheMediaResponse(url, response) {
 
   for (const entry of sizes) {
     if (totalBytes + size <= MAX_MEDIA_CACHE_BYTES) break;
+    // Explicit user downloads are protected from opportunistic playback eviction.
+    if (pinnedUrls.has(entry.key.url)) continue;
     await cache.delete(entry.key);
     totalBytes -= entry.bytes;
   }
