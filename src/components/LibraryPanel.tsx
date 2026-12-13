@@ -738,7 +738,7 @@ export function LibraryPanel({
                           ? onRemoveOffline(offlineEntry)
                           : onDownloadOffline({ id: track.id, title: track.title, url: track.url, kind: 'audio' })}
                         disabled={isOfflineBusy}
-                        title={offlineEntry ? 'Remove offline download' : 'Download for offline'}
+                        title={isOfflineBusy ? (offlineProgressById[track.id] === null ? 'Saving offline…' : `Downloading ${offlineProgressById[track.id] ?? 0}%`) : offlineEntry ? 'Remove offline download' : 'Download for offline'}
                         aria-label={offlineEntry ? `Remove ${track.title} from offline storage` : `Download ${track.title} for offline use`}
                         aria-pressed={Boolean(offlineEntry)}
                         className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors disabled:opacity-40 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}
