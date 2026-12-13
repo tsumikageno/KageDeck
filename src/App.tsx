@@ -5,7 +5,7 @@ import { GitHubModal, type SourceModalTab } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel } from './components/StagePanel';
-import { TopBar } from './components/TopBar';
+import { TopBar, type NavTarget } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
 import { VisualLoopsPanel } from './components/VisualLoopsPanel';
 import type {
@@ -312,6 +312,10 @@ function PlayerApp() {
   const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
+  // Single source of truth for "you are here" in the top nav. Inline sections
+  // (stage/library/loops) update it on click; full-screen destinations overwrite
+  // it while open and revert to the stage when closed.
+  const [activeTarget, setActiveTarget] = useState<NavTarget>('stage');
 
   const loopsSectionRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
@@ -1902,11 +1906,10 @@ function PlayerApp() {
     });
   };
 
-  const handleNavigate = (
-    target: 'stage' | 'library' | 'loops' | 'shortcuts' | 'radio' | 'tv' | 'archive' | 'integrations'
-  ) => {
+  const handleNavigate = (target: NavTarget) => {
     if (target === 'radio' || target === 'tv' || target === 'archive' || target === 'integrations') {
       setActiveDestination(target);
+      setActiveTarget(target);
       setIsConnectOpen(false);
       setSyncError(null);
       return;
@@ -1916,6 +1919,7 @@ function PlayerApp() {
       setIsShortcutsOpen(true);
       return;
     }
+    setActiveTarget(target);
     const scrollBehavior = getScrollBehavior();
     if (target === 'stage') {
       window.scrollTo({ top: 0, behavior: scrollBehavior });
@@ -1940,6 +1944,7 @@ function PlayerApp() {
     <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
       <TopBar
         onNavigate={handleNavigate}
+        activeTarget={activeTarget}
         driveReconnectNeeded={Boolean(driveUser && !driveToken)}
         driveReconnecting={isDriveReconnecting}
         onReconnectDrive={() => void handleQuickReconnectDrive()}
@@ -2145,8 +2150,11 @@ function PlayerApp() {
           ? activeDestination === 'radio' ? 'radio' : activeDestination === 'integrations' ? 'github' : 'tv'
           : connectInitialTab}
         onClose={() => {
-          if (activeDestination) setActiveDestination(null);
-          else setIsConnectOpen(false);
+          if (activeDestination) {
+            setActiveDestination(null);
+            // Closing a full-screen destination returns to the inline stage view.
+            setActiveTarget('stage');
+          } else setIsConnectOpen(false);
         }}
         onConnectRepo={handleConnectRepo}
         onAddDirectAudioUrl={handleAddDirectAudioUrl}
