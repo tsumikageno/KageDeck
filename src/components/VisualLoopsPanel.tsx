@@ -14,7 +14,6 @@ interface VisualLoopsPanelProps {
   onDeleteCustomVisual: (id: string) => void;
   pinnedVideoIds: Set<string>;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
-  loopsSectionRef: React.RefObject<HTMLDivElement | null>;
 }
 
 function LazyVideoThumbnail({ src }: { src: string }) {
@@ -70,7 +69,6 @@ export function VisualLoopsPanel({
   onDeleteCustomVisual,
   pinnedVideoIds,
   onTogglePinnedVideo,
-  loopsSectionRef,
 }: VisualLoopsPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showUrlForm, setShowUrlForm] = useState(false);
@@ -114,8 +112,6 @@ export function VisualLoopsPanel({
 
   return (
     <div
-      ref={loopsSectionRef}
-      id="loops"
       className="rounded-xl border border-[var(--border)] bg-[var(--card)] p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
