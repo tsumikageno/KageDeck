@@ -18,6 +18,7 @@ import type {
   VisualizerStyle,
 } from './types/media';
 import { audioEngine, type AudioLoadingStatus } from './utils/audioEngine';
+import { useOfflineMedia } from './utils/useOfflineMedia';
 import { validateHttpUrl } from './utils/securityValidation';
 import {
   fetchGitHubRepoMedia,
@@ -151,6 +152,7 @@ const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
 };
 
 function PlayerApp() {
+  const offlineMedia = useOfflineMedia();
   const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
 
   const [savedRepos, setSavedRepos] = useState<SavedGitHubRepo[]>(() => {
@@ -2101,6 +2103,13 @@ function PlayerApp() {
               isSyncing={isSyncing}
               syncError={syncError}
               libraryRef={libraryRef}
+              offlineEntries={offlineMedia.entries}
+              offlineBusyIds={offlineMedia.busyIds}
+              offlineProgressById={offlineMedia.progressById}
+              offlineStorageBytes={offlineMedia.storageBytes}
+              offlineError={offlineMedia.error}
+              onDownloadOffline={(item) => void offlineMedia.download(item)}
+              onRemoveOffline={(item) => void offlineMedia.remove(item)}
             />
           </div>
 
@@ -2133,6 +2142,11 @@ function PlayerApp() {
               onDeleteCustomVisual={handleDeleteCustomVisual}
               pinnedVideoIds={pinnedVideoIds}
               onTogglePinnedVideo={handleTogglePinnedVideo}
+              offlineEntries={offlineMedia.entries}
+              offlineBusyIds={offlineMedia.busyIds}
+              offlineProgressById={offlineMedia.progressById}
+              onDownloadOffline={(item) => void offlineMedia.download(item)}
+              onRemoveOffline={(item) => void offlineMedia.remove(item)}
             />
           </div>
         </div>
