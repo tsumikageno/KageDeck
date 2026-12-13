@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, Film, Plus, Search, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Bookmark, Check, Download, Film, Plus, RefreshCw, Search, Sparkles, Trash2, Upload } from 'lucide-react';
 import type { VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
+import type { OfflineMediaDescriptor, OfflineMediaEntry } from '../utils/offlineMedia';
 
 interface VisualLoopsPanelProps {
   visualLoops: VideoLoopItem[];
@@ -14,6 +15,11 @@ interface VisualLoopsPanelProps {
   onDeleteCustomVisual: (id: string) => void;
   pinnedVideoIds: Set<string>;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
+  offlineEntries: OfflineMediaEntry[];
+  offlineBusyIds: ReadonlySet<string>;
+  offlineProgressById: Record<string, number | null>;
+  onDownloadOffline: (item: OfflineMediaDescriptor) => void;
+  onRemoveOffline: (item: Pick<OfflineMediaDescriptor, 'id' | 'url'>) => void;
 }
 
 function LazyVideoThumbnail({ src }: { src: string }) {
@@ -69,6 +75,11 @@ export function VisualLoopsPanel({
   onDeleteCustomVisual,
   pinnedVideoIds,
   onTogglePinnedVideo,
+  offlineEntries,
+  offlineBusyIds,
+  offlineProgressById,
+  onDownloadOffline,
+  onRemoveOffline,
 }: VisualLoopsPanelProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [showUrlForm, setShowUrlForm] = useState(false);
@@ -194,6 +205,9 @@ export function VisualLoopsPanel({
             {ambientScenes.map((scene) => {
               const isSelected = scene.id === activeVisual.id;
               const isConfigured = Boolean(scene.url);
+              const offlineEntry = offlineEntries.find((entry) => entry.url === scene.url);
+              const isOfflineBusy = offlineBusyIds.has(scene.id);
+              const progress = offlineProgressById[scene.id];
               return (
                 <div
                   key={scene.id}
@@ -257,6 +271,28 @@ export function VisualLoopsPanel({
                       </p>
                     </div>
                   </button>
+                  {isConfigured && (
+                    <button
+                      type="button"
+                      onClick={() => offlineEntry
+                        ? onRemoveOffline(offlineEntry)
+                        : onDownloadOffline({ id: scene.id, title: scene.title, url: scene.url, kind: 'scene' })}
+                      disabled={isOfflineBusy}
+                      title={offlineEntry ? 'Remove offline download' : 'Download scene for offline use'}
+                      aria-label={offlineEntry ? `Remove ${scene.title} from offline storage` : `Download ${scene.title} for offline use`}
+                      aria-pressed={Boolean(offlineEntry)}
+                      className={`absolute bottom-2 right-2 flex h-8 items-center gap-1.5 rounded-md bg-black/80 px-2 text-[10px] font-medium transition-colors disabled:opacity-50 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-white hover:text-[var(--pink)]'}`}
+                    >
+                      {isOfflineBusy ? (
+                        <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                      ) : offlineEntry ? (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <Download className="h-3.5 w-3.5" />
+                      )}
+                      <span>{isOfflineBusy && progress !== undefined ? (progress === null ? 'Saving…' : `${progress}%`) : offlineEntry ? 'Saved offline' : 'Download'}</span>
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -351,6 +387,11 @@ export function VisualLoopsPanel({
         {filteredVisualLoops.map((item) => {
           const isSelected = item.id === activeVisual.id;
           const isPinned = pinnedVideoIds.has(item.id) || (Boolean(item.url) && pinnedVideoIds.has(item.url));
+          const canDownloadOffline =
+            item.source === 'local' && item.id.startsWith('dir-vid:') && Boolean(item.url);
+          const offlineEntry = offlineEntries.find((entry) => entry.url === item.url);
+          const isOfflineBusy = offlineBusyIds.has(item.id);
+          const progress = offlineProgressById[item.id];
           const isDeviceLocal =
             item.source === 'folder' ||
             (item.source === 'local' && !item.id.startsWith('dir-vid:'));
@@ -456,6 +497,25 @@ export function VisualLoopsPanel({
                   </p>
                 </div>
               </button>
+
+              {canDownloadOffline && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (offlineEntry) onRemoveOffline(offlineEntry);
+                    else onDownloadOffline({ id: item.id, title: item.title, url: item.url, kind: 'video' });
+                  }}
+                  disabled={isOfflineBusy}
+                  title={offlineEntry ? 'Remove offline download' : 'Download for offline'}
+                  aria-label={offlineEntry ? `Remove ${item.title} from offline storage` : `Download ${item.title} for offline use`}
+                  aria-pressed={Boolean(offlineEntry)}
+                  className={`absolute bottom-1.5 right-1.5 z-10 flex h-8 items-center gap-1 rounded-md bg-black/80 px-2 text-[10px] font-medium disabled:opacity-50 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-white hover:text-[var(--pink)]'}`}
+                >
+                  {isOfflineBusy ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : offlineEntry ? <Trash2 className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                  <span>{isOfflineBusy && progress !== undefined ? (progress === null ? 'Saving…' : `${progress}%`) : offlineEntry ? 'Offline' : 'Download'}</span>
+                </button>
+              )}
 
               <button
                 type="button"
