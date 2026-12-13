@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Archive, AudioLines, ChevronDown, Film, Library, Plug, Radio, Tv, Keyboard, Menu, X } from 'lucide-react';
+import { Archive, AudioLines, ChevronDown, Library, Plug, Radio, Tv, Keyboard, Menu, X } from 'lucide-react';
 import { SourceIcon } from './SourceIcon';
 
-export type NavTarget = 'stage' | 'library' | 'loops' | 'shortcuts' | 'radio' | 'tv' | 'archive' | 'integrations';
+export type NavTarget = 'stage' | 'library' | 'shortcuts' | 'radio' | 'tv' | 'archive' | 'integrations';
 interface TopBarProps {
   onNavigate: (target: NavTarget) => void;
   activeTarget?: NavTarget | null;
@@ -16,13 +16,12 @@ const links = [
   { id: 'radio' as const, label: 'Live Radio', icon: Radio },
   { id: 'tv' as const, label: 'Live TV', icon: Tv },
   { id: 'archive' as const, label: 'Archive', icon: Archive },
-  { id: 'loops' as const, label: 'Visual Loops', icon: Film },
 ];
 export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded = false, driveReconnecting = false, onReconnectDrive }: TopBarProps) {
   const [moreOpen, setMoreOpen] = useState(false);
   const headerRef = useRef<HTMLElement | null>(null);
   const go = (target: NavTarget) => { setMoreOpen(false); onNavigate(target); };
-  const moreActive = activeTarget === 'archive' || activeTarget === 'loops' || activeTarget === 'integrations';
+  const moreActive = activeTarget === 'archive' || activeTarget === 'integrations';
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -74,7 +73,6 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
       </div>
       {moreOpen && <div className="absolute inset-x-0 top-full z-40 border-b border-[var(--border)] bg-[var(--bg)] p-3 shadow-xl md:hidden"><div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => go('archive')} aria-current={activeTarget === 'archive' ? 'page' : undefined} className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${activeTarget === 'archive' ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)]'}`}><Archive className="h-4 w-4 text-[var(--pink)]"/>Archive</button>
-        <button type="button" onClick={() => go('loops')} aria-current={activeTarget === 'loops' ? 'page' : undefined} className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${activeTarget === 'loops' ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)]'}`}><Film className="h-4 w-4 text-[var(--pink)]"/>Visual Loops</button>
         <button type="button" onClick={() => go('integrations')} aria-current={activeTarget === 'integrations' ? 'page' : undefined} className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${activeTarget === 'integrations' ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)]'}`}><Plug className="h-4 w-4 text-[var(--pink)]"/>Integrations</button>
         <button type="button" onClick={() => go('shortcuts')} className="flex items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-left text-sm cursor-pointer"><Keyboard className="h-4 w-4 text-[var(--pink)]"/>Shortcuts</button>
         <a href="https://kagenotsumi.vercel.app/" target="_blank" rel="noopener noreferrer" className="col-span-2 rounded-lg border border-[var(--border)] p-3 text-sm text-[var(--muted)]">Kage no Tsumi ↗</a>

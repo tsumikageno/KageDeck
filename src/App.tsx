@@ -313,11 +313,10 @@ function PlayerApp() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
   // Single source of truth for "you are here" in the top nav. Inline sections
-  // (stage/library/loops) update it on click; full-screen destinations overwrite
-  // it while open and revert to the stage when closed.
+  // (stage/library) update it on click; full-screen destinations overwrite it
+  // while open and revert to the stage when closed.
   const [activeTarget, setActiveTarget] = useState<NavTarget>('stage');
 
-  const loopsSectionRef = useRef<HTMLDivElement | null>(null);
   const libraryRef = useRef<HTMLDivElement | null>(null);
   const destinationRef = useRef<HTMLDivElement | null>(null);
 
@@ -1925,13 +1924,6 @@ function PlayerApp() {
       window.scrollTo({ top: 0, behavior: scrollBehavior });
       return;
     }
-    if (target === 'loops') {
-      setMobilePanel('loops');
-      window.requestAnimationFrame(() => {
-        loopsSectionRef.current?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
-      });
-      return;
-    }
     if (target === 'library') {
       setMobilePanel('queue');
       window.requestAnimationFrame(() => {
@@ -2138,7 +2130,6 @@ function PlayerApp() {
               onDeleteCustomVisual={handleDeleteCustomVisual}
               pinnedVideoIds={pinnedVideoIds}
               onTogglePinnedVideo={handleTogglePinnedVideo}
-              loopsSectionRef={loopsSectionRef}
             />
           </div>
         </div>
