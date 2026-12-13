@@ -2,7 +2,7 @@
 
 > **NO CAP. JUST CARRY.**
 
-A cozy browser-based entertainment space for music, live radio, TV, cinema, and immersive visual experiences—built for desktop, tablets, and mobile.
+A cozy, installable browser-based personal media lounge for music, live radio, TV, cinema, and immersive visual experiences—built for desktop, tablets, and mobile.
 
 ## Features
 
@@ -10,7 +10,21 @@ A cozy browser-based entertainment space for music, live radio, TV, cinema, and 
 - **Live Radio**: Built-in **PH**, **Focus / Lo-Fi**, and **Rain / Sleep** stations, plus custom `.mp3`, `.aac`, `.ogg`, `.m3u`, `.pls`, or `.m3u8` URLs.
 - **Live TV & Public-Domain Cinema**: Legal HLS **Live TV** (`Anime`, `Docs`, `Movies`, `PH`, `News`, `Music`) and searchable **Archive.org MP4** titles with Watch Mode, timeline scrubbing, and `CC` / `.srt` / `.vtt` subtitle support.
 - **Bands & Music Archive**: Search **Archive.org** (`Live Concerts`, `Electronic & Lo-Fi`, `Free Music Archive`, `Vintage Jazz`) and load sorted MP3 tracklists straight into your queue.
-- **Stage & Audio Polish**: Real-time Web Audio visualizers (`Horizon`, `Orbital`, `Grid`, `Particles`, `Clean`), color grading with beat pulse, YouTube-style auto-hiding Stage controls across Standard/Theater/Fullscreen, bass boost, shuffle/loop, favorites, and sleep timer.
+- **Stage & Audio Polish**: Real-time Web Audio visualizers (`Horizon`, `Orbital`, `Grid`, `Particles`, `Clean`), color grading with beat pulse, auto-hiding Stage controls across Standard/Theater/Fullscreen, bass boost, shuffle/loop, favorites, and sleep timer.
+- **Ambient Scenes & Visual Loops**: A dedicated visual library for atmospheric scenes and looping backgrounds.
+- **Installable PWA**: Install Nook on supported desktop and mobile browsers for an app-like experience.
+- **Offline Support**: The app shell is cached for offline reopening, and supported built-in media can be explicitly downloaded and managed from the library.
+
+## Offline Support
+
+Nook combines automatic app-shell caching with user-controlled downloads for supported built-in media.
+
+- The app shell can reopen when offline after it has been cached successfully.
+- Built-in audio tracks, visual loops, and configured Ambient Scenes can be explicitly downloaded for offline playback.
+- The Library's **Offline Downloads** manager lists saved items, shows storage usage, and lets you remove cached copies.
+- Explicitly downloaded media is protected from routine playback-cache eviction.
+
+**Offline limitations:** Offline availability depends on what has already been cached or explicitly downloaded. Google Drive, GitHub-connected media, remote URLs, radio, live TV, Archive.org browsing, and other network-backed services still require an internet connection. Device-local folder files and temporary user-uploaded blobs are not included in the built-in download manager.
 
 ## Quick Start
 
