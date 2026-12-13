@@ -1,8 +1,8 @@
-# Nook
+# NOOK
 
 > **NO CAP. JUST CARRY.**
 
-A cozy, atmospheric media nook for music, live radio, cinema, and looping visuals—built for desktop second monitors, tablets, and mobile.
+A cozy browser-based entertainment space for music, live radio, TV, cinema, and immersive visual experiences—built for desktop, tablets, and mobile.
 
 ## Features
 

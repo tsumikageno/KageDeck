@@ -800,7 +800,7 @@ function PlayerApp() {
       ? new MediaMetadata({
           title: currentTrack.title,
           artist: currentTrack.artist,
-          album: currentTrack.album || 'KageDeck',
+          album: currentTrack.album || 'Nook',
         })
       : null;
     ms.playbackState = isPlaying ? 'playing' : 'paused';

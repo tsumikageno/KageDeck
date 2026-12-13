@@ -739,8 +739,8 @@ export function GitHubModal({
                 Your media connections
               </h3>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[var(--muted)]">
-                Bring your own music and visuals into KageDeck. Choose a source below to connect it or add media.
-                Your files stay with their provider or on your device; KageDeck only loads the media you select.
+                Bring your own music and visuals into Nook. Choose a source below to connect it or add media.
+                Your files stay with their provider or on your device; Nook only loads the media you select.
               </p>
             </div>
 
@@ -765,7 +765,7 @@ export function GitHubModal({
                   </span>
                 </div>
                 <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Google Drive</h4>
-                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Use Google Picker to choose the specific media files KageDeck can access.</p>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Use Google Picker to choose the specific media files Nook can access.</p>
                 <span className="mt-4 inline-block text-xs font-semibold text-[var(--pink)]">{driveToken ? 'Choose Drive files →' : 'Connect Google Drive →'}</span>
               </button>
 
@@ -941,7 +941,7 @@ export function GitHubModal({
                   Choose Music &amp; Visual Loops from Google Drive
                 </h3>
                 <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
-                  Sign in with Google, then choose the specific audio and video files KageDeck may access. Your entire Drive is never scanned.
+                  Sign in with Google, then choose the specific audio and video files Nook may access. Your entire Drive is never scanned.
                 </p>
 
                 <button
@@ -991,7 +991,7 @@ export function GitHubModal({
                     Reconnect Google Drive
                   </h3>
                   <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
-                    For security, KageDeck keeps your Drive access token in memory only. Reconnect to open Google Picker or stream Drive files.
+                    For security, Nook keeps your Drive access token in memory only. Reconnect to open Google Picker or stream Drive files.
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                     <button
@@ -1042,10 +1042,10 @@ export function GitHubModal({
                 <div className="flex flex-col items-center rounded-xl border border-[var(--border)] bg-[var(--bg)] px-5 py-8 text-center">
                   <SourceIcon source="gdrive" className="mb-3 h-8 w-8" />
                   <h3 className="text-sm font-semibold text-[var(--text)]">
-                    Select files to add to KageDeck
+                    Select files to add to Nook
                   </h3>
                   <p className="mt-1 max-w-md text-xs text-[var(--muted)]">
-                    Google Picker opens your Drive. Select one or more audio tracks, videos, or GIFs. Only selected files are shared with KageDeck.
+                    Google Picker opens your Drive. Select one or more audio tracks, videos, or GIFs. Only selected files are shared with Nook.
                   </p>
                   <button
                     type="button"

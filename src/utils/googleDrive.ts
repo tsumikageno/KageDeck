@@ -440,7 +440,7 @@ function loadGooglePickerApi(): Promise<void> {
 }
 
 /**
- * Opens Google Picker so users explicitly grant KageDeck access to selected media.
+ * Opens Google Picker so users explicitly grant Nook access to selected media.
  * The drive.file scope does not grant blanket access to the user's Drive.
  */
 export async function pickDriveMedia(accessToken: string): Promise<DriveBrowseResult> {
