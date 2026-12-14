@@ -12,10 +12,10 @@ Phase 2 — Integrations performance
 - Preserve modal behavior and focus management.
 
 Phase 3 — Visual consistency
-- Standardize button sizes and radii.
-- Unify status badges.
-- Consolidate typography scale.
-- Preserve Nook's existing colors and identity.
+- [x] Standardize button sizes and radii.
+- [x] Unify status badges.
+- [x] Consolidate typography scale.
+- [x] Preserve Nook's existing colors and identity.
 
 Phase 4 — Management UX
 - Simplify LibraryPanel.

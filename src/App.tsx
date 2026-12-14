@@ -2229,7 +2229,7 @@ function PlayerApp() {
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
       />
-      <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-5 text-[10px] tracking-[0.14em] text-[var(--faint)] sm:px-6">
+      <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-5 nook-type-caption tracking-[0.14em] text-[var(--faint)] sm:px-6">
         <span>NOOK · NO CAP. JUST CARRY.</span>
         <nav aria-label="Legal" className="flex items-center gap-5">
           <a href="/privacy" className="transition hover:text-[var(--pink)]">PRIVACY</a>

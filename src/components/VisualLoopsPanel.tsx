@@ -253,7 +253,7 @@ export function VisualLoopsPanel({
                         </span>
                       )}
                       {!isConfigured && (
-                        <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono text-[10px] text-[var(--muted)]">
+                        <span className="absolute left-1.5 top-1.5 rounded bg-black/75 px-1.5 py-0.5 font-mono nook-type-caption text-[var(--muted)]">
                           Media pending
                         </span>
                       )}
@@ -266,7 +266,7 @@ export function VisualLoopsPanel({
                       >
                         {scene.title}
                       </p>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--muted)]">
+                      <p className="mt-0.5 line-clamp-2 nook-type-label leading-snug text-[var(--muted)]">
                         {scene.description}
                       </p>
                     </div>
@@ -281,7 +281,7 @@ export function VisualLoopsPanel({
                       title={offlineEntry ? 'Remove offline download' : 'Download scene for offline use'}
                       aria-label={offlineEntry ? `Remove ${scene.title} from offline storage` : `Download ${scene.title} for offline use`}
                       aria-pressed={Boolean(offlineEntry)}
-                      className={`absolute bottom-2 right-2 flex h-8 items-center gap-1.5 rounded-md bg-black/80 px-2 text-[10px] font-medium transition-colors disabled:opacity-50 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-white hover:text-[var(--pink)]'}`}
+                      className={`absolute bottom-2 right-2 flex h-8 items-center gap-1.5 rounded-md bg-black/80 px-2 nook-type-caption font-medium transition-colors disabled:opacity-50 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-white hover:text-[var(--pink)]'}`}
                     >
                       {isOfflineBusy ? (
                         <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -425,7 +425,7 @@ export function VisualLoopsPanel({
                         cloudProvider={item.cloudProvider}
                         className="h-6 w-6"
                       />
-                      <span className="font-mono text-[10px] text-[var(--muted)]">
+                      <span className="font-mono nook-type-caption text-[var(--muted)]">
                         {item.format}
                       </span>
                     </div>
@@ -445,7 +445,7 @@ export function VisualLoopsPanel({
                         cloudProvider={item.cloudProvider}
                         className="h-6 w-6 text-[var(--pink)]"
                       />
-                      <span className="font-mono text-[10px] font-semibold tracking-wider text-[var(--rose)]">
+                      <span className="font-mono nook-type-caption font-semibold tracking-wider text-[var(--rose)]">
                         {item.format || 'LIVE TV'}
                       </span>
                     </div>
@@ -472,7 +472,7 @@ export function VisualLoopsPanel({
                   >
                     {item.title}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1.5 truncate font-mono text-[11px] text-[var(--muted)]">
+                  <p className="mt-0.5 flex items-center gap-1.5 truncate font-mono nook-type-label text-[var(--muted)]">
                     <SourceIcon
                       source={item.source}
                       cloudProvider={item.cloudProvider}
@@ -488,7 +488,7 @@ export function VisualLoopsPanel({
                         <span aria-hidden="true">·</span>
                         <span
                           title="Stored on this device only"
-                          className="shrink-0 text-[10px] text-[var(--rose)]/90"
+                          className="shrink-0 nook-type-caption text-[var(--rose)]/90"
                         >
                           Device-local
                         </span>
@@ -510,7 +510,7 @@ export function VisualLoopsPanel({
                   title={offlineEntry ? 'Remove offline download' : 'Download for offline'}
                   aria-label={offlineEntry ? `Remove ${item.title} from offline storage` : `Download ${item.title} for offline use`}
                   aria-pressed={Boolean(offlineEntry)}
-                  className={`absolute bottom-1.5 right-1.5 z-10 flex h-8 items-center gap-1 rounded-md bg-black/80 px-2 text-[10px] font-medium disabled:opacity-50 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-white hover:text-[var(--pink)]'}`}
+                  className={`absolute bottom-1.5 right-1.5 z-10 flex h-8 items-center gap-1 rounded-md bg-black/80 px-2 nook-type-caption font-medium disabled:opacity-50 cursor-pointer ${offlineEntry ? 'text-[var(--pink)] hover:text-red-300' : 'text-white hover:text-[var(--pink)]'}`}
                 >
                   {isOfflineBusy ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : offlineEntry ? <Trash2 className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
                   <span>{isOfflineBusy && progress !== undefined ? (progress === null ? 'Saving…' : `${progress}%`) : offlineEntry ? 'Offline' : 'Download'}</span>

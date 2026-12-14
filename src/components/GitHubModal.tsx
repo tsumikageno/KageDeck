@@ -213,8 +213,8 @@ export function GitHubModal({
   const renderStreamStatus = (id: string) => {
     const status = streamStatuses[id] || 'unknown';
     const label = status === 'checking' ? 'Checking' : status === 'online' ? 'Online' : status === 'unavailable' ? 'Unavailable' : 'Not checked';
-    const tone = status === 'online' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : status === 'unavailable' ? 'border-red-500/40 bg-red-500/10 text-red-300' : status === 'checking' ? 'border-amber-500/40 bg-amber-500/10 text-amber-200' : 'border-[var(--border)] text-[var(--muted)]';
-    return <span title={status === 'unavailable' ? 'The stream did not start. It may be offline or block browser playback.' : status === 'online' ? 'The stream started successfully.' : 'Check this stream to test availability.'} className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${tone}`}>{label}</span>;
+    const tone = status === 'online' ? 'nook-status-online' : status === 'unavailable' ? 'nook-status-unavailable' : status === 'checking' ? 'nook-status-warning' : 'nook-status-unknown';
+    return <span title={status === 'unavailable' ? 'The stream did not start. It may be offline or block browser playback.' : status === 'online' ? 'The stream started successfully.' : 'Check this stream to test availability.'} className={`nook-status-badge ${tone} uppercase tracking-wide`}>{label}</span>;
   };
 
   // Cloud storage (Dropbox / R2 / S3) state
@@ -690,7 +690,7 @@ export function GitHubModal({
           >
             {visibleTabGroups.map((group) => (
               <div key={group.heading}>
-                <p className="px-2 text-[10px] font-semibold tracking-[0.12em] uppercase text-[var(--muted)]/80">
+                <p className="px-2 nook-type-caption font-semibold tracking-[0.12em] uppercase text-[var(--muted)]/80">
                   {group.heading}
                 </p>
                 <div className="mt-1.5 space-y-1">
@@ -760,7 +760,7 @@ export function GitHubModal({
               <button type="button" onClick={() => setActiveTab('github')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
                 <div className="flex items-center justify-between gap-3">
                   <SourceIcon source="github" className="h-5 w-5" />
-                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">
+                  <span className="nook-status-badge nook-status-unknown">
                     {savedRepos.length > 0 ? `${savedRepos.length} saved` : 'Not connected'}
                   </span>
                 </div>
@@ -772,7 +772,7 @@ export function GitHubModal({
               <button type="button" onClick={() => setActiveTab('gdrive')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
                 <div className="flex items-center justify-between gap-3">
                   <SourceIcon source="gdrive" className="h-5 w-5" />
-                  <span className={`rounded-full border px-2 py-1 text-[10px] ${driveToken ? 'border-emerald-500/40 text-emerald-300' : 'border-[var(--border)] text-[var(--muted)]'}`}>
+                  <span className={`nook-status-badge ${driveToken ? 'nook-status-online' : driveUser ? 'nook-status-warning' : 'nook-status-unknown'}`}>
                     {driveToken ? 'Connected' : driveUser ? 'Reconnect needed' : 'Not connected'}
                   </span>
                 </div>
@@ -784,7 +784,7 @@ export function GitHubModal({
               <button type="button" onClick={() => setActiveTab('folder')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
                 <div className="flex items-center justify-between gap-3">
                   <SourceIcon source="folder" className="h-5 w-5" />
-                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">On this device</span>
+                  <span className="nook-status-badge nook-status-unknown">On this device</span>
                 </div>
                 <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Local folders</h4>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Select a folder and load supported media directly in your browser—no upload.</p>
@@ -794,7 +794,7 @@ export function GitHubModal({
               <button type="button" onClick={() => setActiveTab('cloud')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
                 <div className="flex items-center justify-between gap-3">
                   <span className="inline-flex items-center gap-2"><SourceIcon source="cloud" className="h-5 w-5" /></span>
-                  <span className="rounded-full border border-[var(--border)] px-2 py-1 text-[10px] text-[var(--muted)]">Any public host</span>
+                  <span className="nook-status-badge nook-status-unknown">Any public host</span>
                 </div>
                 <h4 className="mt-4 text-sm font-semibold text-[var(--text)]">Public Media URLs</h4>
                 <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">Play supported media from public links across the internet—not just one storage provider.</p>
@@ -805,7 +805,7 @@ export function GitHubModal({
 
             <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)]/70 px-4 py-3">
               <p className="text-xs font-medium text-[var(--text)]">Privacy by design</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-[var(--muted)]">
+              <p className="mt-1 nook-type-label leading-relaxed text-[var(--muted)]">
                 Google Drive uses the limited file-selection permission. Its access token stays in memory and may need reconnecting after a reload. Local folders are read in your browser; cloud links must be publicly accessible or shared for playback.
               </p>
             </div>
@@ -911,7 +911,7 @@ export function GitHubModal({
                             {repo.owner}/{repo.repo}
                             {repo.folder ? `/${repo.folder}` : ''}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--muted)] tabular-nums">
+                          <p className="mt-0.5 nook-type-label text-[var(--muted)] tabular-nums">
                             {repo.branch} · {repo.trackCount} tracks · {repo.videoCount} videos
                           </p>
                         </div>
@@ -982,7 +982,7 @@ export function GitHubModal({
                       <p className="truncate text-xs font-medium text-[var(--text)]">
                         {driveUser.displayName || driveUser.email || 'Google Account Connected'}
                       </p>
-                      <p className="text-[11px] text-[var(--muted)]">
+                      <p className="nook-type-label text-[var(--muted)]">
                         Session paused after reload · memory-only Drive token
                       </p>
                     </div>
@@ -1036,7 +1036,7 @@ export function GitHubModal({
                       <p className="truncate text-xs font-medium text-[var(--text)]">
                         {driveUser?.displayName || driveUser?.email || 'Google Drive Connected'}
                       </p>
-                      <p className="text-[11px] text-[var(--muted)]">
+                      <p className="nook-type-label text-[var(--muted)]">
                         Limited access · files you choose only
                       </p>
                     </div>
@@ -1079,7 +1079,7 @@ export function GitHubModal({
                         <button
                           type="button"
                           onClick={() => void handleGoogleLoginClick({ forceConsent: true })}
-                          className="rounded-md bg-[var(--pink)] px-2.5 py-1 text-[11px] font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
+                          className="rounded-md bg-[var(--pink)] px-2.5 py-1 nook-type-label font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
                         >
                           Re-authorize Google Drive
                         </button>
@@ -1089,7 +1089,7 @@ export function GitHubModal({
                           href={driveActivationUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-md border border-red-300/40 bg-black/40 px-2.5 py-1 text-[11px] font-medium text-white hover:border-white"
+                          className="rounded-md border border-red-300/40 bg-black/40 px-2.5 py-1 nook-type-label font-medium text-white hover:border-white"
                         >
                           Enable Drive API in Google Cloud
                         </a>
@@ -1159,11 +1159,11 @@ export function GitHubModal({
                   <h3 id="radio-stations-heading" className="text-sm font-semibold text-[var(--text)]">
                     Find your frequency
                   </h3>
-                  <p className="mt-1 text-[11px] text-[var(--muted)]">
+                  <p className="mt-1 nook-type-label text-[var(--muted)]">
                     {PRESET_RADIO_STATIONS.length} stations · curated sounds from home and around the world
                   </p>
                 </div>
-                <span className="text-[10px] tracking-[0.12em] text-[var(--faint)] uppercase">
+                <span className="nook-type-caption tracking-[0.12em] text-[var(--faint)] uppercase">
                   Live radio directory
                 </span>
               </div>
@@ -1194,7 +1194,7 @@ export function GitHubModal({
                       type="button"
                       aria-pressed={active}
                       onClick={() => setRadioRegionFilter(opt.id)}
-                      className={`rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                      className={`rounded-full border px-3 py-1.5 nook-type-label font-medium transition-colors cursor-pointer ${
                         active
                           ? 'border-[var(--rose)]/70 bg-[var(--pink)] text-black'
                           : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -1210,7 +1210,7 @@ export function GitHubModal({
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-semibold text-[var(--text)]">Featured frequencies</h4>
-                    <span className="text-[10px] text-[var(--muted)]">A little something to start with</span>
+                    <span className="nook-type-caption text-[var(--muted)]">A little something to start with</span>
                   </div>
                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                     {featuredRadioStations.map((station) => (
@@ -1221,11 +1221,11 @@ export function GitHubModal({
                           </span>
                           <div className="min-w-0">
                             <div className="flex items-center gap-2"> <p className="truncate text-xs font-semibold text-[var(--text)]">{station.title}</p>{renderStreamStatus(station.id)}</div>
-                            <p className="mt-1 line-clamp-2 text-[11px] text-[var(--muted)]">{station.genre}</p>
+                            <p className="mt-1 line-clamp-2 nook-type-label text-[var(--muted)]">{station.genre}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => void checkStreamStatus(station.id, station.url, 'audio')} disabled={streamStatuses[station.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-2 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[station.id] === 'checking' ? 'Checking…' : 'Check'}</button>
+                          <button type="button" onClick={() => void checkStreamStatus(station.id, station.url, 'audio')} disabled={streamStatuses[station.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-2 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[station.id] === 'checking' ? 'Checking…' : 'Check'}</button>
                           <button
                             type="button"
                             onClick={() => onToggleRadioFavorite(station)}
@@ -1263,7 +1263,7 @@ export function GitHubModal({
                   <h4 className="text-xs font-semibold text-[var(--text)]">
                     {radioRegionFilter === 'all' && !normalizedRadioSearch ? 'More stations' : 'Stations'}
                   </h4>
-                  <span className="text-[10px] tabular-nums text-[var(--muted)]">
+                  <span className="nook-type-caption tabular-nums text-[var(--muted)]">
                     {visibleRadioStations.length} {visibleRadioStations.length === 1 ? 'station' : 'stations'}
                   </span>
                 </div>
@@ -1274,11 +1274,11 @@ export function GitHubModal({
                         <Radio className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{station.title}</p>{renderStreamStatus(station.id)}</div>
-                          <p className="truncate text-[11px] text-[var(--muted)]">{station.genre} · {station.format}</p>
+                          <p className="truncate nook-type-label text-[var(--muted)]">{station.genre} · {station.format}</p>
                         </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
-                        <button type="button" onClick={() => void checkStreamStatus(station.id, station.url, 'audio')} disabled={streamStatuses[station.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[station.id] === 'checking' ? '…' : 'Check'}</button>
+                        <button type="button" onClick={() => void checkStreamStatus(station.id, station.url, 'audio')} disabled={streamStatuses[station.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[station.id] === 'checking' ? '…' : 'Check'}</button>
                         <button
                           type="button"
                           onClick={() => onToggleRadioFavorite(station)}
@@ -1310,7 +1310,7 @@ export function GitHubModal({
                     <div className="px-4 py-8 text-center">
                       <Radio className="mx-auto h-5 w-5 text-[var(--muted)]" />
                       <p className="mt-2 text-xs font-medium text-[var(--text)]">No stations found</p>
-                      <p className="mt-1 text-[11px] text-[var(--muted)]">{radioRegionFilter === 'favorites' && favoriteRadioCount === 0 ? 'Save stations with the heart button and they will appear here.' : 'Try another search or switch to a different category.'}</p>
+                      <p className="mt-1 nook-type-label text-[var(--muted)]">{radioRegionFilter === 'favorites' && favoriteRadioCount === 0 ? 'Save stations with the heart button and they will appear here.' : 'Try another search or switch to a different category.'}</p>
                       <button
                         type="button"
                         onClick={() => { setRadioSearch(''); setRadioRegionFilter('all'); }}
@@ -1525,7 +1525,7 @@ export function GitHubModal({
                 <span className="text-xs font-medium text-[var(--text)]">
                   Select local audio, video, or GIF files to add
                 </span>
-                <span className="mt-1 text-[11px] text-[var(--muted)]">
+                <span className="mt-1 nook-type-label text-[var(--muted)]">
                   MP3, WAV, OGG, FLAC, M4A, MP4, WebM, and animated GIF supported directly in browser
                 </span>
                 <input

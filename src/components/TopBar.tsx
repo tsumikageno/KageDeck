@@ -48,7 +48,7 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-3 py-2.5 sm:px-5 sm:py-3">
         <a href="#stage" onClick={e => { e.preventDefault(); go('stage'); }} className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap">
           <span className="text-2xl leading-none text-[var(--pink)]">影</span>
-          <span className="leading-tight"><span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">NOOK</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[var(--muted)]">NO CAP. JUST CARRY.</span></span>
+          <span className="leading-tight"><span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">NOOK</span><span className="block nook-type-caption uppercase tracking-[0.2em] text-[var(--muted)]">NO CAP. JUST CARRY.</span></span>
         </a>
         <nav aria-label="Primary navigation" className="hidden items-center gap-4 nook-type-label font-medium tracking-wide text-[var(--muted)] xl:flex 2xl:gap-5">
           {links.map(({id,label}) => {
@@ -82,9 +82,9 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 pt-1.5">
         {[{id:'stage' as const,label:'Stage',icon:AudioLines},{id:'library' as const,label:'Library',icon:Library},{id:'radio' as const,label:'Radio',icon:Radio},{id:'tv' as const,label:'Live TV',icon:Tv}].map(({id,label,icon:Icon}) => {
           const isActive = activeTarget === id;
-          return <button key={id} type="button" onClick={() => go(id)} aria-current={isActive ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 nook-type-caption font-medium cursor-pointer ${isActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><Icon className="h-[18px] w-[18px]"/>{label}</button>;
+          return <button key={id} type="button" onClick={() => go(id)} aria-current={isActive ? 'page' : undefined} className={`flex nook-control-touch flex-col items-center justify-center gap-0.5 rounded-lg px-1 nook-type-caption font-medium cursor-pointer ${isActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><Icon className="h-[18px] w-[18px]"/>{label}</button>;
         })}
-        <button type="button" onClick={() => setMoreOpen(v => !v)} aria-expanded={moreOpen} aria-current={moreActive ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 nook-type-caption font-medium cursor-pointer ${moreActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><ChevronDown className="h-[18px] w-[18px]"/>More</button>
+        <button type="button" onClick={() => setMoreOpen(v => !v)} aria-expanded={moreOpen} aria-current={moreActive ? 'page' : undefined} className={`flex nook-control-touch flex-col items-center justify-center gap-0.5 rounded-lg px-1 nook-type-caption font-medium cursor-pointer ${moreActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><ChevronDown className="h-[18px] w-[18px]"/>More</button>
       </div>
     </nav>
   </>;

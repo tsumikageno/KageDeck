@@ -42,7 +42,7 @@ export class AppErrorBoundary extends Component<
         className="flex min-h-screen items-center justify-center bg-black px-6 py-12 text-[#f4f1ef]"
       >
         <section className="w-full max-w-xl rounded-2xl border border-white/10 bg-[#0a0a0b] p-8 shadow-2xl sm:p-10">
-          <p className="font-mono text-[10px] uppercase tracking-[0.3em] text-[#f2c6d4]">
+          <p className="font-mono nook-type-caption uppercase tracking-[0.3em] text-[#f2c6d4]">
             NOOK · RECOVERY MODE
           </p>
           <h1 className="mt-5 font-display text-4xl font-light sm:text-5xl">
@@ -77,7 +77,7 @@ export class AppErrorBoundary extends Component<
               Reload app
             </button>
           </div>
-          <p className="mt-8 font-mono text-[10px] tracking-[0.18em] text-[#6f6b69]">
+          <p className="mt-8 font-mono nook-type-caption tracking-[0.18em] text-[#6f6b69]">
             NO CAP. JUST CARRY.
           </p>
         </section>

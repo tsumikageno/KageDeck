@@ -1190,7 +1190,7 @@ export function StagePanel({
               aria-live="polite"
               className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-black/20 backdrop-blur-[2px]"
             >
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3.5 py-2 text-[11px] font-medium tracking-wide text-white/85 shadow-lg backdrop-blur-md">
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/65 px-3.5 py-2 nook-type-label font-medium tracking-wide text-white/85 shadow-lg backdrop-blur-md">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--pink)]" />
                 <span>{activeVisual.isLiveStream ? 'Tuning in' : 'Loading visual'}</span>
               </div>
@@ -1199,7 +1199,7 @@ export function StagePanel({
 
           {videoPaused && isWatchMode && !showVisualLoading && !videoError && (
             <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-2 text-[10px] font-semibold tracking-[0.16em] text-white/80 shadow-lg backdrop-blur-md">
+              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-black/60 px-3.5 py-2 nook-type-caption font-semibold tracking-[0.16em] text-white/80 shadow-lg backdrop-blur-md">
                 <Pause className="h-3 w-3" />
                 <span>PAUSED</span>
               </div>
@@ -1384,7 +1384,7 @@ export function StagePanel({
                           {videoMuted ? <VolumeX className="h-4 w-4 text-[var(--muted)]" /> : <Volume2 className="h-4 w-4 text-[var(--pink)]" />}
                           {videoMuted ? 'Enable video sound' : 'Mute video sound'}
                         </span>
-                        <span className="text-[10px] text-[var(--muted)]">{videoMuted ? 'OFF' : 'ON'}</span>
+                        <span className="nook-type-caption text-[var(--muted)]">{videoMuted ? 'OFF' : 'ON'}</span>
                       </button>
                       <div className="mt-3 flex items-center gap-2">
                         <VolumeX className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
@@ -1400,7 +1400,7 @@ export function StagePanel({
                         />
                         <Volume2 className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
                       </div>
-                      <p className="mt-2 text-[10px] leading-relaxed text-[var(--muted)]">
+                      <p className="mt-2 nook-type-caption leading-relaxed text-[var(--muted)]">
                         Enabling video audio pauses background music.
                       </p>
                     </div>
@@ -1477,7 +1477,7 @@ export function StagePanel({
             videoDuration > 0 && (
               <div
                 onClick={(e) => e.stopPropagation()}
-                className="flex items-center gap-2.5 text-[11px] font-mono tabular-nums text-[var(--text)]/90"
+                className="flex items-center gap-2.5 nook-type-label font-mono tabular-nums text-[var(--text)]/90"
               >
                 <span className="w-11 text-right text-[var(--muted)]">
                   {formatVideoTime(videoCurrentTime)}
@@ -1556,9 +1556,13 @@ export function StagePanel({
                         <span aria-hidden="true" className="text-[var(--muted)]">
                           ·
                         </span>
-                        <span className="font-mono text-[11px] text-[var(--rose)]">
-                          {activeVisual.isLiveStream ? 'LIVE' : activeVisual.format}
-                        </span>
+                        {activeVisual.isLiveStream ? (
+                          <span className="nook-status-badge nook-status-live font-mono">LIVE</span>
+                        ) : (
+                          <span className="font-mono nook-type-label text-[var(--rose)]">
+                            {activeVisual.format}
+                          </span>
+                        )}
                       </>
                     ) : (
                       <>
@@ -1583,7 +1587,7 @@ export function StagePanel({
                             <span aria-hidden="true" className="hidden text-[var(--muted)] sm:inline">
                               ·
                             </span>
-                            <span className="font-mono text-[11px] text-[var(--rose)]">
+                            <span className="font-mono nook-type-label text-[var(--rose)]">
                               {currentTrack.format}
                             </span>
                           </>
@@ -1606,7 +1610,7 @@ export function StagePanel({
           >
             {!isWatchMode && (
               <div className={`flex min-w-0 items-center gap-1.5 overflow-x-auto ${activeVisual.kind === "video" ? "basis-full sm:basis-auto sm:flex-1" : "flex-1"}`}>
-                <span className="mr-1 shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
+                <span className="mr-1 shrink-0 nook-type-micro font-semibold uppercase tracking-[0.16em] text-[var(--muted)]">
                   Visualizer
                 </span>
                 <div className="ml-auto flex shrink-0 items-center gap-1.5">
@@ -1662,7 +1666,7 @@ export function StagePanel({
                             : 'Load SRT or VTT subtitle file'
                         }
                         aria-pressed={Boolean((hasBuiltInCaptions || customSubtitle) && captionsEnabled)}
-                        className={`flex min-h-9 items-center gap-1 px-2.5 py-1.5 font-mono text-[11px] font-semibold transition-colors cursor-pointer ${
+                        className={`flex min-h-9 items-center gap-1 px-2.5 py-1.5 font-mono nook-type-label font-semibold transition-colors cursor-pointer ${
                           (hasBuiltInCaptions || customSubtitle) && captionsEnabled
                             ? 'text-[var(--pink)]'
                             : 'text-[var(--muted)] hover:text-[var(--text)]'
@@ -1676,7 +1680,7 @@ export function StagePanel({
                         onClick={() => subtitleInputRef.current?.click()}
                         aria-label="Load SRT or VTT subtitle file"
                         title="Load .SRT or .VTT subtitle file"
-                        className="min-h-9 border-l border-[var(--border)] px-2 py-1.5 font-mono text-[10px] text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer"
+                        className="min-h-9 border-l border-[var(--border)] px-2 py-1.5 font-mono nook-type-caption text-[var(--muted)] hover:text-[var(--pink)] cursor-pointer"
                       >
                         +.SRT
                       </button>
@@ -1754,7 +1758,7 @@ export function StagePanel({
                   >
                     Stage Settings
                   </h3>
-                  <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                  <p className="mt-0.5 nook-type-label text-[var(--muted)]">
                     Visualizers, color grading, framing &amp; stream preferences
                   </p>
                 </div>
@@ -1774,7 +1778,7 @@ export function StagePanel({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[var(--text)]">Visualizer</span>
                     {isWatchMode ? (
-                      <span className="text-[11px] text-[var(--muted)]">
+                      <span className="nook-type-label text-[var(--muted)]">
                         Auto-paused in Watch Mode
                       </span>
                     ) : (
@@ -1782,7 +1786,7 @@ export function StagePanel({
                         type="button"
                         onClick={onToggleLowPowerFps}
                         aria-pressed={lowPowerFps}
-                        className={`rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+                        className={`rounded-md border px-2.5 py-1 font-mono nook-type-label transition-colors whitespace-nowrap cursor-pointer ${
                           lowPowerFps
                             ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                             : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -1813,7 +1817,7 @@ export function StagePanel({
 
                   {visualizerStyle !== 'off' && (
                     <div className="space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between text-[11px]">
+                      <div className="flex items-center justify-between nook-type-label">
                         <span className="text-[var(--muted)]">Overlay Opacity</span>
                         <span className="font-mono tabular-nums text-[var(--pink)]">
                           {Math.round(visualizerOpacity * 100)}%
@@ -1844,7 +1848,7 @@ export function StagePanel({
                       onClick={onToggleFilterPulse}
                       disabled={colorFilter === 'raw'}
                       aria-pressed={filterPulse && colorFilter !== 'raw'}
-                      className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
+                      className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 nook-type-label font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-40 ${
                         filterPulse && colorFilter !== 'raw'
                           ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                           : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -1877,7 +1881,7 @@ export function StagePanel({
                   </div>
 
                   <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-[11px]">
+                    <div className="flex items-center justify-between nook-type-label">
                       <span className="text-[var(--muted)]">Filter Strength</span>
                       <span className="font-mono tabular-nums text-[var(--pink)]">
                         {colorFilter === 'raw' ? 'Off' : `${Math.round(clampedIntensity * 100)}%`}
@@ -1935,7 +1939,7 @@ export function StagePanel({
                   {(activeVisual.kind === 'video' || activeVisual.kind === 'gif') &&
                     !activeVisual.isLiveStream && (
                       <div className="space-y-2 pt-1">
-                        <span className="block text-[11px] text-[var(--muted)]">
+                        <span className="block nook-type-label text-[var(--muted)]">
                           Playback Speed
                         </span>
                         <div className="grid grid-cols-4 gap-1.5">

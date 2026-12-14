@@ -143,7 +143,7 @@ export default function ArchiveDiscoveryTabs({
                   <span>Archive Discoveries</span>
                 </button>
               </div>}
-              <span className="text-[11px] text-[var(--muted)]">
+              <span className="nook-type-label text-[var(--muted)]">
                 Auto-pauses music &amp; plays on Stage
               </span>
             </div>
@@ -154,7 +154,7 @@ export default function ArchiveDiscoveryTabs({
                   <h3 className="text-xs font-semibold text-[var(--text)]">
                     Free Live Television (HLS)
                   </h3>
-                  <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 text-[11px]">
+                  <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--bg)] p-0.5 nook-type-label">
                     {(
                       [
                         { id: 'all', label: 'All' },
@@ -196,11 +196,11 @@ export default function ArchiveDiscoveryTabs({
                         <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{renderStreamStatus(ch.id)}</div>
-                          <p className="truncate text-[11px] text-[var(--muted)]">{ch.genre} · {ch.format}</p>
+                          <p className="truncate nook-type-label text-[var(--muted)]">{ch.genre} · {ch.format}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                      <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video')} disabled={streamStatuses[ch.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 text-[10px] text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
+                      <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video')} disabled={streamStatuses[ch.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
                       <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
                       <button
                         type="button"
@@ -310,7 +310,7 @@ export default function ArchiveDiscoveryTabs({
                         setArchiveCategory(cat.id);
                         void runArchiveSearch(archiveQuery, cat.id);
                       }}
-                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                      className={`rounded-md border px-2.5 py-1 nook-type-label font-medium transition-colors cursor-pointer ${
                         archiveCategory === cat.id
                           ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                           : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -356,7 +356,7 @@ export default function ArchiveDiscoveryTabs({
                               <p className="truncate text-xs font-medium text-[var(--text)]">
                                 {movie.title}
                               </p>
-                              <p className="mt-0.5 text-[11px] text-[var(--muted)]">
+                              <p className="mt-0.5 nook-type-label text-[var(--muted)]">
                                 {movie.year ? `${movie.year} · ` : ''}
                                 Video
                                 {movie.downloads
@@ -364,7 +364,7 @@ export default function ArchiveDiscoveryTabs({
                                   : ''}
                               </p>
                               {movie.description && (
-                                <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--muted)]/80">
+                                <p className="mt-0.5 line-clamp-1 nook-type-label text-[var(--muted)]/80">
                                   {movie.description}
                                 </p>
                               )}
@@ -399,7 +399,7 @@ export default function ArchiveDiscoveryTabs({
               <p className="text-xs text-[var(--muted)]">
                 Discover live concerts, independent albums, and music collections.
               </p>
-              <span className="text-[11px] text-[var(--muted)]">
+              <span className="nook-type-label text-[var(--muted)]">
                 WebAudio EQ &amp; Visualizers supported
               </span>
             </div>
@@ -447,7 +447,7 @@ export default function ArchiveDiscoveryTabs({
                     setMusicCategory(cat.id);
                     void runMusicSearch(musicQuery, cat.id);
                   }}
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer ${
+                  className={`rounded-md border px-2.5 py-1 nook-type-label font-medium transition-colors cursor-pointer ${
                     musicCategory === cat.id
                       ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                       : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -493,10 +493,10 @@ export default function ArchiveDiscoveryTabs({
                           <p className="truncate text-xs font-medium text-[var(--text)]">
                             {album.title}
                           </p>
-                          <p className="mt-0.5 truncate text-[11px] text-[var(--pink)]/90">
+                          <p className="mt-0.5 truncate nook-type-label text-[var(--pink)]/90">
                             {album.artist}
                           </p>
-                          <p className="mt-0.5 text-[11px] text-[var(--muted)] tabular-nums">
+                          <p className="mt-0.5 nook-type-label text-[var(--muted)] tabular-nums">
                             {album.year ? `${album.year} · ` : ''}
                             Audio
                             {album.downloads
