@@ -15,6 +15,15 @@
   --pink-soft: rgba(242, 198, 212, 0.28);
   --rose: #f2c6d4;
   --line: rgba(255, 255, 255, 0.12);
+  /* Shared control geometry and type scale */
+  --control-radius: 0.5rem;
+  --control-height-compact: 2rem;
+  --control-height: 2.25rem;
+  --control-height-primary: 2.5rem;
+  --type-caption: 0.625rem;
+  --type-label: 0.6875rem;
+  --type-body: 0.8125rem;
+  --type-ui: 0.875rem;
 }
 
 @theme {
@@ -51,6 +60,79 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Shared Nook controls: preserve bespoke Stage controls unless explicitly adopted. */
+.nook-control {
+  display: inline-flex;
+  min-height: var(--control-height);
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--control-radius);
+  font-size: var(--type-label);
+  font-weight: 500;
+  line-height: 1;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.nook-control-compact {
+  min-height: var(--control-height-compact);
+}
+
+.nook-control-icon {
+  width: var(--control-height);
+  height: var(--control-height);
+  min-height: var(--control-height);
+  border-radius: var(--control-radius);
+}
+
+.nook-control-icon-compact {
+  width: var(--control-height-compact);
+  height: var(--control-height-compact);
+  min-height: var(--control-height-compact);
+  border-radius: var(--control-radius);
+}
+
+.nook-control-primary {
+  width: var(--control-height-primary);
+  height: var(--control-height-primary);
+  min-height: var(--control-height-primary);
+  border-radius: 9999px;
+}
+
+.nook-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  padding: 0.25rem 0.625rem;
+  font-size: var(--type-caption);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.nook-status-offline,
+.nook-status-live {
+  border-color: rgba(242, 198, 212, 0.28);
+  background: rgba(242, 198, 212, 0.08);
+  color: var(--pink);
+}
+
+.nook-type-caption {
+  font-size: var(--type-caption);
+  line-height: 1.4;
+}
+
+.nook-type-label {
+  font-size: var(--type-label);
+  line-height: 1.4;
+}
+
+.nook-type-body {
+  font-size: var(--type-body);
+  line-height: 1.5;
 }
 
 /* Custom subtle dark scrollbar */
