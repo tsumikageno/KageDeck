@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, X } from 'lucide-react';
+import Hls from 'hls.js';
 import type { QuickPreviewMedia } from '../types/media';
 
 interface QuickPreviewDockProps {
@@ -18,6 +19,18 @@ function mediaTitle(media: QuickPreviewMedia): string {
   return media.kind === 'audio' ? media.track.title : media.item.title;
 }
 
+function hlsMediaUrl(media: QuickPreviewMedia): string | null {
+  const isHls = (format: string, url: string) =>
+    format.toLowerCase().includes('hls') || /\.m3u8(?:$|[?#])/i.test(url);
+
+  if (media.kind === 'audio') {
+    return isHls(media.track.format, media.track.url) ? media.track.url : null;
+  }
+  return media.item.kind === 'video' && isHls(media.item.format, media.item.url)
+    ? media.item.url
+    : null;
+}
+
 export function QuickPreviewDock({
   media,
   volume,
@@ -29,6 +42,7 @@ export function QuickPreviewDock({
   const [failed, setFailed] = useState(false);
   const key = mediaKey(media);
   const title = mediaTitle(media);
+  const streamUrl = hlsMediaUrl(media);
   const setMediaRef = (element: HTMLAudioElement | HTMLVideoElement | null) => {
     mediaRef.current = element;
   };
@@ -38,6 +52,50 @@ export function QuickPreviewDock({
     setFailed(false);
     return () => element?.pause();
   }, [key]);
+
+  useEffect(() => {
+    const element = mediaRef.current;
+    if (!element || !streamUrl) return;
+
+    if (element.canPlayType('application/vnd.apple.mpegurl')) {
+      element.src = streamUrl;
+      element.play().catch(() => {});
+      return () => {
+        element.pause();
+        element.removeAttribute('src');
+        element.load();
+      };
+    }
+
+    if (!Hls.isSupported()) {
+      setFailed(true);
+      return;
+    }
+
+    const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+    hls.loadSource(streamUrl);
+    hls.attachMedia(element);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      element.play().catch(() => {});
+    });
+    hls.on(Hls.Events.ERROR, (_event, data) => {
+      if (!data.fatal) return;
+      if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        hls.startLoad();
+        return;
+      }
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        hls.recoverMediaError();
+        return;
+      }
+      setFailed(true);
+    });
+
+    return () => {
+      hls.destroy();
+      element.pause();
+    };
+  }, [key, streamUrl]);
 
   useEffect(() => {
     if (mediaRef.current) {
@@ -96,7 +154,7 @@ export function QuickPreviewDock({
       {media.kind === 'audio' ? (
         <audio
           ref={setMediaRef}
-          src={media.track.url}
+          src={streamUrl ? undefined : media.track.url}
           controls
           autoPlay
           preload="metadata"
@@ -108,7 +166,7 @@ export function QuickPreviewDock({
       ) : media.item.kind === 'video' ? (
         <video
           ref={setMediaRef}
-          src={media.item.url}
+          src={streamUrl ? undefined : media.item.url}
           poster={media.item.posterUrl}
           controls
           autoPlay

@@ -3,6 +3,8 @@ import {
   Bookmark,
   Film,
   Loader2,
+  Pause,
+  Play,
   Search,
   Tv,
 } from 'lucide-react';
@@ -15,7 +17,7 @@ import type {
   TvCategory,
 } from '../utils/tvAndMovies';
 import type { StreamProbeKind, StreamProbeStatus } from '../utils/streamStatus';
-import type { VideoLoopItem } from '../types/media';
+import type { QuickPreviewMedia, VideoLoopItem } from '../types/media';
 import type { SourceModalTab, MediaDestination } from './GitHubModal';
 
 interface ArchiveDiscoveryTabsProps {
@@ -29,8 +31,11 @@ interface ArchiveDiscoveryTabsProps {
   setCustomTvUrl: Dispatch<SetStateAction<string>>;
   customTvTitle: string;
   setCustomTvTitle: Dispatch<SetStateAction<string>>;
+  quickPreview: QuickPreviewMedia | null;
+  onQuickPreview: (media: QuickPreviewMedia) => void;
   tvError: string | null;
   handleCustomTvSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  handleCustomTvPreview: () => void;
   pinnedVideoIds: Set<string>;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchTvOrMovie: (item: {
@@ -55,8 +60,10 @@ interface ArchiveDiscoveryTabsProps {
   archiveError: string | null;
   archiveResults: ArchiveMovieItem[];
   resolvingMovieId: string | null;
+  previewingMovieId: string | null;
   handlePinArchiveMovie: (movie: ArchiveMovieItem) => Promise<void>;
   handleWatchArchiveMovie: (movie: ArchiveMovieItem) => Promise<void>;
+  handlePreviewArchiveMovie: (movie: ArchiveMovieItem) => Promise<void>;
   musicQuery: string;
   setMusicQuery: Dispatch<SetStateAction<string>>;
   musicCategory: ArchiveMusicCategory;
@@ -66,7 +73,9 @@ interface ArchiveDiscoveryTabsProps {
   musicError: string | null;
   musicResults: ArchiveMusicAlbum[];
   resolvingAlbumId: string | null;
+  previewingAlbumId: string | null;
   handleLoadMusicAlbum: (album: ArchiveMusicAlbum) => Promise<void>;
+  handlePreviewMusicAlbum: (album: ArchiveMusicAlbum) => Promise<void>;
 }
 
 export default function ArchiveDiscoveryTabs({
@@ -80,8 +89,11 @@ export default function ArchiveDiscoveryTabs({
   setCustomTvUrl,
   customTvTitle,
   setCustomTvTitle,
+  quickPreview,
+  onQuickPreview,
   tvError,
   handleCustomTvSubmit,
+  handleCustomTvPreview,
   pinnedVideoIds,
   onTogglePinnedVideo,
   onWatchTvOrMovie,
@@ -98,8 +110,10 @@ export default function ArchiveDiscoveryTabs({
   archiveError,
   archiveResults,
   resolvingMovieId,
+  previewingMovieId,
   handlePinArchiveMovie,
   handleWatchArchiveMovie,
+  handlePreviewArchiveMovie,
   musicQuery,
   setMusicQuery,
   musicCategory,
@@ -109,7 +123,9 @@ export default function ArchiveDiscoveryTabs({
   musicError,
   musicResults,
   resolvingAlbumId,
+  previewingAlbumId,
   handleLoadMusicAlbum,
+  handlePreviewMusicAlbum,
 }: ArchiveDiscoveryTabsProps) {
   return (
     <>
@@ -187,6 +203,7 @@ export default function ArchiveDiscoveryTabs({
                     (ch) => tvCategoryFilter === 'all' || ch.category === tvCategoryFilter
                   ).map((ch) => {
                     const isPinned = pinnedVideoIds.has(ch.id) || pinnedVideoIds.has(ch.url);
+                    const isPreviewing = quickPreview?.kind === 'visual' && quickPreview.item.id === ch.id;
                     return (
                     <div
                       key={ch.id}
@@ -202,6 +219,27 @@ export default function ArchiveDiscoveryTabs({
                       <div className="flex items-center gap-1.5 shrink-0">
                       <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video')} disabled={streamStatuses[ch.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
                       <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
+                      <button
+                        type="button"
+                        onClick={() => onQuickPreview({
+                          kind: 'visual',
+                          item: {
+                            id: ch.id,
+                            title: ch.title,
+                            kind: 'video',
+                            url: ch.url,
+                            source: 'url',
+                            format: ch.format,
+                            isLiveStream: true,
+                            videoCategory: 'tv',
+                          },
+                        })}
+                        aria-label={`${isPreviewing ? 'Stop preview of' : 'Preview'} ${ch.title}`}
+                        title={isPreviewing ? 'Stop preview' : 'Quick preview'}
+                        className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] text-[var(--muted)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] cursor-pointer"
+                      >
+                        {isPreviewing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -255,7 +293,16 @@ export default function ArchiveDiscoveryTabs({
                     />
                   </div>
                   {tvError && <p className="text-xs text-red-400">{tvError}</p>}
-                  <div className="flex justify-end">
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={handleCustomTvPreview}
+                      disabled={!customTvUrl.trim()}
+                      className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                    >
+                      <Play className="h-3.5 w-3.5" />
+                      <span>Preview</span>
+                    </button>
                     <button
                       type="submit"
                       className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] cursor-pointer"
@@ -340,6 +387,11 @@ export default function ArchiveDiscoveryTabs({
                   ) : (
                     archiveResults.map((movie) => {
                       const isResolving = resolvingMovieId === movie.identifier;
+                      const isLoadingPreview = previewingMovieId === movie.identifier;
+                      const isPreviewing =
+                        quickPreview?.kind === 'visual' &&
+                        quickPreview.item.id === `archive:${movie.identifier}`;
+                      const isBusy = Boolean(resolvingMovieId || previewingMovieId);
                       return (
                         <div
                           key={movie.identifier}
@@ -371,10 +423,24 @@ export default function ArchiveDiscoveryTabs({
                             </div>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
-                          <button type="button" disabled={Boolean(resolvingMovieId)} onClick={() => void handlePinArchiveMovie(movie)} aria-label={pinnedVideoIds.has(`archive:${movie.identifier}`) ? `Unpin ${movie.title} from Watch Later` : `Pin ${movie.title} to Watch Later`} title={pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`rounded-md border border-[var(--border)] p-2 transition-colors cursor-pointer disabled:opacity-50 ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'fill-current' : ''}`} /></button>
+                          <button type="button" disabled={isBusy} onClick={() => void handlePinArchiveMovie(movie)} aria-label={pinnedVideoIds.has(`archive:${movie.identifier}`) ? `Unpin ${movie.title} from Watch Later` : `Pin ${movie.title} to Watch Later`} title={pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`rounded-md border border-[var(--border)] p-2 transition-colors cursor-pointer disabled:opacity-50 ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${pinnedVideoIds.has(`archive:${movie.identifier}`) ? 'fill-current' : ''}`} /></button>
                           <button
                             type="button"
-                            disabled={Boolean(resolvingMovieId)}
+                            disabled={isBusy}
+                            onClick={() => void handlePreviewArchiveMovie(movie)}
+                            aria-label={`${isPreviewing ? 'Stop preview of' : 'Preview'} ${movie.title}`}
+                            title={isPreviewing ? 'Stop preview' : 'Quick preview'}
+                            className="rounded-md border border-[var(--border)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] disabled:opacity-50 cursor-pointer"
+                          >
+                            {isLoadingPreview
+                              ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              : isPreviewing
+                                ? <Pause className="h-3.5 w-3.5" />
+                                : <Play className="h-3.5 w-3.5" />}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
                             onClick={() => void handleWatchArchiveMovie(movie)}
                             className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
                           >
@@ -477,6 +543,11 @@ export default function ArchiveDiscoveryTabs({
               ) : (
                 musicResults.map((album) => {
                   const isResolving = resolvingAlbumId === album.identifier;
+                  const isLoadingPreview = previewingAlbumId === album.identifier;
+                  const isPreviewing =
+                    quickPreview?.kind === 'audio' &&
+                    quickPreview.track.id.startsWith(`archive-audio:${album.identifier}:`);
+                  const isBusy = Boolean(resolvingAlbumId || previewingAlbumId);
                   return (
                     <div
                       key={album.identifier}
@@ -505,15 +576,31 @@ export default function ArchiveDiscoveryTabs({
                           </p>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={Boolean(resolvingAlbumId)}
-                        onClick={() => void handleLoadMusicAlbum(album)}
-                        className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        {isResolving && <Loader2 className="h-3 w-3 animate-spin" />}
-                        <span>{isResolving ? 'Loading...' : 'Load & Play'}</span>
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handlePreviewMusicAlbum(album)}
+                          aria-label={`${isPreviewing ? 'Stop preview of' : 'Preview'} ${album.title}`}
+                          title={isPreviewing ? 'Stop preview' : 'Quick preview'}
+                          className="rounded-md border border-[var(--border)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] disabled:opacity-50 cursor-pointer"
+                        >
+                          {isLoadingPreview
+                            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            : isPreviewing
+                              ? <Pause className="h-3.5 w-3.5" />
+                              : <Play className="h-3.5 w-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void handleLoadMusicAlbum(album)}
+                          className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap cursor-pointer"
+                        >
+                          {isResolving && <Loader2 className="h-3 w-3 animate-spin" />}
+                          <span>{isResolving ? 'Loading...' : 'Load & Play'}</span>
+                        </button>
+                      </div>
                     </div>
                   );
                 })

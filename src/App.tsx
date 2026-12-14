@@ -2264,6 +2264,8 @@ function PlayerApp() {
           onPickDirectory={handlePickDirectory}
           onPickDirectoryFallback={handlePickDirectoryFallback}
           onAddRadioStream={handleAddRadioStream}
+          quickPreview={quickPreview}
+          onQuickPreview={handleQuickPreview}
           favoriteRadioIds={favoriteIds}
           onToggleRadioFavorite={handleToggleRadioFavorite}
           onWatchTvOrMovie={handleWatchTvOrMovie}

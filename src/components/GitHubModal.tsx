@@ -8,6 +8,8 @@ import {
   FolderSync,
   Loader2,
   LogOut,
+  Pause,
+  Play,
   Radio,
   RefreshCw,
   Search,
@@ -16,7 +18,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import type { AudioTrack, SavedGitHubRepo, VideoLoopItem } from '../types/media';
+import type {
+  AudioTrack,
+  QuickPreviewMedia,
+  SavedGitHubRepo,
+  VideoLoopItem,
+} from '../types/media';
 import type { PresetRadioStation } from '../utils/mediaSources';
 import {
   DriveApiError,
@@ -24,6 +31,7 @@ import {
 } from '../utils/googleDrive';
 import {
   PRESET_RADIO_STATIONS,
+  resolveRadioStreamUrl,
   supportsDirectoryPicker,
 } from '../utils/mediaSources';
 import {
@@ -43,6 +51,25 @@ import { SourceIcon } from './SourceIcon';
 import { PageHeader } from './PageHeader';
 
 const ArchiveDiscoveryTabs = lazy(() => import('./ArchiveDiscoveryTabs'));
+
+function makeRadioPreviewTrack(
+  id: string,
+  title: string,
+  artist: string,
+  url: string,
+  format: string
+): AudioTrack {
+  return {
+    id,
+    title,
+    artist,
+    album: 'Live Radio',
+    url,
+    source: 'radio',
+    format,
+    isLiveStream: true,
+  };
+}
 
 export type MediaDestination = 'radio' | 'tv' | 'archive' | 'integrations';
 
@@ -87,6 +114,8 @@ interface GitHubModalProps {
   onPickDirectoryFallback: (files: FileList) => { folderName: string; trackCount: number; videoCount: number };
   // Radio props
   onAddRadioStream: (url: string, title?: string) => Promise<void>;
+  quickPreview: QuickPreviewMedia | null;
+  onQuickPreview: (media: QuickPreviewMedia) => void;
   favoriteRadioIds: Set<string>;
   onToggleRadioFavorite: (station: PresetRadioStation) => void;
   // Live TV & Archive Movie props
@@ -127,6 +156,8 @@ export function GitHubModal({
   onPickDirectory,
   onPickDirectoryFallback,
   onAddRadioStream,
+  quickPreview,
+  onQuickPreview,
   favoriteRadioIds,
   onToggleRadioFavorite,
   onWatchTvOrMovie,
@@ -197,6 +228,7 @@ export function GitHubModal({
   const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep' | 'favorites'>('all');
   const [radioSearch, setRadioSearch] = useState('');
   const [radioLoading, setRadioLoading] = useState(false);
+  const [radioPreviewLoading, setRadioPreviewLoading] = useState(false);
   const [radioError, setRadioError] = useState<string | null>(null);
   const [streamStatuses, setStreamStatuses] = useState<Record<string, StreamProbeStatus>>({});
 
@@ -238,6 +270,7 @@ export function GitHubModal({
   const [archiveLoading, setArchiveLoading] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
   const [resolvingMovieId, setResolvingMovieId] = useState<string | null>(null);
+  const [previewingMovieId, setPreviewingMovieId] = useState<string | null>(null);
   const archiveSearchIdRef = useRef(0);
   const archiveDiscoveryStartedRef = useRef(false);
 
@@ -248,6 +281,7 @@ export function GitHubModal({
   const [musicLoading, setMusicLoading] = useState(false);
   const [musicError, setMusicError] = useState<string | null>(null);
   const [resolvingAlbumId, setResolvingAlbumId] = useState<string | null>(null);
+  const [previewingAlbumId, setPreviewingAlbumId] = useState<string | null>(null);
   const musicSearchIdRef = useRef(0);
   const musicDiscoveryStartedRef = useRef(false);
 
@@ -426,6 +460,36 @@ export function GitHubModal({
     }
   };
 
+  const handlePreviewRadioStream = async () => {
+    if (!radioUrl.trim()) return;
+    setRadioPreviewLoading(true);
+    setRadioError(null);
+    try {
+      const { streamUrl, format } = await resolveRadioStreamUrl(radioUrl.trim());
+      let hostLabel = 'Internet Radio';
+      try {
+        hostLabel = new URL(streamUrl).hostname.replace(/^www\./, '');
+      } catch {
+        // The resolver validates URLs; retain a useful fallback label.
+      }
+      const title = radioTitle.trim() || hostLabel;
+      onQuickPreview({
+        kind: 'audio',
+        track: makeRadioPreviewTrack(
+          `radio-preview:${streamUrl}`,
+          title,
+          'Live Radio Stream',
+          streamUrl,
+          format
+        ),
+      });
+    } catch (err) {
+      setRadioError(err instanceof Error ? err.message : 'Failed to preview radio stream.');
+    } finally {
+      setRadioPreviewLoading(false);
+    }
+  };
+
   const handleCloudSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cloudUrl.trim()) return;
@@ -473,6 +537,36 @@ export function GitHubModal({
     }
   };
 
+  const handleCustomTvPreview = () => {
+    if (!customTvUrl.trim()) return;
+    setTvError(null);
+    try {
+      const validated = validateCustomVideoStreamUrl(customTvUrl.trim());
+      let fallbackTitle = 'Custom TV Stream';
+      try {
+        fallbackTitle = new URL(validated.url).hostname.replace(/^www\./, '');
+      } catch {
+        // The validator checks the URL; retain a useful fallback label.
+      }
+      const videoCategory = validated.isLiveStream ? 'tv' : 'movie';
+      onQuickPreview({
+        kind: 'visual',
+        item: {
+          id: `${videoCategory}:${validated.url}`,
+          title: customTvTitle.trim() || fallbackTitle,
+          kind: 'video',
+          url: validated.url,
+          source: 'url',
+          format: validated.format,
+          isLiveStream: validated.isLiveStream,
+          videoCategory,
+        },
+      });
+    } catch (err) {
+      setTvError(err instanceof Error ? err.message : 'Invalid video stream URL.');
+    }
+  };
+
   const handlePinArchiveMovie = async (movie: ArchiveMovieItem) => {
     const id = `archive:${movie.identifier}`;
     if (pinnedVideoIds.has(id)) { onTogglePinnedVideo({ id, title: movie.title, kind: 'video', url: '', source: 'url', format: 'MP4', videoCategory: 'movie' }); return; }
@@ -508,6 +602,38 @@ export function GitHubModal({
     }
   };
 
+  const handlePreviewArchiveMovie = async (movie: ArchiveMovieItem) => {
+    if (
+      quickPreview?.kind === 'visual' &&
+      quickPreview.item.id === `archive:${movie.identifier}`
+    ) {
+      onQuickPreview(quickPreview);
+      return;
+    }
+    setArchiveError(null);
+    setPreviewingMovieId(movie.identifier);
+    try {
+      const resolved = await resolveArchiveMovieMp4(movie.identifier);
+      onQuickPreview({
+        kind: 'visual',
+        item: {
+          id: `archive:${movie.identifier}`,
+          title: movie.year ? `${movie.title} (${movie.year})` : movie.title,
+          kind: 'video',
+          url: resolved.url,
+          source: 'url',
+          format: resolved.format,
+          posterUrl: resolved.posterUrl || movie.posterUrl,
+          videoCategory: 'movie',
+        },
+      });
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Unable to preview this movie.');
+    } finally {
+      setPreviewingMovieId(null);
+    }
+  };
+
   const handleLoadMusicAlbum = async (album: ArchiveMusicAlbum) => {
     setMusicError(null);
     setResolvingAlbumId(album.identifier);
@@ -524,6 +650,31 @@ export function GitHubModal({
       );
     } finally {
       setResolvingAlbumId(null);
+    }
+  };
+
+  const handlePreviewMusicAlbum = async (album: ArchiveMusicAlbum) => {
+    if (
+      quickPreview?.kind === 'audio' &&
+      quickPreview.track.id.startsWith(`archive-audio:${album.identifier}:`)
+    ) {
+      onQuickPreview(quickPreview);
+      return;
+    }
+    setMusicError(null);
+    setPreviewingAlbumId(album.identifier);
+    try {
+      const tracks = await resolveArchiveMusicAlbum(album.identifier, {
+        title: album.year ? `${album.title} (${album.year})` : album.title,
+        artist: album.artist,
+      });
+      const firstTrack = tracks[0];
+      if (!firstTrack) throw new Error('No playable tracks were found for this release.');
+      onQuickPreview({ kind: 'audio', track: firstTrack });
+    } catch (err) {
+      setMusicError(err instanceof Error ? err.message : 'Unable to preview this release.');
+    } finally {
+      setPreviewingAlbumId(null);
     }
   };
 
@@ -1256,6 +1407,32 @@ export function GitHubModal({
                           >
                             <Heart className="h-4 w-4" fill={favoriteRadioIds.has(station.id) ? 'currentColor' : 'none'} />
                           </button>
+                          {(() => {
+                            const previewId = `radio-preview:${station.id}`;
+                            const isPreviewing = quickPreview?.kind === 'audio' && quickPreview.track.id === previewId;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => onQuickPreview({
+                                  kind: 'audio',
+                                  track: makeRadioPreviewTrack(
+                                    previewId,
+                                    station.title,
+                                    station.genre,
+                                    station.url,
+                                    station.format
+                                  ),
+                                })}
+                                aria-label={`${isPreviewing ? 'Stop preview of' : 'Preview'} ${station.title}`}
+                                title={isPreviewing ? 'Stop preview' : 'Quick preview'}
+                                className="rounded-lg border border-[var(--border)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] cursor-pointer"
+                              >
+                                {isPreviewing
+                                  ? <Pause className="h-4 w-4" />
+                                  : <Play className="h-4 w-4" />}
+                              </button>
+                            );
+                          })()}
                           <button
                             type="button"
                             disabled={radioLoading}
@@ -1309,6 +1486,32 @@ export function GitHubModal({
                         >
                           <Heart className="h-4 w-4" fill={favoriteRadioIds.has(station.id) ? 'currentColor' : 'none'} />
                         </button>
+                        {(() => {
+                          const previewId = `radio-preview:${station.id}`;
+                          const isPreviewing = quickPreview?.kind === 'audio' && quickPreview.track.id === previewId;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => onQuickPreview({
+                                kind: 'audio',
+                                track: makeRadioPreviewTrack(
+                                  previewId,
+                                  station.title,
+                                  station.genre,
+                                  station.url,
+                                  station.format
+                                ),
+                              })}
+                              aria-label={`${isPreviewing ? 'Stop preview of' : 'Preview'} ${station.title}`}
+                              title={isPreviewing ? 'Stop preview' : 'Quick preview'}
+                              className="rounded-lg border border-[var(--border)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] cursor-pointer"
+                            >
+                              {isPreviewing
+                                ? <Pause className="h-4 w-4" />
+                                : <Play className="h-4 w-4" />}
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           disabled={radioLoading}
@@ -1373,6 +1576,15 @@ export function GitHubModal({
               </div>
               <div className="flex justify-end">
                 <button
+                  type="button"
+                  disabled={radioPreviewLoading || radioLoading}
+                  onClick={() => void handlePreviewRadioStream()}
+                  className="mr-2 flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--rose)] disabled:opacity-60 cursor-pointer"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  <span>{radioPreviewLoading ? 'Loading...' : 'Preview'}</span>
+                </button>
+                <button
                   type="submit"
                   disabled={radioLoading}
                   className="flex items-center gap-1.5 rounded-lg bg-[var(--pink)] px-4 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 cursor-pointer"
@@ -1405,8 +1617,11 @@ export function GitHubModal({
               setCustomTvUrl={setCustomTvUrl}
               customTvTitle={customTvTitle}
               setCustomTvTitle={setCustomTvTitle}
+              quickPreview={quickPreview}
+              onQuickPreview={onQuickPreview}
               tvError={tvError}
               handleCustomTvSubmit={handleCustomTvSubmit}
+              handleCustomTvPreview={handleCustomTvPreview}
               pinnedVideoIds={pinnedVideoIds}
               onTogglePinnedVideo={onTogglePinnedVideo}
               onWatchTvOrMovie={onWatchTvOrMovie}
@@ -1423,8 +1638,10 @@ export function GitHubModal({
               archiveError={archiveError}
               archiveResults={archiveResults}
               resolvingMovieId={resolvingMovieId}
+              previewingMovieId={previewingMovieId}
               handlePinArchiveMovie={handlePinArchiveMovie}
               handleWatchArchiveMovie={handleWatchArchiveMovie}
+              handlePreviewArchiveMovie={handlePreviewArchiveMovie}
               musicQuery={musicQuery}
               setMusicQuery={setMusicQuery}
               musicCategory={musicCategory}
@@ -1434,7 +1651,9 @@ export function GitHubModal({
               musicError={musicError}
               musicResults={musicResults}
               resolvingAlbumId={resolvingAlbumId}
+              previewingAlbumId={previewingAlbumId}
               handleLoadMusicAlbum={handleLoadMusicAlbum}
+              handlePreviewMusicAlbum={handlePreviewMusicAlbum}
             />
           </Suspense>
         )}
