@@ -135,6 +135,21 @@
   line-height: 1.5;
 }
 
+/* Shared glass treatment for true modal overlays. Keep a solid fallback for browsers without backdrop-filter. */
+.nook-modal-backdrop {
+  background: rgba(0, 0, 0, 0.58);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.nook-modal-surface {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(18, 18, 20, 0.9);
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(255, 255, 255, 0.05) inset;
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+
 /* Custom subtle dark scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
