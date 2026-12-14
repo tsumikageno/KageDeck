@@ -820,8 +820,9 @@ export function LibraryPanel({
                               <VideoThumbnail
                                 src={item.url}
                                 posterUrl={item.posterUrl}
-                                alt={item.title}
+                                alt=""
                                 allowFrameCapture={canCaptureThumbnail}
+                                isImage={item.kind === 'gif' || item.kind === 'backdrop'}
                               />
                             </span>
                             <span className="min-w-0 flex-1">
