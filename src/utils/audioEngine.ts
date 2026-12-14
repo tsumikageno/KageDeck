@@ -99,6 +99,30 @@ class KuroAudioEngine {
     }
   }
 
+  private progressSnapshot = { currentTime: 0, duration: 0 };
+  private progressSubscribers = new Set<() => void>();
+
+  public getProgressSnapshot = () => this.progressSnapshot;
+
+  public subscribeProgress = (listener: () => void) => {
+    this.progressSubscribers.add(listener);
+    return () => this.progressSubscribers.delete(listener);
+  };
+
+  public resetProgress(duration = 0) {
+    this.publishProgress(0, duration);
+  }
+
+  private publishProgress(currentTime: number, duration: number) {
+    if (
+      Object.is(this.progressSnapshot.currentTime, currentTime) &&
+      Object.is(this.progressSnapshot.duration, duration)
+    ) return;
+
+    this.progressSnapshot = { currentTime, duration };
+    this.progressSubscribers.forEach((listener) => listener());
+  }
+
   public setListeners(listeners: EngineListener) {
     this.listeners = listeners;
   }
@@ -142,11 +166,13 @@ class KuroAudioEngine {
 
       el.addEventListener('timeupdate', () => {
         const duration = Number.isFinite(el.duration) ? el.duration : 0;
+        this.publishProgress(el.currentTime, duration);
         this.listeners.onTimeUpdate?.(el.currentTime, duration);
       });
 
       el.addEventListener('loadedmetadata', () => {
         const duration = Number.isFinite(el.duration) ? el.duration : 0;
+        this.publishProgress(el.currentTime, duration);
         this.listeners.onTimeUpdate?.(el.currentTime, duration);
       });
 
@@ -281,11 +307,13 @@ class KuroAudioEngine {
 
       el.addEventListener('timeupdate', () => {
         const duration = Number.isFinite(el.duration) ? el.duration : 0;
+        this.publishProgress(el.currentTime, duration);
         this.listeners.onTimeUpdate?.(el.currentTime, duration);
       });
 
       el.addEventListener('loadedmetadata', () => {
         const duration = Number.isFinite(el.duration) ? el.duration : 0;
+        this.publishProgress(el.currentTime, duration);
         this.listeners.onTimeUpdate?.(el.currentTime, duration);
       });
 
