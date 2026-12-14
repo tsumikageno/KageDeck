@@ -112,6 +112,7 @@ export function LibraryPanel({
   const [isDragging, setIsDragging] = useState(false);
   const [pinImportMessage, setPinImportMessage] = useState('');
   const [showOfflineManager, setShowOfflineManager] = useState(false);
+  const [previewingVideoId, setPreviewingVideoId] = useState<string | null>(null);
   const pinFileInputRef = useRef<HTMLInputElement>(null);
   const relinkFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -809,44 +810,95 @@ export function LibraryPanel({
                         !item.url.toLowerCase().includes('.m3u8') &&
                         !needsRelink &&
                         Boolean(item.url);
+                      const canPreview =
+                        Boolean(item.url) &&
+                        !needsRelink &&
+                        !requiresAuthThumbnail &&
+                        !item.isLiveStream &&
+                        !item.url.toLowerCase().includes('.m3u8');
+                      const isPreviewing = previewingVideoId === item.id;
+                      const isImagePreview = item.kind === 'gif' || item.kind === 'backdrop';
                       return (
-                        <li key={item.id} className="group flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2">
-                          <button
-                            type="button"
-                            onClick={() => onWatchPinnedVideo(item)}
-                            className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
-                          >
-                            <span className="block h-11 w-[4.5rem] shrink-0 overflow-hidden rounded-md border border-[var(--border)]">
-                              <VideoThumbnail
-                                src={item.url}
-                                posterUrl={item.posterUrl}
-                                alt=""
-                                allowFrameCapture={canCaptureThumbnail}
-                                isImage={item.kind === 'gif' || item.kind === 'backdrop'}
-                              />
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span>
-                              <span className="block text-[11px] text-[var(--muted)]">
+                        <li key={item.id} className="group flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2">
+                          <span className="block h-11 w-[4.5rem] shrink-0 overflow-hidden rounded-md border border-[var(--border)]">
+                            <VideoThumbnail
+                              src={item.url}
+                              posterUrl={item.posterUrl}
+                              alt=""
+                              allowFrameCapture={canCaptureThumbnail}
+                              isImage={isImagePreview}
+                            />
+                          </span>
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span>
+                            <span className="block text-[11px] text-[var(--muted)]">
                               {item.videoCategory === 'tv'
                                 ? 'Live TV channel'
                                 : item.videoCategory === 'movie'
                                 ? 'Archive video'
                                 : 'Visualizer video / scene'}
                               {needsRelink ? ' · Needs re-link on this device' : isDeviceLocalPin ? ' · Device-local' : ''}
-                              </span>
                             </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onTogglePinnedVideo(item)}
-                            title={`Unpin ${item.title}`}
-                            aria-label={`Unpin ${item.title}`}
-                            aria-pressed={true}
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--pink)] transition-colors hover:text-[var(--rose)] cursor-pointer"
-                          >
-                            <Bookmark className="h-3.5 w-3.5 fill-current" />
-                          </button>
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewingVideoId(isPreviewing ? null : item.id)}
+                              disabled={!canPreview}
+                              title={canPreview ? (isPreviewing ? 'Close preview' : `Preview ${item.title}`) : 'Preview unavailable for this source'}
+                              aria-label={isPreviewing ? `Close preview of ${item.title}` : `Preview ${item.title}`}
+                              aria-expanded={isPreviewing}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-md border border-[var(--border)] px-2 text-[10px] font-medium text-[var(--text)] transition-colors hover:border-[var(--rose)] hover:text-[var(--pink)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
+                            >
+                              {isPreviewing ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                              {isPreviewing ? 'Close' : 'Preview'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onWatchPinnedVideo(item)}
+                              title={`Add ${item.title} to Stage`}
+                              aria-label={`Add ${item.title} to Stage`}
+                              className="inline-flex min-h-8 items-center gap-1 rounded-md bg-[var(--pink)] px-2 text-[10px] font-semibold text-black transition-colors hover:bg-[var(--rose)] cursor-pointer"
+                            >
+                              <Play className="h-3 w-3" />
+                              Add to Stage
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onTogglePinnedVideo(item);
+                                if (isPreviewing) setPreviewingVideoId(null);
+                              }}
+                              title={`Unpin ${item.title}`}
+                              aria-label={`Unpin ${item.title}`}
+                              aria-pressed={true}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--pink)] transition-colors hover:text-[var(--rose)] cursor-pointer"
+                            >
+                              <Bookmark className="h-3.5 w-3.5 fill-current" />
+                            </button>
+                          </div>
+                          {isPreviewing && (
+                            <div className="w-full overflow-hidden rounded-lg border border-[var(--border)] bg-black">
+                              {isImagePreview ? (
+                                <img src={item.url} alt={item.title} className="max-h-64 w-full object-contain" />
+                              ) : (
+                                <video
+                                  key={item.id}
+                                  src={item.url}
+                                  poster={item.posterUrl}
+                                  controls
+                                  autoPlay
+                                  playsInline
+                                  preload="metadata"
+                                  aria-label={`Preview of ${item.title}`}
+                                  className="max-h-64 w-full bg-black"
+                                />
+                              )}
+                              <p className="px-2.5 py-1.5 text-[10px] text-[var(--muted)]">
+                                Preview only · Your Stage and music stay unchanged.
+                              </p>
+                            </div>
+                          )}
                         </li>
                       );
                     })}
