@@ -29,6 +29,7 @@ export function VideoThumbnail({
   );
   const [capturedFrame, setCapturedFrame] = useState('');
   const [captureFailed, setCaptureFailed] = useState(false);
+  const [posterFailed, setPosterFailed] = useState(false);
 
   useEffect(() => {
     if (isVisible || typeof IntersectionObserver === 'undefined') return;
@@ -93,13 +94,14 @@ export function VideoThumbnail({
         <Film className="h-5 w-5" />
       </div>
 
-      {posterUrl ? (
+      {posterUrl && !posterFailed ? (
         <img
           src={posterUrl}
           alt={alt}
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
+          onError={() => setPosterFailed(true)}
           className="absolute inset-0 h-full w-full object-cover"
         />
       ) : isImage && src ? (
@@ -133,7 +135,7 @@ export function VideoThumbnail({
       ) : null}
 
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-black/20" />
-      {captureFailed && !capturedFrame && !posterUrl && (
+      {captureFailed && !capturedFrame && (!posterUrl || posterFailed) && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
           <Film className="h-5 w-5 text-[var(--muted)]/70" />
         </div>
