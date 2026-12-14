@@ -126,7 +126,7 @@ export function TransportBar({
               aria-label="Toggle shuffle"
               aria-pressed={shuffle}
               title="Shuffle (S)"
-              className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors cursor-pointer ${
+              className={`nook-control-icon flex items-center justify-center transition-colors cursor-pointer ${
                 shuffle ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
@@ -138,7 +138,7 @@ export function TransportBar({
               onClick={onPrev}
               aria-label="Previous track"
               title="Previous (P)"
-              className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
+              className="nook-control-icon flex items-center justify-center text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
             >
               <SkipBack className="h-4 w-4" />
             </button>
@@ -148,7 +148,7 @@ export function TransportBar({
               onClick={onTogglePlay}
               aria-label={loadingStatus?.loading ? 'Loading track' : isPlaying ? 'Pause' : 'Play'}
               title="Play / Pause (Space)"
-              className="flex h-10 w-10 items-center justify-center rounded-full bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
+              className="nook-control-primary flex items-center justify-center bg-[var(--pink)] text-black transition-all duration-150 hover:bg-[var(--rose)] active:scale-95 cursor-pointer"
             >
               {loadingStatus?.loading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -164,7 +164,7 @@ export function TransportBar({
               onClick={onNext}
               aria-label="Next track"
               title="Next (N)"
-              className="flex h-9 w-9 items-center justify-center rounded-md text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
+              className="nook-control-icon flex items-center justify-center text-[var(--text)]/80 transition-colors hover:text-[var(--text)] cursor-pointer"
             >
               <SkipForward className="h-4 w-4" />
             </button>
@@ -174,7 +174,7 @@ export function TransportBar({
               onClick={onCycleLoopMode}
               aria-label={`Loop mode: ${loopMode}`}
               title={`Loop: ${loopMode} (L)`}
-              className={`flex h-9 w-9 items-center justify-center rounded-md transition-colors cursor-pointer ${
+              className={`nook-control-icon flex items-center justify-center transition-colors cursor-pointer ${
                 loopMode !== 'off' ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
@@ -188,7 +188,7 @@ export function TransportBar({
 
           {/* Seek Bar */}
           <div className="flex flex-1 items-center gap-2.5">
-            <span className="w-10 text-right font-mono text-[11px] tabular-nums text-[var(--muted)]">
+            <span className="w-10 text-right font-mono nook-type-label tabular-nums text-[var(--muted)]">
               {formatTime(currentTime)}
             </span>
             <input
@@ -202,9 +202,9 @@ export function TransportBar({
               aria-label="Seek audio position"
               className="kuro-slider flex-1 disabled:opacity-40"
             />
-            <span className="w-10 font-mono text-[11px] tabular-nums text-[var(--muted)]">
+            <span className="w-10 font-mono nook-type-label tabular-nums text-[var(--muted)]">
               {currentTrack?.isLiveStream ? (
-                <span className="font-semibold text-[var(--pink)]">LIVE</span>
+                <span className="nook-status-badge nook-status-live">LIVE</span>
               ) : (
                 formatTime(safeDuration)
               )}
@@ -227,7 +227,7 @@ export function TransportBar({
               aria-label="Toggle warm bass boost"
               aria-pressed={bassBoost}
               title="Toggle warm low-end boost (B)"
-              className={`min-h-8 rounded-md border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+              className={`nook-control nook-control-compact rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
                 bassBoost
                   ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -246,7 +246,7 @@ export function TransportBar({
               }
               aria-pressed={sleepMinutesLeft !== null}
               title="Cycle sleep fade-out timer"
-              className={`flex min-h-8 items-center gap-1 rounded-md border px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
+              className={`nook-control nook-control-compact flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
                 sleepMinutesLeft !== null
                   ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -264,7 +264,7 @@ export function TransportBar({
               aria-label={muted ? 'Unmute audio' : 'Mute audio'}
               aria-pressed={muted}
               title="Mute (M)"
-              className="flex h-8 w-8 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:text-[var(--text)] cursor-pointer"
+              className="nook-control-icon-compact flex items-center justify-center text-[var(--muted)] transition-colors hover:text-[var(--text)] cursor-pointer"
             >
               {muted || volume === 0 ? (
                 <VolumeX className="h-4 w-4 text-[var(--muted)]" />

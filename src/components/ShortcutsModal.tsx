@@ -30,13 +30,13 @@ export function ShortcutsModal({ isOpen, onClose }: ShortcutsModalProps) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="shortcuts-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-4"
       onClick={onClose}
     >
       <div
         ref={dialogRef}
         tabIndex={-1}
-        className="w-full max-w-md rounded-xl border border-[var(--border)] bg-[var(--card)] p-6 focus:outline-none"
+        className="nook-modal-surface w-full max-w-md rounded-xl border p-6 focus:outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-4">

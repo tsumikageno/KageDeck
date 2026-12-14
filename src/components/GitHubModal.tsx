@@ -614,13 +614,13 @@ export function GitHubModal({
       role={presentation ? undefined : 'dialog'}
       aria-modal={presentation ? undefined : true}
       aria-labelledby="sources-modal-title"
-      className={presentation ? 'mx-auto w-full max-w-[1440px] px-3 sm:px-6' : 'fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 sm:p-4 backdrop-blur-sm'}
+      className={presentation ? 'mx-auto w-full max-w-[1440px] px-3 sm:px-6' : 'fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4'}
       onClick={presentation ? undefined : onClose}
     >
       <div
         ref={presentation ? undefined : modalDialogRef}
         tabIndex={presentation ? undefined : -1}
-        className={presentation ? 'w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]' : 'flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)] focus:outline-none'}
+        className={presentation ? 'w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]' : 'nook-modal-surface flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border focus:outline-none'}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
