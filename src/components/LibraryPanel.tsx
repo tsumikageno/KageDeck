@@ -494,14 +494,12 @@ export function LibraryPanel({
           type="button"
           onClick={() => setShowOfflineManager((value) => !value)}
           aria-expanded={showOfflineManager}
+          aria-label={`Offline downloads, ${offlineEntries.length} saved`}
           title="Offline downloads"
           className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
         >
           <span className="flex min-w-0 items-center gap-2">
             <Download className="h-4 w-4 shrink-0 text-[var(--pink)]" />
-            <span className="text-xs font-semibold text-[var(--text)]">
-              Offline ({offlineEntries.length})
-            </span>
           </span>
           <span className="shrink-0 font-mono text-[10px] text-[var(--muted)]">
             {(offlineStorageBytes / (1024 * 1024)).toFixed(1)} MB
