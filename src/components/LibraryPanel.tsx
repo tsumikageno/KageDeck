@@ -21,6 +21,7 @@ import type {
 } from '../types/media';
 import { isSafeBackupMediaUrl } from '../utils/securityValidation';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
+import { VideoThumbnail } from './VideoThumbnail';
 import type { OfflineMediaDescriptor, OfflineMediaEntry } from '../utils/offlineMedia';
 
 export type LibraryTab = 'all' | 'online' | 'favorites';
@@ -800,21 +801,39 @@ export function LibraryPanel({
                         isDeviceLocalPin &&
                         (!item.url || item.url.startsWith('blob:')) &&
                         (!liveVisualIds || !liveVisualIds.has(item.id));
+                      const requiresAuthThumbnail =
+                        item.source === 'gdrive' || Boolean(item.isPrivateRepo);
+                      const canCaptureThumbnail =
+                        !requiresAuthThumbnail &&
+                        !item.isLiveStream &&
+                        !item.url.toLowerCase().includes('.m3u8') &&
+                        !needsRelink &&
+                        Boolean(item.url);
                       return (
                         <li key={item.id} className="group flex items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2">
                           <button
                             type="button"
                             onClick={() => onWatchPinnedVideo(item)}
-                            className="min-w-0 flex-1 text-left cursor-pointer"
+                            className="flex min-w-0 flex-1 items-center gap-3 text-left cursor-pointer"
                           >
-                            <span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span>
-                            <span className="block text-[11px] text-[var(--muted)]">
+                            <span className="block h-11 w-[4.5rem] shrink-0 overflow-hidden rounded-md border border-[var(--border)]">
+                              <VideoThumbnail
+                                src={item.url}
+                                posterUrl={item.posterUrl}
+                                alt={item.title}
+                                allowFrameCapture={canCaptureThumbnail}
+                              />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-medium text-[var(--text)]">{item.title}</span>
+                              <span className="block text-[11px] text-[var(--muted)]">
                               {item.videoCategory === 'tv'
                                 ? 'Live TV channel'
                                 : item.videoCategory === 'movie'
                                 ? 'Archive video'
                                 : 'Visualizer video / scene'}
                               {needsRelink ? ' · Needs re-link on this device' : isDeviceLocalPin ? ' · Device-local' : ''}
+                              </span>
                             </span>
                           </button>
                           <button
