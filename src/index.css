@@ -113,10 +113,16 @@
   white-space: nowrap;
 }
 
-.nook-status-offline,
 .nook-status-live {
   border-color: rgba(242, 198, 212, 0.28);
   background: rgba(242, 198, 212, 0.08);
+  color: var(--pink);
+}
+
+/* Keep the offline indicator legible over bright Stage imagery and video. */
+.nook-status-offline {
+  border-color: rgba(242, 198, 212, 0.4);
+  background: rgba(18, 18, 20, 0.96);
   color: var(--pink);
 }
 
