@@ -6,6 +6,7 @@ interface VideoThumbnailProps {
   posterUrl?: string;
   alt: string;
   allowFrameCapture?: boolean;
+  isImage?: boolean;
 }
 
 /**
@@ -19,6 +20,7 @@ export function VideoThumbnail({
   posterUrl,
   alt,
   allowFrameCapture = true,
+  isImage = false,
 }: VideoThumbnailProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -99,6 +101,15 @@ export function VideoThumbnail({
           decoding="async"
           referrerPolicy="no-referrer"
           className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : isImage && src ? (
+        <img
+          src={src}
+          alt={alt}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full scale-105 object-cover blur-[2px]"
         />
       ) : capturedFrame ? (
         <img
