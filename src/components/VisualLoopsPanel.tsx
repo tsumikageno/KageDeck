@@ -177,6 +177,87 @@ export function VisualLoopsPanel({
         </div>
       </div>
 
+      {/* Inline Add Video URL Form */}
+      {showUrlForm && (
+        <form
+          onSubmit={handleUrlSubmit}
+          className="mt-3 space-y-2 border-t border-[var(--border)] pt-3"
+        >
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+            <input
+              type="url"
+              required
+              value={videoUrlInput}
+              onChange={(e) => {
+                setVideoUrlInput(e.target.value);
+                if (urlError) setUrlError(null);
+              }}
+              aria-label="Video or GIF URL"
+              placeholder="https://raw.githubusercontent.com/user/repo/main/loop.mp4"
+              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+            />
+            <input
+              type="text"
+              value={videoTitleInput}
+              onChange={(e) => setVideoTitleInput(e.target.value)}
+              aria-label="Optional loop title"
+              placeholder="Optional title"
+              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none sm:w-44"
+            />
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="submit"
+                className="min-h-9 rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
+              >
+                Save Loop
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUrlError(null);
+                  setShowUrlForm(false);
+                }}
+                className="min-h-9 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+          {urlError && (
+            <p role="alert" className="text-xs text-red-400">
+              {urlError}
+            </p>
+          )}
+        </form>
+      )}
+
+      {/* Asset search and type filters */}
+      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search visuals, channels, films, or sources..."
+            aria-label="Search Stage assets"
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-9 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+          />
+        </div>
+        <select
+          value={assetFilter}
+          onChange={(e) => setAssetFilter(e.target.value as typeof assetFilter)}
+          aria-label="Filter Stage assets by type"
+          className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none sm:w-48"
+        >
+          <option value="all">All asset types ({visualLoops.length})</option>
+          <option value="visualizer">Visualizer loops ({visualLoops.filter((item) => !item.videoCategory || item.videoCategory === 'loop').length})</option>
+          <option value="tv">Live TV ({visualLoops.filter((item) => item.videoCategory === 'tv').length})</option>
+          <option value="archive">Archive films ({visualLoops.filter((item) => item.videoCategory === 'movie').length})</option>
+          <option value="gif">Animated GIFs ({visualLoops.filter((item) => item.kind === 'gif').length})</option>
+        </select>
+      </div>
+
       {/* Ambient Scenes collection */}
       {ambientScenes.length > 0 && (
         <section
@@ -321,87 +402,6 @@ export function VisualLoopsPanel({
           </div>
         </section>
       )}
-
-      {/* Inline Add Video URL Form */}
-      {showUrlForm && (
-        <form
-          onSubmit={handleUrlSubmit}
-          className="mt-3 space-y-2 border-t border-[var(--border)] pt-3"
-        >
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-            <input
-              type="url"
-              required
-              value={videoUrlInput}
-              onChange={(e) => {
-                setVideoUrlInput(e.target.value);
-                if (urlError) setUrlError(null);
-              }}
-              aria-label="Video or GIF URL"
-              placeholder="https://raw.githubusercontent.com/user/repo/main/loop.mp4"
-              className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
-            />
-            <input
-              type="text"
-              value={videoTitleInput}
-              onChange={(e) => setVideoTitleInput(e.target.value)}
-              aria-label="Optional loop title"
-              placeholder="Optional title"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none sm:w-44"
-            />
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="submit"
-                className="min-h-9 rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
-              >
-                Save Loop
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setUrlError(null);
-                  setShowUrlForm(false);
-                }}
-                className="min-h-9 rounded-lg border border-[var(--border)] px-3 py-2 text-xs font-medium text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-          {urlError && (
-            <p role="alert" className="text-xs text-red-400">
-              {urlError}
-            </p>
-          )}
-        </form>
-      )}
-
-      {/* Asset search and type filters */}
-      <div className="mt-4 flex flex-col gap-2 sm:flex-row">
-        <div className="relative min-w-0 flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search visuals, channels, films, or sources..."
-            aria-label="Search Stage assets"
-            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-9 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
-          />
-        </div>
-        <select
-          value={assetFilter}
-          onChange={(e) => setAssetFilter(e.target.value as typeof assetFilter)}
-          aria-label="Filter Stage assets by type"
-          className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none sm:w-48"
-        >
-          <option value="all">All asset types ({visualLoops.length})</option>
-          <option value="visualizer">Visualizer loops ({visualLoops.filter((item) => !item.videoCategory || item.videoCategory === 'loop').length})</option>
-          <option value="tv">Live TV ({visualLoops.filter((item) => item.videoCategory === 'tv').length})</option>
-          <option value="archive">Archive films ({visualLoops.filter((item) => item.videoCategory === 'movie').length})</option>
-          <option value="gif">Animated GIFs ({visualLoops.filter((item) => item.kind === 'gif').length})</option>
-        </select>
-      </div>
 
       {/* Assets Grid */}
       {filteredVisualLoops.length > 0 ? (

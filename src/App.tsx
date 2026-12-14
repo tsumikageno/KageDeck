@@ -1712,6 +1712,7 @@ function PlayerApp() {
         isLiveStream: Boolean(item.isLiveStream),
         posterUrl: item.posterUrl,
         videoCategory: item.videoCategory,
+        youtubeChannelId: item.youtubeChannelId,
       });
       return;
     }
@@ -1741,6 +1742,7 @@ function PlayerApp() {
     isLiveStream: boolean;
     posterUrl?: string;
     videoCategory: 'tv' | 'movie';
+    youtubeChannelId?: string;
   }) => {
     closeQuickPreview();
     const item: VideoLoopItem = {
@@ -1753,6 +1755,7 @@ function PlayerApp() {
       isLiveStream: params.isLiveStream,
       posterUrl: params.posterUrl,
       videoCategory: params.videoCategory,
+      youtubeChannelId: params.youtubeChannelId,
     };
 
     setCustomUrlVideos((prev) => [
@@ -2334,6 +2337,7 @@ function PlayerApp() {
               onToggleRadioFavorite={handleToggleRadioFavorite}
               onWatchTvOrMovie={handleWatchTvOrMovie}
               pinnedVideoIds={pinnedVideoIds}
+              pinnedVideos={pinnedVideos}
               onTogglePinnedVideo={handleTogglePinnedVideo}
               onAddCloudStorageUrl={handleAddCloudStorageUrl}
               onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
