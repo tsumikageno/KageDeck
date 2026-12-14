@@ -43,6 +43,7 @@ import { GifLoopPlayer } from './GifLoopPlayer';
 import { SourceIcon } from './SourceIcon';
 import { VisualizerCanvas } from './VisualizerCanvas';
 import { useModalFocusTrap } from '../utils/useModalFocusTrap';
+import { HlsRetryController } from '../utils/hlsRetry';
 
 interface StagePanelProps {
   currentTrack: AudioTrack | null;
@@ -479,6 +480,8 @@ export function StagePanel({
         enableCEA708Captions: true,
         renderTextTracksNatively: true,
       });
+      const retryController = new HlsRetryController();
+      let retryTimer: ReturnType<typeof setTimeout> | null = null;
       hlsRef.current = hls;
 
       const syncHlsSubtitles = () => {
@@ -500,6 +503,7 @@ export function StagePanel({
       hls.attachMedia(videoEl);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         if (cancelled) return;
+        retryController.reset();
         setVideoBuffering(false);
         syncHlsSubtitles();
         videoEl.play().catch(() => {
@@ -510,11 +514,35 @@ export function StagePanel({
       hls.on(Hls.Events.ERROR, (_event, data) => {
         if (cancelled || !data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls.startLoad();
+          const delay = retryController.nextDelay('network');
+          if (delay !== null) {
+            setVideoBuffering(true);
+            if (retryTimer !== null) clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+              if (!cancelled) hls.startLoad();
+            }, delay);
+            return;
+          }
+          hls.destroy();
+          hlsRef.current = null;
+          setVideoBuffering(false);
+          setVideoError('Live stream is unreachable after several retries. Check the connection or try another stream.');
           return;
         }
         if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls.recoverMediaError();
+          const delay = retryController.nextDelay('media');
+          if (delay !== null) {
+            setVideoBuffering(true);
+            if (retryTimer !== null) clearTimeout(retryTimer);
+            retryTimer = setTimeout(() => {
+              if (!cancelled) hls.recoverMediaError();
+            }, delay);
+            return;
+          }
+          hls.destroy();
+          hlsRef.current = null;
+          setVideoBuffering(false);
+          setVideoError('Live stream encountered repeated media errors. Try another stream or reload Nook.');
           return;
         }
         hls.destroy();
@@ -525,6 +553,7 @@ export function StagePanel({
 
       return () => {
         cancelled = true;
+        if (retryTimer !== null) clearTimeout(retryTimer);
         hls.destroy();
         if (hlsRef.current === hls) hlsRef.current = null;
       };
@@ -1016,6 +1045,7 @@ export function StagePanel({
             videoError ? (
               <div
                 data-stage-surface="true"
+                role="alert"
                 className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
               >
                 {activeVisual.videoCategory === 'tv' ? (
@@ -1126,6 +1156,7 @@ export function StagePanel({
           ) : videoError ? (
             <div
               data-stage-surface="true"
+              role="alert"
               className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[var(--card)] via-[#0B0B0B] to-[var(--bg)] p-6 text-center"
             >
               <Film className="mb-3 h-8 w-8 text-[var(--rose)]" />

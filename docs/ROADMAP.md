@@ -13,7 +13,8 @@ This is the single roadmap for shipped work, active follow-ups, and known constr
 - **Phase 4D — Persistence and local media portability:** implemented.
 - **Phase 4E — Runtime performance optimizations:** implemented.
 - **Nook Improvements Phases 3–5 — Visual consistency, management UX, runtime optimization:** implemented.
-- **Open engineering follow-ups:** stabilize remaining app-to-panel callbacks/props, measure rendering with a profiler, consider splitting GitHubModal tab bodies into separate chunks, and complete an authenticated GitHub round-trip.
+- **HLS retry reliability:** implemented as a code-level fix on 2026-12-14 with bounded network/media retry budgets, exponential backoff, final recovery messaging, and unit coverage.
+- **Open engineering follow-ups:** complete Firebase/Google Cloud console restrictions and App Check review, stabilize remaining app-to-panel callbacks/props, measure rendering with a profiler, consider splitting GitHubModal tab bodies into separate chunks, and complete an authenticated GitHub round-trip.
 
 ## Nook Improvements
 
@@ -69,6 +70,7 @@ This is the single roadmap for shipped work, active follow-ups, and known constr
 
 - Audio-engine and direct-video playback-path regression coverage.
 - Offline download, listing/removal, and supported-URL restriction tests.
+- HLS retry-budget coverage for bounded network retries, bounded media retries, and reset behavior after successful manifest recovery.
 
 **Manual validation status from the prior roadmap**
 
@@ -108,6 +110,7 @@ This is the single roadmap for shipped work, active follow-ups, and known constr
 - **Visual consistency:** standardized controls, badges, and typography while retaining the existing visual identity.
 - **Management UX:** first-class offline downloads, responsive navigation, URL-backed destinations, and shared Quick Preview.
 - **Runtime optimization:** stable visualizer loop, HLS teardown, object URL cleanup, debounced preference persistence, and evidence-based restraint on virtualization.
+- **2026-12-14 — HLS network recovery hardening:** added separate bounded retry budgets and exponential backoff for fatal HLS network/media errors, destroy-and-explain behavior after exhaustion, retry timer cleanup on source teardown, and accessible final error states in Stage.
 
 ## Known follow-ups and constraints
 
