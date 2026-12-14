@@ -4,6 +4,7 @@ import type { User } from 'firebase/auth';
 import { GitHubModal, type SourceModalTab } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
 import { QuickPreviewDock } from './components/QuickPreviewDock';
+import { SettingsPage } from './components/SettingsPage';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel } from './components/StagePanel';
 import { TopBar, type NavTarget } from './components/TopBar';
@@ -166,6 +167,8 @@ function getNavigationTarget(pathname: string): NavTarget {
       return 'archive';
     case '/integrations':
       return 'integrations';
+    case '/settings':
+      return 'settings';
     default:
       return 'stage';
   }
@@ -357,6 +360,7 @@ function PlayerApp() {
   const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
   const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [activeTarget, setActiveTarget] = useState<NavTarget>(() =>
     getNavigationTarget(window.location.pathname)
   );
@@ -2018,11 +2022,6 @@ function PlayerApp() {
   };
 
   const handleNavigate = (target: NavTarget) => {
-    if (target === 'shortcuts') {
-      setIsShortcutsOpen(true);
-      return;
-    }
-
     const path = getNavigationPath(target);
     if (window.location.pathname !== path) {
       window.history.pushState({ target }, '', path);
@@ -2036,10 +2035,16 @@ function PlayerApp() {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] lg:pl-64">
+    <div
+      className={`min-h-screen bg-[var(--bg)] text-[var(--text)] ${
+        sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-64'
+      }`}
+    >
       <TopBar
         onNavigate={handleNavigate}
         activeTarget={activeTarget}
+        sidebarCollapsed={sidebarCollapsed}
+        onToggleSidebar={() => setSidebarCollapsed((collapsed) => !collapsed)}
         driveReconnectNeeded={Boolean(driveUser && !driveToken)}
         driveReconnecting={isDriveReconnecting}
         onReconnectDrive={() => void handleQuickReconnectDrive()}
@@ -2082,7 +2087,7 @@ function PlayerApp() {
               ? isTheaterMode
                 ? 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-1 lg:pt-6'
                 : 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-12 lg:pt-6'
-              : 'mx-auto w-full max-w-[1440px] px-3 pt-4 sm:px-6 sm:pt-6'
+              : 'mx-auto w-full max-w-[1440px] px-3 pt-6 sm:px-6 sm:pt-8'
           }
         >
           <div className={activeTarget === 'stage' ? 'w-full lg:col-span-12' : 'hidden'}>
@@ -2219,6 +2224,9 @@ function PlayerApp() {
             />
           </div>
         </div>
+        {activeTarget === 'settings' && (
+          <SettingsPage onOpenShortcuts={() => setIsShortcutsOpen(true)} />
+        )}
       <div className={activeDestination || isConnectOpen ? 'w-full' : 'hidden'}>
         <GitHubModal
           isOpen={isConnectOpen || Boolean(activeDestination)}
@@ -2279,6 +2287,7 @@ function PlayerApp() {
       )}
 
       <TransportBar
+        sidebarCollapsed={sidebarCollapsed}
         currentTrack={currentTrack}
         isPlaying={isPlaying}
         volume={volume}
@@ -2315,14 +2324,6 @@ function PlayerApp() {
         isOpen={isShortcutsOpen}
         onClose={() => setIsShortcutsOpen(false)}
       />
-      <footer className="mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] px-4 py-5 nook-type-caption tracking-[0.14em] text-[var(--faint)] sm:px-6">
-        <span>NOOK · NO CAP. JUST CARRY.</span>
-        <nav aria-label="Legal" className="flex items-center gap-5">
-          <a href="/privacy" className="transition hover:text-[var(--pink)]">PRIVACY</a>
-          <a href="/terms" className="transition hover:text-[var(--pink)]">TERMS</a>
-          <a href="mailto:tsumikageno@gmail.com" className="transition hover:text-[var(--pink)]">CONTACT</a>
-        </nav>
-      </footer>
     </div>
   );
 }

@@ -23,6 +23,7 @@ import type {
 import { isSafeBackupMediaUrl } from '../utils/securityValidation';
 import { canQuickPreviewTrack, canQuickPreviewVisual } from '../utils/quickPreview';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
+import { PageHeader } from './PageHeader';
 import { VideoThumbnail } from './VideoThumbnail';
 import type { OfflineMediaDescriptor, OfflineMediaEntry } from '../utils/offlineMedia';
 
@@ -399,17 +400,16 @@ export function LibraryPanel({
           onDropFiles(e.dataTransfer.files);
         }
       }}
-      className={`relative flex flex-col rounded-xl border bg-[var(--card)] transition-colors ${
-        isDragging ? 'border-[var(--pink)] bg-[var(--rose)]/10' : 'border-[var(--border)]'
+      className={`relative flex flex-col transition-colors ${
+        isDragging ? 'rounded-xl border border-[var(--pink)] bg-[var(--rose)]/10' : ''
       }`}
     >
-      {/* Quick GitHub Connect Bar */}
-      <div className="border-b border-[var(--border)] p-4">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-display text-sm font-semibold text-[var(--text)]">
-            Library
-          </h2>
-          <div className="flex items-center gap-1.5">
+      <PageHeader
+        eyebrow="Your collection"
+        title="Library"
+        description="Browse your music, saved favorites, and offline media."
+        actions={
+          <>
             {savedRepos.length > 0 && (
               <button
                 type="button"
@@ -417,7 +417,7 @@ export function LibraryPanel({
                 disabled={isSyncing}
                 aria-label="Refresh connected GitHub repositories"
                 title="Refresh connected GitHub repositories"
-                className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               </button>
@@ -425,14 +425,17 @@ export function LibraryPanel({
             <button
               type="button"
               onClick={onOpenConnectModal}
-              className="min-h-8 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
+              className="min-h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
             >
               All Sources
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        <form onSubmit={handleQuickSubmit} className="mt-3 flex gap-2">
+      {/* Quick GitHub Connect Bar */}
+      <div className="mb-4 border-b border-[var(--border)] pb-4">
+        <form onSubmit={handleQuickSubmit} className="flex gap-2">
           <div className="relative flex-1">
             <FolderGit2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
             <input
