@@ -50,7 +50,7 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
           <span className="text-2xl leading-none text-[var(--pink)]">影</span>
           <span className="leading-tight"><span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">NOOK</span><span className="block text-[10px] uppercase tracking-[0.2em] text-[var(--muted)]">NO CAP. JUST CARRY.</span></span>
         </a>
-        <nav aria-label="Primary navigation" className="hidden items-center gap-4 text-[11px] font-medium tracking-wide text-[var(--muted)] xl:flex 2xl:gap-5">
+        <nav aria-label="Primary navigation" className="hidden items-center gap-4 nook-type-label font-medium tracking-wide text-[var(--muted)] xl:flex 2xl:gap-5">
           {links.map(({id,label}) => {
             const isActive = activeTarget === id;
             return <button key={id} type="button" onClick={() => go(id)} aria-current={isActive ? 'page' : undefined} className={`relative whitespace-nowrap pb-0.5 transition-colors cursor-pointer ${isActive ? 'text-[var(--pink)]' : 'hover:text-[var(--pink)]'}`}>{label}{isActive && <span aria-hidden className="absolute inset-x-0 -bottom-0.5 h-[2px] rounded-full bg-[var(--pink)]" />}</button>;
@@ -59,7 +59,7 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
           <button type="button" onClick={() => go('shortcuts')} className="whitespace-nowrap hover:text-[var(--pink)] cursor-pointer">Shortcuts</button>
           <a href="https://kagenotsumi.vercel.app/" target="_blank" rel="noopener noreferrer" className="whitespace-nowrap hover:text-[var(--pink)]">Kage no Tsumi ↗</a>
         </nav>
-        <nav aria-label="Tablet navigation" className="hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto px-1 text-[11px] font-medium text-[var(--muted)] md:flex xl:hidden">
+        <nav aria-label="Tablet navigation" className="hidden min-w-0 flex-1 items-center justify-center gap-1 overflow-x-auto px-1 nook-type-label font-medium text-[var(--muted)] md:flex xl:hidden">
           {links.map(({id,label,icon:Icon}) => {
             const isActive = activeTarget === id;
             return <button key={id} type="button" onClick={() => go(id)} aria-current={isActive ? 'page' : undefined} className={`flex shrink-0 items-center gap-1.5 nook-control nook-control-compact rounded-lg px-2 cursor-pointer ${isActive ? 'bg-[var(--card)] text-[var(--pink)]' : 'hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><Icon className="h-4 w-4"/><span>{label}</span></button>;
@@ -73,8 +73,8 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
       </div>
       {moreOpen && <div className="absolute inset-x-0 top-full z-40 border-b border-[var(--border)] bg-[var(--bg)] p-3 shadow-xl md:hidden"><div className="grid grid-cols-2 gap-2">
         <button type="button" onClick={() => go('archive')} aria-current={activeTarget === 'archive' ? 'page' : undefined} className={`nook-control flex items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${activeTarget === 'archive' ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)]'}`}><Archive className="h-4 w-4 text-[var(--pink)]"/>Archive</button>
-        <button type="button" onClick={() => go('integrations')} aria-current={activeTarget === 'integrations' ? 'page' : undefined} className={`flex items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${activeTarget === 'integrations' ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)]'}`}><Plug className="h-4 w-4 text-[var(--pink)]"/>Integrations</button>
-        <button type="button" onClick={() => go('shortcuts')} className="flex items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-left text-sm cursor-pointer"><Keyboard className="h-4 w-4 text-[var(--pink)]"/>Shortcuts</button>
+        <button type="button" onClick={() => go('integrations')} aria-current={activeTarget === 'integrations' ? 'page' : undefined} className={`nook-control flex items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${activeTarget === 'integrations' ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]' : 'border-[var(--border)]'}`}><Plug className="h-4 w-4 text-[var(--pink)]"/>Integrations</button>
+        <button type="button" onClick={() => go('shortcuts')} className="nook-control flex items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-left text-sm cursor-pointer"><Keyboard className="h-4 w-4 text-[var(--pink)]"/>Shortcuts</button>
         <a href="https://kagenotsumi.vercel.app/" target="_blank" rel="noopener noreferrer" className="col-span-2 rounded-lg border border-[var(--border)] p-3 text-sm text-[var(--muted)]">Kage no Tsumi ↗</a>
       </div></div>}
     </header>
@@ -82,9 +82,9 @@ export function TopBar({ onNavigate, activeTarget = null, driveReconnectNeeded =
       <div className="mx-auto grid max-w-lg grid-cols-5 gap-1 px-2 pt-1.5">
         {[{id:'stage' as const,label:'Stage',icon:AudioLines},{id:'library' as const,label:'Library',icon:Library},{id:'radio' as const,label:'Radio',icon:Radio},{id:'tv' as const,label:'Live TV',icon:Tv}].map(({id,label,icon:Icon}) => {
           const isActive = activeTarget === id;
-          return <button key={id} type="button" onClick={() => go(id)} aria-current={isActive ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[10px] font-medium cursor-pointer ${isActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><Icon className="h-[18px] w-[18px]"/>{label}</button>;
+          return <button key={id} type="button" onClick={() => go(id)} aria-current={isActive ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 nook-type-caption font-medium cursor-pointer ${isActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><Icon className="h-[18px] w-[18px]"/>{label}</button>;
         })}
-        <button type="button" onClick={() => setMoreOpen(v => !v)} aria-expanded={moreOpen} aria-current={moreActive ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 text-[10px] font-medium cursor-pointer ${moreActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><ChevronDown className="h-[18px] w-[18px]"/>More</button>
+        <button type="button" onClick={() => setMoreOpen(v => !v)} aria-expanded={moreOpen} aria-current={moreActive ? 'page' : undefined} className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-lg px-1 nook-type-caption font-medium cursor-pointer ${moreActive ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--pink)]'}`}><ChevronDown className="h-[18px] w-[18px]"/>More</button>
       </div>
     </nav>
   </>;
