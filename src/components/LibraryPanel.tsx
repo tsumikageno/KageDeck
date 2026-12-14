@@ -891,6 +891,7 @@ export function LibraryPanel({
                                   poster={item.posterUrl}
                                   controls
                                   autoPlay
+                                  muted
                                   playsInline
                                   preload="metadata"
                                   aria-label={`Preview of ${item.title}`}
