@@ -22,6 +22,11 @@ Phase 4 — Management UX
 - Make Offline Downloads easier to discover.
 - Reduce unnecessary nested sections.
 - Improve mobile navigation and TransportBar.
+- Add Quick Preview so users can sample audio/video without leaving the page they are browsing.
+  - Keep the current page and scroll position while previewing.
+  - Provide compact playback controls (play/pause and seeking) with a clear dismiss/stop action.
+  - Offer an explicit “Play in Stage” action for the full viewing/listening experience.
+  - Keep preview behavior separate from the existing Play in Stage flow; preserve playback reliability and avoid accidental navigation.
 
 Phase 5 — Runtime optimization
 - Visualizer lifecycle improvements.
