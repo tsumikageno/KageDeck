@@ -27,15 +27,15 @@ Phase 4 — Management UX
 - [x] Pause active audio during audio preview and restore it on dismissal only when the original playback request is still current.
 
 Phase 5 — Runtime optimization
-- Visualizer lifecycle improvements.
-- HLS instance management.
-- Media resource cleanup.
-- Storage write optimization.
-- Virtualization only when profiling demonstrates a need.
+- [x] Keep the visualizer loop stable across playback and opacity changes while honoring visibility and reduced-motion settings.
+- [x] Destroy HLS instances on source changes and teardown across Stage, audio, Quick Preview, and stream checks.
+- [x] Revoke local media object URLs on teardown, including canceled IndexedDB loads.
+- [x] Debounce preference writes and flush pending settings on `pagehide`.
+- [x] Avoid virtualization unless profiling provides evidence that it is needed.
 
 Phase 6 — Regression and acceptance testing
-- Audio and video playback.
-- Google Drive and GitHub.
-- Offline downloads.
-- PWA behavior.
-- Mobile and desktop.
+- [x] Add audio-engine and direct-video playback-path regression coverage.
+- [ ] Run authenticated Google Drive and GitHub round-trips with test accounts.
+- [x] Test offline download, listing, removal, and supported-URL restrictions.
+- [x] Verify PWA registration, manifest, and cached app shell in the browser.
+- [x] Smoke-test desktop and mobile layouts and the primary destination pages.

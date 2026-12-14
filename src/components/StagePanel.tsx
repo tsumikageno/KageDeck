@@ -535,6 +535,9 @@ export function StagePanel({
       videoEl.play().catch(() => {});
       return () => {
         cancelled = true;
+        videoEl.pause();
+        videoEl.removeAttribute('src');
+        videoEl.load();
       };
     }
 

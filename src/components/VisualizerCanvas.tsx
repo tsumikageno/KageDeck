@@ -24,6 +24,10 @@ export function VisualizerCanvas({
   lowPowerFps = false,
 }: VisualizerCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isPlayingRef = useRef(isPlaying);
+  const opacityRef = useRef(opacity);
+  isPlayingRef.current = isPlaying;
+  opacityRef.current = opacity;
   const [prefersReduced, setPrefersReduced] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -128,7 +132,7 @@ export function VisualizerCanvas({
 
       ctx.clearRect(0, 0, w, h);
 
-      if (isPlaying) {
+      if (isPlayingRef.current) {
         audioEngine.getFrequencyData(freqBuffer);
         audioEngine.getTimeDomainData(timeBuffer);
       } else {
@@ -146,7 +150,7 @@ export function VisualizerCanvas({
       const midEnergy = midSum / (28 * 255);
 
       ctx.save();
-      ctx.globalAlpha = opacity;
+      ctx.globalAlpha = opacityRef.current;
 
       if (styleMode === 'horizon') {
         const isPortraitCanvas = w < h * 0.85;
@@ -164,7 +168,7 @@ export function VisualizerCanvas({
             Math.floor((i / barCount) * 86)
           );
           const raw = freqBuffer[binIdx] / 255;
-          const idleRipple = isPlaying ? 0 : 0.02 + Math.sin(now * 0.0014 + i * 0.25) * 0.01;
+          const idleRipple = isPlayingRef.current ? 0 : 0.02 + Math.sin(now * 0.0014 + i * 0.25) * 0.01;
           const target = Math.max(idleRipple, raw);
 
           smoothedBars[i] += (target - smoothedBars[i]) * (target > smoothedBars[i] ? 0.42 : 0.16);
@@ -370,7 +374,7 @@ export function VisualizerCanvas({
       io.disconnect();
       ro.disconnect();
     };
-  }, [styleMode, isPlaying, opacity, lowPowerFps, prefersReduced]);
+  }, [styleMode, lowPowerFps, prefersReduced]);
 
   if (styleMode === 'off') return null;
 

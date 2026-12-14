@@ -92,6 +92,7 @@ const STORAGE_KEYS = {
   LOCAL_PLACEHOLDERS: 'kurodeck_local_placeholders_v1',
   PREFS: 'kurodeck_prefs_v1',
 };
+const PREFS_WRITE_DEBOUNCE_MS = 250;
 
 function getScrollBehavior(): ScrollBehavior {
   if (
@@ -460,27 +461,43 @@ function PlayerApp() {
 
   // Persist user preferences
   useEffect(() => {
-    try {
-      const prefs: StoredPrefs = {
-        activeVisualId,
-        visualizerStyle,
-        colorFilter,
-        filterIntensity,
-        filterPulse,
-        visualizerOpacity,
-        lowPowerFps,
-        videoSpeed,
-        videoVolume,
-        theaterMode: isTheaterMode,
-        volume,
-        shuffle,
-        loopMode,
-        bassBoost,
-      };
-      localStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(prefs));
-    } catch {
-      // Ignore storage quota issues
-    }
+    let pendingWrite = true;
+    const writePrefs = () => {
+      if (!pendingWrite) return;
+      pendingWrite = false;
+      try {
+        const prefs: StoredPrefs = {
+          activeVisualId,
+          visualizerStyle,
+          colorFilter,
+          filterIntensity,
+          filterPulse,
+          visualizerOpacity,
+          lowPowerFps,
+          videoSpeed,
+          videoVolume,
+          theaterMode: isTheaterMode,
+          volume,
+          shuffle,
+          loopMode,
+          bassBoost,
+        };
+        localStorage.setItem(STORAGE_KEYS.PREFS, JSON.stringify(prefs));
+      } catch {
+        // Ignore storage quota issues
+      }
+    };
+    const timeoutId = window.setTimeout(writePrefs, PREFS_WRITE_DEBOUNCE_MS);
+    const flushOnPageHide = () => {
+      window.clearTimeout(timeoutId);
+      writePrefs();
+    };
+    window.addEventListener('pagehide', flushOnPageHide);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('pagehide', flushOnPageHide);
+    };
   }, [
     activeVisualId,
     visualizerStyle,
@@ -666,7 +683,14 @@ function PlayerApp() {
 
   // Load persisted local video loops from IndexedDB on mount
   useEffect(() => {
+    let cancelled = false;
     loadAllLocalVideoLoops().then((items) => {
+      if (cancelled) {
+        for (const item of items) {
+          if (item.url.startsWith('blob:')) URL.revokeObjectURL(item.url);
+        }
+        return;
+      }
       const loaded = items.map((item) => ({
         id: item.id,
         title: item.title,
@@ -687,6 +711,9 @@ function PlayerApp() {
         setLocalPlaceholders((prev) => prev.filter((p) => !loadedIds.has(p.id)));
       }
     });
+    return () => {
+      cancelled = true;
+    };
   }, [defaultVisual.id]);
 
   // Sync saved GitHub repositories on mount

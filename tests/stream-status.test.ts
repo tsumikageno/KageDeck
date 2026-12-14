@@ -60,7 +60,13 @@ function installMediaProbeStub(onPlay?: (emit: (event: string) => void) => Promi
 
   return {
     emit,
-    getState: () => ({ paused, loaded, removedSrc, src: fakeMedia.src }),
+    getState: () => ({
+      paused,
+      loaded,
+      removedSrc,
+      src: fakeMedia.src,
+      playsInline: fakeMedia.playsInline,
+    }),
     restore() {
       if (origWindow === undefined) {
         delete (globalThis as Record<string, unknown>).window;
@@ -90,7 +96,32 @@ test('probeStreamAvailability resolves online on playing event and cleans up med
   try {
     const status = await probeStreamAvailability('https://cdn.example.com/live.mp3', 'audio', 5000);
     assert.equal(status, 'online');
-    assert.deepEqual(stub.getState(), { paused: true, loaded: true, removedSrc: true, src: '' });
+    assert.deepEqual(stub.getState(), {
+      paused: true,
+      loaded: true,
+      removedSrc: true,
+      src: '',
+      playsInline: false,
+    });
+  } finally {
+    stub.restore();
+  }
+});
+
+test('probeStreamAvailability starts and cleans up direct video previews', async () => {
+  const stub = installMediaProbeStub((emit) => {
+    queueMicrotask(() => emit('playing'));
+  });
+  try {
+    const status = await probeStreamAvailability('https://cdn.example.com/clip.mp4', 'video', 5000);
+    assert.equal(status, 'online');
+    assert.deepEqual(stub.getState(), {
+      paused: true,
+      loaded: true,
+      removedSrc: true,
+      src: '',
+      playsInline: true,
+    });
   } finally {
     stub.restore();
   }
@@ -103,7 +134,13 @@ test('probeStreamAvailability resolves unavailable on media error event', async 
   try {
     const status = await probeStreamAvailability('https://cdn.example.com/live.mp3', 'audio', 5000);
     assert.equal(status, 'unavailable');
-    assert.deepEqual(stub.getState(), { paused: true, loaded: true, removedSrc: true, src: '' });
+    assert.deepEqual(stub.getState(), {
+      paused: true,
+      loaded: true,
+      removedSrc: true,
+      src: '',
+      playsInline: false,
+    });
   } finally {
     stub.restore();
   }
@@ -117,7 +154,13 @@ test('probeStreamAvailability cleans up and resolves unavailable when aborted mi
     controller.abort();
     const status = await promise;
     assert.equal(status, 'unavailable');
-    assert.deepEqual(stub.getState(), { paused: true, loaded: true, removedSrc: true, src: '' });
+    assert.deepEqual(stub.getState(), {
+      paused: true,
+      loaded: true,
+      removedSrc: true,
+      src: '',
+      playsInline: false,
+    });
   } finally {
     stub.restore();
   }
