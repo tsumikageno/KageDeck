@@ -855,7 +855,10 @@ export function LibraryPanel({
                             </button>
                             <button
                               type="button"
-                              onClick={() => onWatchPinnedVideo(item)}
+                              onClick={() => {
+                                setPreviewingVideoId(null);
+                                onWatchPinnedVideo(item);
+                              }}
                               title={`Add ${item.title} to Stage`}
                               aria-label={`Add ${item.title} to Stage`}
                               className="inline-flex min-h-8 items-center gap-1 rounded-md bg-[var(--pink)] px-2 text-[10px] font-semibold text-black transition-colors hover:bg-[var(--rose)] cursor-pointer"
