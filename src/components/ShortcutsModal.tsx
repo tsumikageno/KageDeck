@@ -57,14 +57,14 @@ export function ShortcutsModal({ isOpen, onClose }: ShortcutsModalProps) {
           {SHORTCUTS.map((item) => (
             <div key={item.key} className="flex items-center justify-between py-2.5 text-xs">
               <span className="text-[var(--text)]/90">{item.desc}</span>
-              <kbd className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-mono text-[11px] text-[var(--pink)]">
+              <kbd className="rounded border border-[var(--border)] bg-[var(--bg)] px-2 py-0.5 font-mono nook-type-label text-[var(--pink)]">
                 {item.key}
               </kbd>
             </div>
           ))}
         </div>
 
-        <p className="mt-4 text-[11px] text-[var(--muted)]">
+        <p className="mt-4 nook-type-label text-[var(--muted)]">
           Tip: Push your MP3, FLAC, OGG, or looping MP4 files to any GitHub repository and connect
           it via <span className="text-[var(--text)]">All Sources</span> or{' '}
           <span className="text-[var(--text)]">Integrations</span>. Your tracks and video

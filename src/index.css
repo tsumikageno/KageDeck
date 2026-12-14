@@ -20,16 +20,34 @@
   --control-height-compact: 2rem;
   --control-height: 2.25rem;
   --control-height-primary: 2.5rem;
+  --control-height-roomy: 2.75rem;
+  --control-height-touch: 3rem;
+  --type-micro: 0.5625rem;
   --type-caption: 0.625rem;
   --type-label: 0.6875rem;
+  --type-small: 0.75rem;
   --type-body: 0.8125rem;
   --type-ui: 0.875rem;
+  --type-base: 1rem;
+  --type-lg: 1.125rem;
+  --type-xl: 1.25rem;
+  --type-2xl: 1.5rem;
+  --type-3xl: 1.875rem;
+  --type-4xl: 2.25rem;
 }
 
 @theme {
   --font-display: "Cormorant Garamond", Georgia, serif;
   --font-sans: "Manrope", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --text-xs: var(--type-small);
+  --text-sm: var(--type-ui);
+  --text-base: var(--type-base);
+  --text-lg: var(--type-lg);
+  --text-xl: var(--type-xl);
+  --text-2xl: var(--type-2xl);
+  --text-3xl: var(--type-3xl);
+  --text-4xl: var(--type-4xl);
 }
 
 @layer base {
@@ -62,7 +80,34 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Shared Nook controls: preserve bespoke Stage controls unless explicitly adopted. */
+button:not(.nook-control-primary):not([class*="rounded-full"]) {
+  border-radius: var(--control-radius);
+}
+
+button:not(.nook-control-primary):not([class*="nook-control"]):not([class*="h-"]):not([class*="min-h-"]) {
+  min-height: var(--control-height);
+}
+
+button[class~="min-h-8"] {
+  min-height: var(--control-height-compact);
+}
+
+button[class~="min-h-9"] {
+  min-height: var(--control-height);
+}
+
+button[class~="min-h-10"] {
+  min-height: var(--control-height-primary);
+}
+
+button[class~="min-h-11"] {
+  min-height: var(--control-height-roomy);
+}
+
+button[class~="min-h-12"] {
+  min-height: var(--control-height-touch);
+}
+
 .nook-control {
   display: inline-flex;
   min-height: var(--control-height);
@@ -77,6 +122,10 @@
 
 .nook-control-compact {
   min-height: var(--control-height-compact);
+}
+
+.nook-control-touch {
+  min-height: var(--control-height-touch);
 }
 
 .nook-control-icon {
@@ -119,6 +168,28 @@
   color: var(--pink);
 }
 
+.nook-status-online {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(16, 185, 129, 0.1);
+  color: #6ee7b7;
+}
+
+.nook-status-warning {
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fde68a;
+}
+
+.nook-status-unavailable {
+  border-color: rgba(248, 113, 113, 0.4);
+  background: rgba(239, 68, 68, 0.1);
+  color: #fca5a5;
+}
+
+.nook-status-unknown {
+  color: var(--muted);
+}
+
 /* Keep the offline indicator legible over bright Stage imagery and video. */
 .nook-status-offline {
   border-color: rgba(242, 198, 212, 0.4);
@@ -131,6 +202,11 @@
   line-height: 1.4;
 }
 
+.nook-type-micro {
+  font-size: var(--type-micro);
+  line-height: 1.4;
+}
+
 .nook-type-label {
   font-size: var(--type-label);
   line-height: 1.4;
@@ -138,6 +214,11 @@
 
 .nook-type-body {
   font-size: var(--type-body);
+  line-height: 1.5;
+}
+
+.nook-type-ui {
+  font-size: var(--type-ui);
   line-height: 1.5;
 }
 

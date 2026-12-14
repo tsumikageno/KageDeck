@@ -56,14 +56,14 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
       </header>
       <main className="mx-auto max-w-5xl px-5 py-14 sm:px-8 sm:py-20">
         <div className="mb-10 max-w-3xl">
-          <div className="mb-5 flex items-center gap-2 text-[10px] font-bold tracking-[0.28em] text-[var(--pink)]"><Icon size={15} /> {page.eyebrow}</div>
+          <div className="mb-5 flex items-center gap-2 nook-type-caption font-bold tracking-[0.28em] text-[var(--pink)]"><Icon size={15} /> {page.eyebrow}</div>
           <h1 className="font-display text-5xl font-light tracking-tight sm:text-6xl">{page.title}</h1>
           <p className="mt-5 max-w-2xl text-sm leading-7 text-[var(--muted)] sm:text-base">{page.intro}</p>
-          <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--faint)]">Last updated: December 12, 2026</p>
+          <p className="mt-4 font-mono nook-type-caption uppercase tracking-[0.16em] text-[var(--faint)]">Last updated: December 12, 2026</p>
         </div>
         <div className="grid gap-8 border-t border-[var(--border)] pt-8 md:grid-cols-[190px_1fr] md:gap-14">
           <aside className="md:sticky md:top-8 md:self-start">
-            <p className="text-[10px] font-bold tracking-[0.22em] text-[var(--faint)]">NOOK / LEGAL</p>
+            <p className="nook-type-caption font-bold tracking-[0.22em] text-[var(--faint)]">NOOK / LEGAL</p>
             <nav className="mt-4 flex flex-wrap gap-3 text-xs md:flex-col">
               <a href="/privacy" className={kind === 'privacy' ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-white'}>Privacy Policy</a>
               <a href="/terms" className={kind === 'terms' ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-white'}>Terms of Service</a>
@@ -82,7 +82,7 @@ export function LegalPage({ kind }: { kind: LegalKind }) {
           </div>
         </div>
       </main>
-      <footer className="border-t border-[var(--border)] px-5 py-6 text-center text-[10px] tracking-[0.18em] text-[var(--faint)]">NOOK · NO CAP. JUST CARRY.</footer>
+      <footer className="border-t border-[var(--border)] px-5 py-6 text-center nook-type-caption tracking-[0.18em] text-[var(--faint)]">NOOK · NO CAP. JUST CARRY.</footer>
     </div>
   );
 }

@@ -21,7 +21,7 @@ export function OfflineStatus() {
     <div
       role="status"
       aria-live="polite"
-      className="nook-status-badge nook-status-offline fixed bottom-4 left-1/2 z-[100] -translate-x-1/2 border-white/15 bg-[#151516]/95 px-4 py-2 text-xs shadow-xl backdrop-blur-md"
+      className="nook-status-badge nook-status-offline fixed bottom-4 left-1/2 z-[100] -translate-x-1/2 shadow-xl backdrop-blur-md"
     >
       <span aria-hidden="true" className="inline-block h-1.5 w-1.5 rounded-full bg-current align-middle" />
       You’re offline · Built-in media only

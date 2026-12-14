@@ -107,7 +107,7 @@ export function TransportBar({
             <p className="truncate text-xs font-semibold text-[var(--text)]">
               {currentTrack ? currentTrack.title : 'Ready to Play'}
             </p>
-            <p className={`truncate text-[11px] ${loadingText ? 'text-[var(--pink)] font-mono' : 'text-[var(--muted)]'}`}>
+            <p className={`truncate nook-type-label ${loadingText ? 'text-[var(--pink)] font-mono' : 'text-[var(--muted)]'}`}>
               {loadingText
                 ? loadingText
                 : currentTrack
@@ -212,7 +212,7 @@ export function TransportBar({
           </div>
 
           {loadingText && (
-            <p className="text-center font-mono text-[10px] text-[var(--pink)] lg:hidden">
+            <p className="text-center font-mono nook-type-caption text-[var(--pink)] lg:hidden">
               {loadingText}
             </p>
           )}
@@ -227,7 +227,7 @@ export function TransportBar({
               aria-label="Toggle warm bass boost"
               aria-pressed={bassBoost}
               title="Toggle warm low-end boost (B)"
-              className={`nook-control nook-control-compact rounded-lg border px-2.5 py-1 font-mono text-[11px] transition-colors whitespace-nowrap cursor-pointer ${
+              className={`nook-control nook-control-compact rounded-lg border px-2.5 py-1 font-mono nook-type-label transition-colors whitespace-nowrap cursor-pointer ${
                 bassBoost
                   ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
@@ -246,7 +246,7 @@ export function TransportBar({
               }
               aria-pressed={sleepMinutesLeft !== null}
               title="Cycle sleep fade-out timer"
-              className={`nook-control nook-control-compact flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono text-[11px] tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
+              className={`nook-control nook-control-compact flex items-center gap-1 rounded-lg border px-2.5 py-1 font-mono nook-type-label tabular-nums transition-colors whitespace-nowrap cursor-pointer ${
                 sleepMinutesLeft !== null
                   ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
                   : 'border-[var(--border)] bg-[var(--card)] text-[var(--muted)] hover:text-[var(--text)]'
