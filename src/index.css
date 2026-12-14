@@ -22,6 +22,12 @@
   --control-height-primary: 2.5rem;
   --control-height-roomy: 2.75rem;
   --control-height-touch: 3rem;
+  --mobile-navigation-height: 3.375rem;
+  --mobile-transport-height: 8.5rem;
+  --mobile-player-stack-height: calc(
+    var(--mobile-navigation-height) + env(safe-area-inset-bottom) +
+    var(--mobile-transport-height) + 0.75rem + 1px
+  );
   --type-micro: 0.5625rem;
   --type-caption: 0.625rem;
   --type-label: 0.6875rem;
@@ -82,6 +88,10 @@
 
 button:not(.nook-control-primary):not([class*="rounded-full"]) {
   border-radius: var(--control-radius);
+}
+
+.nook-mobile-navigation {
+  min-height: calc(var(--mobile-navigation-height) + env(safe-area-inset-bottom));
 }
 
 button:not(.nook-control-primary):not([class*="nook-control"]):not([class*="h-"]):not([class*="min-h-"]) {

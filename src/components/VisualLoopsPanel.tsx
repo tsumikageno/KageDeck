@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, Download, Film, Plus, RefreshCw, Search, Sparkles, Trash2, Upload } from 'lucide-react';
-import type { VideoLoopItem } from '../types/media';
+import { Bookmark, Check, Download, Film, Pause, Play, Plus, RefreshCw, Search, Sparkles, Trash2, Upload } from 'lucide-react';
+import type { QuickPreviewMedia, VideoLoopItem } from '../types/media';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 import type { OfflineMediaDescriptor, OfflineMediaEntry } from '../utils/offlineMedia';
+import { canQuickPreviewVisual } from '../utils/quickPreview';
 
 interface VisualLoopsPanelProps {
   visualLoops: VideoLoopItem[];
   ambientScenes: VideoLoopItem[];
   activeVisual: VideoLoopItem;
+  quickPreview: QuickPreviewMedia | null;
+  onQuickPreview: (media: QuickPreviewMedia) => void;
   onSelectVisual: (item: VideoLoopItem) => void;
   onSelectDefaultVisual: () => void;
   onAddVideoUrl: (url: string, title?: string) => void;
@@ -68,6 +71,8 @@ export function VisualLoopsPanel({
   visualLoops,
   ambientScenes,
   activeVisual,
+  quickPreview,
+  onQuickPreview,
   onSelectVisual,
   onSelectDefaultVisual,
   onAddVideoUrl,
@@ -205,6 +210,8 @@ export function VisualLoopsPanel({
             {ambientScenes.map((scene) => {
               const isSelected = scene.id === activeVisual.id;
               const isConfigured = Boolean(scene.url);
+              const isPreviewing =
+                quickPreview?.kind === 'visual' && quickPreview.item.id === scene.id;
               const offlineEntry = offlineEntries.find((entry) => entry.url === scene.url);
               const isOfflineBusy = offlineBusyIds.has(scene.id);
               const progress = offlineProgressById[scene.id];
@@ -271,6 +278,21 @@ export function VisualLoopsPanel({
                       </p>
                     </div>
                   </button>
+                  {isConfigured && canQuickPreviewVisual(scene) && (
+                    <button
+                      type="button"
+                      onClick={() => onQuickPreview({ kind: 'visual', item: scene })}
+                      aria-label={isPreviewing ? `Stop preview of ${scene.title}` : `Preview ${scene.title}`}
+                      aria-pressed={isPreviewing}
+                      title={isPreviewing ? 'Stop preview' : `Preview ${scene.title}`}
+                      className={`absolute bottom-2 left-2 flex h-8 items-center gap-1 rounded-md bg-black/80 px-2 nook-type-caption font-medium cursor-pointer ${
+                        isPreviewing ? 'text-[var(--pink)]' : 'text-white hover:text-[var(--pink)]'
+                      }`}
+                    >
+                      {isPreviewing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      <span>{isPreviewing ? 'Stop' : 'Preview'}</span>
+                    </button>
+                  )}
                   {isConfigured && (
                     <button
                       type="button"
@@ -387,6 +409,9 @@ export function VisualLoopsPanel({
         {filteredVisualLoops.map((item) => {
           const isSelected = item.id === activeVisual.id;
           const isPinned = pinnedVideoIds.has(item.id) || (Boolean(item.url) && pinnedVideoIds.has(item.url));
+          const canPreview = canQuickPreviewVisual(item);
+          const isPreviewing =
+            quickPreview?.kind === 'visual' && quickPreview.item.id === item.id;
           const canDownloadOffline =
             item.source === 'local' && item.id.startsWith('dir-vid:') && Boolean(item.url);
           const offlineEntry = offlineEntries.find((entry) => entry.url === item.url);
@@ -497,6 +522,22 @@ export function VisualLoopsPanel({
                   </p>
                 </div>
               </button>
+
+              {canPreview && (
+                <button
+                  type="button"
+                  onClick={() => onQuickPreview({ kind: 'visual', item })}
+                  aria-label={isPreviewing ? `Stop preview of ${item.title}` : `Preview ${item.title}`}
+                  aria-pressed={isPreviewing}
+                  title={isPreviewing ? 'Stop preview' : `Preview ${item.title}`}
+                  className={`absolute top-1.5 right-1.5 z-10 flex h-8 items-center gap-1 rounded-md bg-black/80 px-2 nook-type-caption font-medium cursor-pointer ${
+                    isPreviewing ? 'text-[var(--pink)]' : 'text-white hover:text-[var(--pink)]'
+                  }`}
+                >
+                  {isPreviewing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                  <span>{isPreviewing ? 'Stop' : 'Preview'}</span>
+                </button>
+              )}
 
               {canDownloadOffline && (
                 <button

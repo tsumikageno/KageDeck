@@ -61,6 +61,10 @@ export interface VideoLoopItem {
   description?: string;
 }
 
+export type QuickPreviewMedia =
+  | { kind: 'audio'; track: AudioTrack }
+  | { kind: 'visual'; item: VideoLoopItem };
+
 export interface LocalMediaPlaceholder {
   id: string;
   mediaType: 'audio' | 'video';

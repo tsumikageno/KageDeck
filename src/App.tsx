@@ -3,6 +3,7 @@ import { LegalPage } from './components/LegalPage';
 import type { User } from 'firebase/auth';
 import { GitHubModal, type SourceModalTab } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
+import { QuickPreviewDock } from './components/QuickPreviewDock';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel } from './components/StagePanel';
 import { TopBar, type NavTarget } from './components/TopBar';
@@ -12,6 +13,7 @@ import type {
   AudioTrack,
   LocalMediaPlaceholder,
   LoopMode,
+  QuickPreviewMedia,
   SavedGitHubRepo,
   StageColorFilter,
   VideoLoopItem,
@@ -151,6 +153,42 @@ const FALLBACK_DEFAULT_VISUAL: VideoLoopItem = {
   format: 'MP4',
 };
 
+function getNavigationTarget(pathname: string): NavTarget {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  switch (path) {
+    case '/library':
+      return 'library';
+    case '/radio':
+      return 'radio';
+    case '/tv':
+      return 'tv';
+    case '/archive':
+      return 'archive';
+    case '/integrations':
+      return 'integrations';
+    default:
+      return 'stage';
+  }
+}
+
+function getPageDestination(
+  target: NavTarget
+): 'radio' | 'tv' | 'archive' | 'integrations' | null {
+  switch (target) {
+    case 'radio':
+    case 'tv':
+    case 'archive':
+    case 'integrations':
+      return target;
+    default:
+      return null;
+  }
+}
+
+function getNavigationPath(target: NavTarget): string {
+  return target === 'stage' ? '/' : `/${target}`;
+}
+
 function PlayerApp() {
   const offlineMedia = useOfflineMedia();
   const initialPrefs = useMemo(() => readJson<StoredPrefs>(STORAGE_KEYS.PREFS, {}), []);
@@ -238,6 +276,9 @@ function PlayerApp() {
     () => getDirectoryAudioTracks()[0]?.id || null
   );
   const [isPlaying, setIsPlaying] = useState(false);
+  const [quickPreview, setQuickPreview] = useState<QuickPreviewMedia | null>(null);
+  const quickPreviewRef = useRef<QuickPreviewMedia | null>(null);
+  const quickPreviewAudioSnapshotRef = useRef<QuickPreviewAudioSnapshot | null>(null);
   // Playback progress stays outside PlayerApp state so media time updates do not
   // rerender the entire application. TransportBar subscribes directly to the engine.
   const currentTimeRef = useRef(0);
@@ -310,39 +351,32 @@ function PlayerApp() {
   const repoSyncGenerationRef = useRef<Map<string, number>>(new Map());
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
-  const [activeDestination, setActiveDestination] = useState<'radio' | 'tv' | 'archive' | 'integrations' | null>(null);
+  const [activeDestination, setActiveDestination] = useState<
+    'radio' | 'tv' | 'archive' | 'integrations' | null
+  >(() => getPageDestination(getNavigationTarget(window.location.pathname)));
   const [connectInitialTab, setConnectInitialTab] = useState<SourceModalTab>('github');
   const [isDriveReconnecting, setIsDriveReconnecting] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
-  const [mobilePanel, setMobilePanel] = useState<'queue' | 'loops'>('queue');
-  // Single source of truth for "you are here" in the top nav. Inline sections
-  // (stage/library) update it on click; full-screen destinations overwrite it
-  // while open and revert to the stage when closed.
-  const [activeTarget, setActiveTarget] = useState<NavTarget>('stage');
+  const [activeTarget, setActiveTarget] = useState<NavTarget>(() =>
+    getNavigationTarget(window.location.pathname)
+  );
 
   const libraryRef = useRef<HTMLDivElement | null>(null);
-  const destinationRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!activeDestination) return;
-
-    // Wait for the destination layout to settle before calculating its page position.
-    let secondFrame = 0;
-    const firstFrame = window.requestAnimationFrame(() => {
-      secondFrame = window.requestAnimationFrame(() => {
-        const destination = destinationRef.current;
-        if (!destination) return;
-
-        const top = destination.getBoundingClientRect().top + window.scrollY - 88;
-        window.scrollTo({ top: Math.max(0, top), behavior: getScrollBehavior() });
-      });
-    });
-
-    return () => {
-      window.cancelAnimationFrame(firstFrame);
-      if (secondFrame) window.cancelAnimationFrame(secondFrame);
+    const handlePopState = () => {
+      const target = getNavigationTarget(window.location.pathname);
+      setActiveTarget(target);
+      setActiveDestination(getPageDestination(target));
+      setIsConnectOpen(false);
+      setSyncError(null);
+      window.scrollTo({ top: 0, behavior: getScrollBehavior() });
     };
-  }, [activeDestination]);
+    window.addEventListener('popstate', handlePopState);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+    };
+  }, []);
 
   const allTracks = useMemo(() => {
     const merged = [
@@ -730,6 +764,9 @@ function PlayerApp() {
   // Audio playback actions
   const playSpecificTrack = useCallback(
     async (track: AudioTrack, overrideDriveToken?: string | null) => {
+      quickPreviewRef.current = null;
+      quickPreviewAudioSnapshotRef.current = null;
+      setQuickPreview(null);
       const requestId = ++playbackRequestRef.current;
       setIsPlaying(false);
       setAudioError(null);
@@ -796,8 +833,68 @@ function PlayerApp() {
     void playSpecificTrack(allTracks[prevIdx]);
   }, [allTracks, currentTrack, playSpecificTrack]);
 
+  const closeQuickPreview = useCallback((resumeAudio = true) => {
+    if (!quickPreviewRef.current) return;
+
+    quickPreviewRef.current = null;
+    setQuickPreview(null);
+    const snapshot = quickPreviewAudioSnapshotRef.current;
+    quickPreviewAudioSnapshotRef.current = null;
+    if (!snapshot) return;
+
+    if (activeVisualId === snapshot.activeVisualId) {
+      setVideoMuted(snapshot.videoMuted);
+    }
+
+    if (
+      resumeAudio &&
+      snapshot.wasPlaying &&
+      snapshot.trackId === currentTrack?.id &&
+      snapshot.playbackRequestId === playbackRequestRef.current
+    ) {
+      void audioEngine.togglePlayPause().catch((err: unknown) => {
+        setAudioError(err instanceof Error ? err.message : 'Unable to resume audio after preview.');
+      });
+    }
+  }, [activeVisualId, currentTrack?.id]);
+
+  const handleQuickPreview = useCallback((media: QuickPreviewMedia) => {
+    const currentPreview = quickPreviewRef.current;
+    const isSamePreview = currentPreview?.kind === media.kind &&
+      (media.kind === 'audio'
+        ? currentPreview.kind === 'audio' && currentPreview.track.id === media.track.id
+        : currentPreview.kind === 'visual' && currentPreview.item.id === media.item.id);
+
+    if (isSamePreview) {
+      closeQuickPreview();
+      return;
+    }
+
+    if (currentPreview?.kind === 'audio' && media.kind === 'visual') {
+      closeQuickPreview();
+    }
+
+    if (media.kind === 'audio' && !quickPreviewAudioSnapshotRef.current) {
+      quickPreviewAudioSnapshotRef.current = {
+        trackId: currentTrack?.id || null,
+        playbackRequestId: playbackRequestRef.current,
+        wasPlaying: isPlaying,
+        activeVisualId,
+        videoMuted,
+      };
+      if (isPlaying) audioEngine.pause();
+      setVideoMuted(true);
+    }
+
+    quickPreviewRef.current = media;
+    setQuickPreview(media);
+  }, [activeVisualId, closeQuickPreview, currentTrack?.id, isPlaying, videoMuted]);
+
   const handleTogglePlay = useCallback(async () => {
     setAudioError(null);
+    const previewWasHoldingPlayback = quickPreviewAudioSnapshotRef.current?.wasPlaying ?? false;
+    if (quickPreviewRef.current) closeQuickPreview();
+    if (previewWasHoldingPlayback) return;
     if (!currentTrack) return;
 
     // If audio engine hasn't loaded the active track yet, start playing it
@@ -820,7 +917,7 @@ function PlayerApp() {
     } catch {
       await playSpecificTrack(currentTrack);
     }
-  }, [currentTrack, isPlaying, playSpecificTrack]);
+  }, [closeQuickPreview, currentTrack, isPlaying, playSpecificTrack]);
 
   // Wire audio engine listeners
   useEffect(() => {
@@ -1554,6 +1651,7 @@ function PlayerApp() {
 
   // Live TV & Public-Domain Movie watch handler
   const handleWatchPinnedVideo = (item: VideoLoopItem) => {
+    closeQuickPreview();
     const liveMatch = allVisualLoops.find(
       (visual) => visual.id === item.id || (Boolean(item.url) && visual.url === item.url)
     );
@@ -1608,6 +1706,7 @@ function PlayerApp() {
     posterUrl?: string;
     videoCategory: 'tv' | 'movie';
   }) => {
+    closeQuickPreview();
     const item: VideoLoopItem = {
       id: params.id || `${params.videoCategory}:${params.url}`,
       title: params.title,
@@ -1628,6 +1727,17 @@ function PlayerApp() {
     audioEngine.pause();
     setVideoMuted(false);
     window.scrollTo({ top: 0, behavior: getScrollBehavior() });
+  };
+
+  const handlePlayPreviewInStage = (media: QuickPreviewMedia) => {
+    closeQuickPreview(media.kind === 'visual');
+    if (media.kind === 'audio') {
+      void playSpecificTrack(media.track);
+      handleNavigate('stage');
+      return;
+    }
+    handleWatchPinnedVideo(media.item);
+    handleNavigate('stage');
   };
 
   const handleToggleVideoMute = () => {
@@ -1908,37 +2018,25 @@ function PlayerApp() {
   };
 
   const handleNavigate = (target: NavTarget) => {
-    if (target === 'radio' || target === 'tv' || target === 'archive' || target === 'integrations') {
-      setActiveDestination(target);
-      setActiveTarget(target);
-      setIsConnectOpen(false);
-      setSyncError(null);
-      return;
-    }
-    setActiveDestination(null);
     if (target === 'shortcuts') {
       setIsShortcutsOpen(true);
-      // Shortcuts is an action, not a destination: reset the highlight so a
-      // previously open destination's nav item doesn't stay lit while its panel is gone.
-      setActiveTarget('stage');
       return;
     }
+
+    const path = getNavigationPath(target);
+    if (window.location.pathname !== path) {
+      window.history.pushState({ target }, '', path);
+    }
+
+    setActiveDestination(getPageDestination(target));
     setActiveTarget(target);
-    const scrollBehavior = getScrollBehavior();
-    if (target === 'stage') {
-      window.scrollTo({ top: 0, behavior: scrollBehavior });
-      return;
-    }
-    if (target === 'library') {
-      setMobilePanel('queue');
-      window.requestAnimationFrame(() => {
-        libraryRef.current?.scrollIntoView({ behavior: scrollBehavior, block: 'start' });
-      });
-    }
+    setIsConnectOpen(false);
+    setSyncError(null);
+    window.scrollTo({ top: 0, behavior: getScrollBehavior() });
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg)] text-[var(--text)]">
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)] lg:pl-64">
       <TopBar
         onNavigate={handleNavigate}
         activeTarget={activeTarget}
@@ -1977,15 +2075,17 @@ function PlayerApp() {
         </div>
       )}
 
-      <main className="w-full flex-1 pb-24 md:pb-5">
+      <main className="w-full flex-1 pb-[var(--mobile-player-stack-height)] lg:pb-24">
         <div
           className={
-            isTheaterMode
-              ? 'grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[1fr_minmax(0,min(62vw,920px))_minmax(0,min(31vw,460px))_1fr]'
-              : 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-12 lg:pt-6'
+            activeTarget === 'stage'
+              ? isTheaterMode
+                ? 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-1 lg:pt-6'
+                : 'mx-auto grid w-full max-w-[1440px] grid-cols-1 items-start gap-4 px-3 pt-0 sm:gap-6 sm:px-6 sm:pt-5 lg:grid-cols-12 lg:pt-6'
+              : 'mx-auto w-full max-w-[1440px] px-3 pt-4 sm:px-6 sm:pt-6'
           }
         >
-          <div className={activeDestination ? 'lg:col-span-full' : isTheaterMode ? 'lg:col-span-4' : 'lg:col-span-8'}>
+          <div className={activeTarget === 'stage' ? 'w-full lg:col-span-12' : 'hidden'}>
             <StagePanel
               currentTrack={currentTrack}
               isPlaying={isPlaying}
@@ -2018,47 +2118,15 @@ function PlayerApp() {
               onResetVisualDefaults={handleResetVisualDefaults}
               onClearSavedStreams={handleClearSavedStreams}
             />
-
-            {/* Mobile Panel Switcher beneath the Video Stage */}
-            {!activeDestination && <div className={isTheaterMode ? 'px-3 sm:px-6 lg:hidden' : 'lg:hidden'}>
-              <div className="mt-3 flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--card)] p-1">
-                <button
-                  type="button"
-                  onClick={() => setMobilePanel('queue')}
-                  className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    mobilePanel === 'queue'
-                      ? 'bg-[var(--bg)] text-[var(--pink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  Queue &amp; GitHub ({allTracks.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMobilePanel('loops')}
-                  className={`flex-1 rounded-md px-3 py-2 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                    mobilePanel === 'loops'
-                      ? 'bg-[var(--bg)] text-[var(--pink)]'
-                      : 'text-[var(--muted)] hover:text-[var(--text)]'
-                  }`}
-                >
-                  Visual Loops ({allVisualLoops.length})
-                </button>
-              </div>
-            </div>}
           </div>
 
-          <div
-            className={`${activeDestination ? 'hidden' : mobilePanel !== 'queue' ? 'hidden lg:block' : 'block'} ${
-              isTheaterMode
-                ? 'px-3 sm:px-6 lg:px-0 lg:col-start-3 lg:col-span-1 lg:row-start-2'
-                : 'lg:col-start-9 lg:col-span-4 lg:row-start-1 lg:row-span-2'
-            }`}
-          >
+          <div className={activeTarget === 'library' ? 'w-full' : 'hidden'}>
             <LibraryPanel
               tracks={allTracks}
               currentTrackId={currentTrack?.id || null}
               isPlaying={isPlaying}
+              quickPreview={quickPreview}
+              onQuickPreview={handleQuickPreview}
               favoriteIds={favoriteIds}
               pinnedVideos={pinnedVideos}
               liveVisualIds={liveVisualIds}
@@ -2073,7 +2141,10 @@ function PlayerApp() {
                 setIsConnectOpen(true);
               }}
               onTogglePinnedVideo={handleTogglePinnedVideo}
-              onWatchPinnedVideo={handleWatchPinnedVideo}
+              onWatchPinnedVideo={(item) => {
+                handleWatchPinnedVideo(item);
+                handleNavigate('stage');
+              }}
               onImportLibraryBackup={handleImportLibraryBackup}
               onSelectTrack={(track) => {
                 if (track.id === currentTrack?.id) {
@@ -2113,18 +2184,15 @@ function PlayerApp() {
             />
           </div>
 
-          <div
-            className={`${activeDestination ? 'hidden' : mobilePanel !== 'loops' ? 'hidden lg:block' : 'block'} ${
-              isTheaterMode
-                ? 'px-3 sm:px-6 lg:px-0 lg:col-start-2 lg:col-span-1 lg:row-start-2'
-                : 'lg:col-start-1 lg:col-span-8 lg:row-start-2'
-            }`}
-          >
+          <div className={activeTarget === 'stage' ? 'w-full lg:col-span-12' : 'hidden'}>
             <VisualLoopsPanel
               visualLoops={allVisualLoops}
               ambientScenes={ambientVisualLoops}
               activeVisual={activeVisual}
+              quickPreview={quickPreview}
+              onQuickPreview={handleQuickPreview}
               onSelectVisual={(item) => {
+                closeQuickPreview();
                 setActiveVisualId(item.id);
                 if (item.videoCategory === 'tv' || item.videoCategory === 'movie') {
                   audioEngine.pause();
@@ -2134,6 +2202,7 @@ function PlayerApp() {
                 }
               }}
               onSelectDefaultVisual={() => {
+                closeQuickPreview();
                 setActiveVisualId(defaultVisual.id);
                 setVideoMuted(true);
               }}
@@ -2150,47 +2219,64 @@ function PlayerApp() {
             />
           </div>
         </div>
-      <div ref={destinationRef} className="scroll-mt-20">
-      <GitHubModal
-        isOpen={isConnectOpen || Boolean(activeDestination)}
-        presentation={activeDestination}
-        initialTab={activeDestination
-          ? activeDestination === 'radio' ? 'radio' : activeDestination === 'integrations' ? 'github' : 'tv'
-          : connectInitialTab}
-        onClose={() => {
-          if (activeDestination) {
-            setActiveDestination(null);
-            // Closing a full-screen destination returns to the inline stage view.
-            setActiveTarget('stage');
-          } else setIsConnectOpen(false);
-        }}
-        onConnectRepo={handleConnectRepo}
-        onAddDirectAudioUrl={handleAddDirectAudioUrl}
-        onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
-        savedRepos={savedRepos}
-        onRefreshRepo={handleRefreshRepo}
-        onRemoveRepo={handleRemoveRepo}
-        initialToken={githubToken}
-        isSyncing={isSyncing}
-        errorMessage={syncError}
-        driveUser={driveUser}
-        driveToken={driveToken}
-        onDriveSignIn={handleDriveSignIn}
-        onDriveSignOut={handleDriveSignOut}
-        onImportDriveMedia={handleImportDriveMedia}
-        onPickDirectory={handlePickDirectory}
-        onPickDirectoryFallback={handlePickDirectoryFallback}
-        onAddRadioStream={handleAddRadioStream}
-        favoriteRadioIds={favoriteIds}
-        onToggleRadioFavorite={handleToggleRadioFavorite}
-        onWatchTvOrMovie={handleWatchTvOrMovie}
-        pinnedVideoIds={pinnedVideoIds}
-        onTogglePinnedVideo={handleTogglePinnedVideo}
-        onAddCloudStorageUrl={handleAddCloudStorageUrl}
-        onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
-      />
+      <div className={activeDestination || isConnectOpen ? 'w-full' : 'hidden'}>
+        <GitHubModal
+          isOpen={isConnectOpen || Boolean(activeDestination)}
+          presentation={activeDestination}
+          initialTab={
+            activeDestination
+              ? activeDestination === 'radio'
+                ? 'radio'
+                : activeDestination === 'integrations'
+                  ? 'github'
+                  : 'tv'
+              : connectInitialTab
+          }
+          onClose={() => {
+            if (activeDestination) {
+              handleNavigate('stage');
+            } else {
+              setIsConnectOpen(false);
+            }
+          }}
+          onConnectRepo={handleConnectRepo}
+          onAddDirectAudioUrl={handleAddDirectAudioUrl}
+          onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
+          savedRepos={savedRepos}
+          onRefreshRepo={handleRefreshRepo}
+          onRemoveRepo={handleRemoveRepo}
+          initialToken={githubToken}
+          isSyncing={isSyncing}
+          errorMessage={syncError}
+          driveUser={driveUser}
+          driveToken={driveToken}
+          onDriveSignIn={handleDriveSignIn}
+          onDriveSignOut={handleDriveSignOut}
+          onImportDriveMedia={handleImportDriveMedia}
+          onPickDirectory={handlePickDirectory}
+          onPickDirectoryFallback={handlePickDirectoryFallback}
+          onAddRadioStream={handleAddRadioStream}
+          favoriteRadioIds={favoriteIds}
+          onToggleRadioFavorite={handleToggleRadioFavorite}
+          onWatchTvOrMovie={handleWatchTvOrMovie}
+          pinnedVideoIds={pinnedVideoIds}
+          onTogglePinnedVideo={handleTogglePinnedVideo}
+          onAddCloudStorageUrl={handleAddCloudStorageUrl}
+          onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
+        />
       </div>
       </main>
+
+      {quickPreview && (
+        <QuickPreviewDock
+          key={quickPreview.kind === 'audio' ? `audio:${quickPreview.track.id}` : `visual:${quickPreview.item.id}`}
+          media={quickPreview}
+          volume={volume}
+          muted={muted}
+          onDismiss={() => closeQuickPreview()}
+          onPlayInStage={handlePlayPreviewInStage}
+        />
+      )}
 
       <TransportBar
         currentTrack={currentTrack}
@@ -2241,6 +2327,13 @@ function PlayerApp() {
   );
 }
 
+interface QuickPreviewAudioSnapshot {
+  trackId: string | null;
+  playbackRequestId: number;
+  wasPlaying: boolean;
+  activeVisualId: string;
+  videoMuted: boolean;
+}
 
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, '') || '/';
