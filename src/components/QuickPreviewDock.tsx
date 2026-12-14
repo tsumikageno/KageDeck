@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Play, X } from 'lucide-react';
 import Hls from 'hls.js';
 import type { QuickPreviewMedia } from '../types/media';
+import { HlsRetryController } from '../utils/hlsRetry';
 
 interface QuickPreviewDockProps {
   media: QuickPreviewMedia;
@@ -73,25 +74,58 @@ export function QuickPreviewDock({
     }
 
     const hls = new Hls({ enableWorker: true, lowLatencyMode: true });
+    const retryController = new HlsRetryController();
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+    let stopped = false;
+    const stopWithError = () => {
+      stopped = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+      hls.destroy();
+      setFailed(true);
+    };
+
     hls.loadSource(streamUrl);
     hls.attachMedia(element);
     hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      if (cancelled || stopped) return;
+      if (retryTimer !== null) clearTimeout(retryTimer);
+      retryTimer = null;
+      retryController.reset();
       element.play().catch(() => {});
     });
     hls.on(Hls.Events.ERROR, (_event, data) => {
-      if (!data.fatal) return;
+      if (cancelled || stopped || !data.fatal) return;
       if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        hls.startLoad();
+        const delay = retryController.nextDelay('network');
+        if (delay !== null) {
+          if (retryTimer !== null) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (!cancelled && !stopped) hls.startLoad();
+          }, delay);
+          return;
+        }
+        stopWithError();
         return;
       }
       if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-        hls.recoverMediaError();
+        const delay = retryController.nextDelay('media');
+        if (delay !== null) {
+          if (retryTimer !== null) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (!cancelled && !stopped) hls.recoverMediaError();
+          }, delay);
+          return;
+        }
+        stopWithError();
         return;
       }
-      setFailed(true);
+      stopWithError();
     });
 
     return () => {
+      cancelled = true;
+      if (retryTimer !== null) clearTimeout(retryTimer);
       hls.destroy();
       element.pause();
     };
