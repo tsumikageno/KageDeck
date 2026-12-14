@@ -6,12 +6,12 @@ import {
   Search,
   Tv,
 } from 'lucide-react';
+import { PRESET_TV_CHANNELS } from '../utils/tvAndMovies';
 import type {
   ArchiveCategory,
   ArchiveMovieItem,
   ArchiveMusicAlbum,
   ArchiveMusicCategory,
-  PRESET_TV_CHANNELS,
   TvCategory,
 } from '../utils/tvAndMovies';
 import type { StreamProbeKind, StreamProbeStatus } from '../utils/streamStatus';
