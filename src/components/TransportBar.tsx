@@ -18,6 +18,7 @@ import type { AudioLoadingStatus } from '../utils/audioEngine';
 import { SourceIcon } from './SourceIcon';
 
 interface TransportBarProps {
+  sidebarCollapsed: boolean;
   currentTrack: AudioTrack | null;
   isPlaying: boolean;
   volume: number;
@@ -48,6 +49,7 @@ function formatTime(sec: number): string {
 }
 
 export function TransportBar({
+  sidebarCollapsed,
   currentTrack,
   isPlaying,
   volume,
@@ -94,7 +96,9 @@ export function TransportBar({
   return (
     <footer
       aria-label="Audio player controls"
-      className="fixed inset-x-0 bottom-[calc(var(--mobile-navigation-height)+env(safe-area-inset-bottom)+1px)] z-30 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md lg:bottom-0 lg:left-64"
+      className={`fixed inset-x-0 bottom-[calc(var(--mobile-navigation-height)+env(safe-area-inset-bottom)+1px)] z-30 border-t border-[var(--border)] bg-[var(--bg)]/95 backdrop-blur-md lg:bottom-0 ${
+        sidebarCollapsed ? 'lg:left-20' : 'lg:left-64'
+      }`}
     >
       <div className="mx-auto flex max-w-[1440px] flex-col gap-1.5 px-3 py-2 sm:px-6 sm:py-2.5 lg:flex-row lg:items-center lg:gap-6">
         {/* Track Info (hidden on very small viewports to respect mobile sticky height cap) */}

@@ -40,6 +40,7 @@ import {
 } from '../utils/tvAndMovies';
 import { useModalFocusTrap } from '../utils/useModalFocusTrap';
 import { SourceIcon } from './SourceIcon';
+import { PageHeader } from './PageHeader';
 
 const ArchiveDiscoveryTabs = lazy(() => import('./ArchiveDiscoveryTabs'));
 
@@ -614,33 +615,48 @@ export function GitHubModal({
       role={presentation ? 'region' : 'dialog'}
       aria-modal={presentation ? undefined : true}
       aria-labelledby="sources-modal-title"
-      className={presentation ? 'w-full' : 'fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4'}
+      className={
+        presentation
+          ? 'mx-auto w-full max-w-[1440px] px-3 pt-6 sm:px-6 sm:pt-8'
+          : 'fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4'
+      }
       onClick={presentation ? undefined : onClose}
     >
       <div
         ref={presentation ? undefined : modalDialogRef}
         tabIndex={presentation ? undefined : -1}
-        className={presentation ? 'w-full overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--card)]' : 'nook-modal-surface flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border focus:outline-none'}
+        className={
+          presentation
+            ? 'w-full'
+            : 'nook-modal-surface flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border focus:outline-none'
+        }
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
-          <div>
-            <h2 id="sources-modal-title" className="font-display text-lg font-semibold text-[var(--text)]">
-              {pageTitle}
-            </h2>
-            <p className="mt-0.5 text-xs text-[var(--muted)]">
-              {pageDescription}
-            </p>
+        {presentation ? (
+          <PageHeader
+            titleId="sources-modal-title"
+            eyebrow={presentation === 'integrations' ? 'Manage your media sources' : 'Discover media'}
+            title={pageTitle}
+            description={pageDescription}
+          />
+        ) : (
+          <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] px-5 py-4 sm:px-6">
+            <div>
+              <h2 id="sources-modal-title" className="font-display text-lg font-semibold text-[var(--text)]">
+                {pageTitle}
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--muted)]">{pageDescription}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close source dialog"
+              className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)] transition-colors hover:bg-black/50 hover:text-[var(--text)] cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={presentation ? 'Back to Stage' : 'Close source dialog'}
-            className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)] transition-colors hover:bg-black/50 hover:text-[var(--text)] cursor-pointer"
-          >
-            {presentation ? 'Back to Stage' : <X className="h-4 w-4" />}
-          </button>
-        </div>
+        )}
 
         {presentation === 'archive' && (
           <div className="flex flex-wrap items-center gap-2 border-b border-[var(--border)] bg-[var(--bg)]/60 px-4 py-3 sm:px-6">
@@ -727,7 +743,7 @@ export function GitHubModal({
           </aside>}
 
           {/* Right active panel */}
-          <div className={presentation ? 'min-w-0 flex-1 p-4 sm:p-6' : 'min-w-0 flex-1 overflow-y-auto p-5 sm:p-6'}>
+          <div className={presentation ? 'min-w-0 flex-1' : 'min-w-0 flex-1 overflow-y-auto p-5 sm:p-6'}>
         {presentation === 'integrations' && (activeTab === 'github' || activeTab === 'direct') && (
           <div className="mb-5 flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-4" aria-label="GitHub and file media options">
             <button

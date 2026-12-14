@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
+  ArrowUpRight,
   Archive,
   AudioLines,
   ChevronDown,
   Library,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plug,
   Radio,
+  Settings,
   Tv,
-  Keyboard,
   Menu,
   X,
 } from 'lucide-react';
@@ -16,15 +19,17 @@ import { SourceIcon } from './SourceIcon';
 export type NavTarget =
   | 'stage'
   | 'library'
-  | 'shortcuts'
   | 'radio'
   | 'tv'
   | 'archive'
-  | 'integrations';
+  | 'integrations'
+  | 'settings';
 
 interface TopBarProps {
   onNavigate: (target: NavTarget) => void;
   activeTarget?: NavTarget | null;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
   driveReconnectNeeded?: boolean;
   driveReconnecting?: boolean;
   onReconnectDrive?: () => void;
@@ -48,13 +53,18 @@ const sections = [
   },
   {
     label: 'Manage',
-    links: [{ id: 'integrations', label: 'Integrations', icon: Plug }],
+    links: [
+      { id: 'integrations', label: 'Integrations', icon: Plug },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
   },
 ] as const;
 
 export function TopBar({
   onNavigate,
   activeTarget = null,
+  sidebarCollapsed,
+  onToggleSidebar,
   driveReconnectNeeded = false,
   driveReconnecting = false,
   onReconnectDrive,
@@ -81,7 +91,10 @@ export function TopBar({
     go(target);
   };
   const hrefFor = (target: NavTarget) => (target === 'stage' ? '/' : `/${target}`);
-  const moreActive = activeTarget === 'archive' || activeTarget === 'integrations';
+  const moreActive =
+    activeTarget === 'archive' ||
+    activeTarget === 'integrations' ||
+    activeTarget === 'settings';
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -103,39 +116,76 @@ export function TopBar({
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-[var(--border)] bg-[var(--bg)] px-3 py-5 lg:flex">
-        <a
-          href="/"
-          onClick={(e) => navigateLink(e, 'stage')}
-          className="group flex shrink-0 items-center gap-2.5 whitespace-nowrap px-2"
+      <aside
+        id="desktop-sidebar"
+        className={`fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-[var(--border)] bg-[var(--bg)] py-5 transition-[width] duration-200 lg:flex ${
+          sidebarCollapsed ? 'w-20 px-2' : 'w-64 px-3'
+        }`}
+      >
+        <div
+          className={`flex shrink-0 items-center ${
+            sidebarCollapsed ? 'justify-center gap-1' : 'justify-between gap-2'
+          }`}
         >
-          <span className="text-2xl leading-none text-[var(--pink)]">影</span>
-          <span className="leading-tight">
-            <span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">
-              NOOK
+          <a
+            href="/"
+            onClick={(e) => navigateLink(e, 'stage')}
+            className={`group flex shrink-0 items-center whitespace-nowrap ${
+              sidebarCollapsed ? '' : 'gap-2.5 px-2'
+            }`}
+          >
+            <span className="text-2xl leading-none text-[var(--pink)]">影</span>
+            <span className={sidebarCollapsed ? 'sr-only' : 'leading-tight'}>
+              <span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">
+                NOOK
+              </span>
+              <span className="block nook-type-caption uppercase tracking-[0.2em] text-[var(--muted)]">
+                NO CAP. JUST CARRY.
+              </span>
             </span>
-            <span className="block nook-type-caption uppercase tracking-[0.2em] text-[var(--muted)]">
-              NO CAP. JUST CARRY.
-            </span>
-          </span>
-        </a>
+          </a>
+          <button
+            type="button"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!sidebarCollapsed}
+            aria-controls="desktop-sidebar"
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={onToggleSidebar}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--pink)] cursor-pointer"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="h-4 w-4" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" />
+            )}
+          </button>
+        </div>
 
         {driveReconnectNeeded && onReconnectDrive && (
           <button
             type="button"
             onClick={onReconnectDrive}
             disabled={driveReconnecting}
-            className="mt-5 flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] px-3 text-left text-xs text-[var(--pink)] disabled:opacity-60 cursor-pointer"
+            title={sidebarCollapsed ? (driveReconnecting ? 'Reconnecting Drive...' : 'Reconnect Drive') : undefined}
+            className={`mt-5 flex min-h-10 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--card)] text-xs text-[var(--pink)] disabled:opacity-60 cursor-pointer ${
+              sidebarCollapsed ? 'justify-center px-0' : 'px-3 text-left'
+            }`}
           >
             <SourceIcon source="gdrive" className="h-3.5 w-3.5" />
-            <span>{driveReconnecting ? 'Reconnecting Drive...' : 'Reconnect Drive'}</span>
+            <span className={sidebarCollapsed ? 'sr-only' : ''}>
+              {driveReconnecting ? 'Reconnecting Drive...' : 'Reconnect Drive'}
+            </span>
           </button>
         )}
 
-        <nav aria-label="Primary navigation" className="mt-8 min-h-0 flex-1 space-y-6 overflow-y-auto">
+        <nav
+          id="primary-desktop-navigation"
+          aria-label="Primary navigation"
+          className="mt-8 min-h-0 flex-1 space-y-6 overflow-y-auto"
+        >
           {sections.map((section) => (
             <div key={section.label}>
-              <p className="px-3 nook-type-caption font-semibold uppercase tracking-[0.14em] text-[var(--faint)]">
+              <p className={sidebarCollapsed ? 'sr-only' : 'px-3 nook-type-caption font-semibold uppercase tracking-[0.14em] text-[var(--faint)]'}>
                 {section.label}
               </p>
               <div className="mt-2 space-y-1">
@@ -147,14 +197,17 @@ export function TopBar({
                       href={hrefFor(id)}
                       onClick={(event) => navigateLink(event, id)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors cursor-pointer ${
+                      title={sidebarCollapsed ? label : undefined}
+                      className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium transition-colors cursor-pointer ${
+                        sidebarCollapsed ? 'justify-center' : 'text-left'
+                      } ${
                         isActive
                           ? 'bg-[var(--card)] text-[var(--pink)]'
                           : 'text-[var(--muted)] hover:bg-[var(--card)] hover:text-[var(--text)]'
                       }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
-                      <span>{label}</span>
+                      <span className={sidebarCollapsed ? 'sr-only' : ''}>{label}</span>
                     </a>
                   );
                 })}
@@ -164,21 +217,17 @@ export function TopBar({
         </nav>
 
         <div className="mt-5 space-y-1 border-t border-[var(--border)] pt-4">
-          <button
-            type="button"
-            onClick={() => go('shortcuts')}
-            className="flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--text)] cursor-pointer"
-          >
-            <Keyboard className="h-4 w-4" />
-            <span>Shortcuts</span>
-          </button>
           <a
             href="https://kagenotsumi.vercel.app/"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex min-h-10 items-center rounded-lg px-3 text-sm text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--text)]"
+            aria-label="Kage no Tsumi"
+            title={sidebarCollapsed ? 'Kage no Tsumi' : undefined}
+            className={`flex min-h-10 items-center rounded-lg text-sm text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--text)] ${
+              sidebarCollapsed ? 'justify-center px-0' : 'px-3'
+            }`}
           >
-            Kage no Tsumi ↗
+            {sidebarCollapsed ? <ArrowUpRight className="h-4 w-4" /> : 'Kage no Tsumi ↗'}
           </a>
         </div>
       </aside>
@@ -242,14 +291,19 @@ export function TopBar({
                 <Plug className="h-4 w-4 text-[var(--pink)]" />
                 Integrations
               </a>
-              <button
-                type="button"
-                onClick={() => go('shortcuts')}
-                className="flex min-h-11 items-center gap-2 rounded-lg border border-[var(--border)] p-3 text-left text-sm cursor-pointer"
+              <a
+                href={hrefFor('settings')}
+                onClick={(event) => navigateLink(event, 'settings')}
+                aria-current={activeTarget === 'settings' ? 'page' : undefined}
+                className={`flex min-h-11 items-center gap-2 rounded-lg border p-3 text-left text-sm cursor-pointer ${
+                  activeTarget === 'settings'
+                    ? 'border-[var(--pink)] bg-[var(--card)] text-[var(--pink)]'
+                    : 'border-[var(--border)]'
+                }`}
               >
-                <Keyboard className="h-4 w-4 text-[var(--pink)]" />
-                Shortcuts
-              </button>
+                <Settings className="h-4 w-4 text-[var(--pink)]" />
+                Settings
+              </a>
               <a
                 href="https://kagenotsumi.vercel.app/"
                 target="_blank"
