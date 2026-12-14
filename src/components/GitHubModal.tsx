@@ -33,6 +33,7 @@ import {
   getDriveStreamSnapshot,
   subscribeDriveStream,
 } from '../utils/driveStreamStatus';
+import { getYouTubeVideoId } from '../utils/youtube';
 import {
   PRESET_RADIO_STATIONS,
   resolveRadioStreamUrl,
@@ -124,6 +125,7 @@ interface GitHubModalProps {
   onToggleRadioFavorite: (station: PresetRadioStation) => void;
   // Live TV & Archive Movie props
   pinnedVideoIds: Set<string>;
+  pinnedVideos: VideoLoopItem[];
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchTvOrMovie: (item: {
     id?: string;
@@ -133,6 +135,7 @@ interface GitHubModalProps {
     isLiveStream: boolean;
     posterUrl?: string;
     videoCategory: 'tv' | 'movie';
+    youtubeChannelId?: string;
   }) => void;
   // Cloud storage (Dropbox / R2 / S3) props
   onAddCloudStorageUrl: (url: string, title?: string) => Promise<{ tracks: number; videos: number }>;
@@ -166,6 +169,7 @@ export function GitHubModal({
   onToggleRadioFavorite,
   onWatchTvOrMovie,
   pinnedVideoIds,
+  pinnedVideos,
   onTogglePinnedVideo,
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
@@ -522,6 +526,22 @@ export function GitHubModal({
     if (!customTvUrl.trim()) return;
     setTvError(null);
     try {
+      const youtubeVideoId = getYouTubeVideoId(customTvUrl.trim());
+      if (youtubeVideoId) {
+        onWatchTvOrMovie({
+          id: `youtube:${youtubeVideoId}`,
+          url: customTvUrl.trim(),
+          title: customTvTitle.trim() || 'YouTube Video',
+          format: 'YOUTUBE',
+          isLiveStream: false,
+          videoCategory: 'movie',
+        });
+        setCustomTvUrl('');
+        setCustomTvTitle('');
+        onClose();
+        return;
+      }
+
       const validated = validateCustomVideoStreamUrl(customTvUrl.trim());
       let fallbackTitle = 'Custom TV Stream';
       try {
@@ -550,6 +570,10 @@ export function GitHubModal({
     if (!customTvUrl.trim()) return;
     setTvError(null);
     try {
+      if (getYouTubeVideoId(customTvUrl.trim())) {
+        setTvError('Use Watch Stream to play YouTube videos on Stage.');
+        return;
+      }
       const validated = validateCustomVideoStreamUrl(customTvUrl.trim());
       let fallbackTitle = 'Custom TV Stream';
       try {
@@ -1637,6 +1661,7 @@ export function GitHubModal({
               handleCustomTvSubmit={handleCustomTvSubmit}
               handleCustomTvPreview={handleCustomTvPreview}
               pinnedVideoIds={pinnedVideoIds}
+              pinnedVideos={pinnedVideos}
               onTogglePinnedVideo={onTogglePinnedVideo}
               onWatchTvOrMovie={onWatchTvOrMovie}
               onClose={onClose}

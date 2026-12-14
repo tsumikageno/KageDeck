@@ -2,7 +2,15 @@ import type { AudioTrack } from '../types/media';
 import { formatTrackTitle } from './githubLoader';
 import { validateHttpUrl } from './securityValidation';
 
-export type TvCategory = 'anime' | 'docs' | 'movies' | 'ph' | 'news' | 'chill';
+export type TvCategory =
+  | 'anime'
+  | 'animation'
+  | 'docs'
+  | 'movies'
+  | 'ph'
+  | 'news'
+  | 'sports'
+  | 'chill';
 
 export interface PresetTvChannel {
   id: string;
@@ -11,6 +19,8 @@ export interface PresetTvChannel {
   category: TvCategory;
   url: string;
   format: string;
+  platform?: 'youtube';
+  youtubeChannelId?: string;
 }
 
 export type ArchiveCategory = 'all' | 'anime' | 'docs' | 'scifi' | 'cartoons' | 'comedy' | 'noir';
@@ -65,6 +75,26 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     category: 'anime',
     url: 'https://cdnlive.klicgo.net/maxanime/live/playlist.m3u8',
     format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:anime-muse-asia',
+    title: 'Muse Asia Live',
+    genre: 'Official Anime Livestream · Region dependent',
+    category: 'anime',
+    url: 'https://www.youtube.com/@MuseAsia/live',
+    format: 'YOUTUBE LIVE',
+    platform: 'youtube',
+    youtubeChannelId: 'UCGbshtvS9t-8CW11W7TooQg',
+  },
+  {
+    id: 'tv:anime-anione-asia',
+    title: 'Ani-One Asia Live',
+    genre: 'Official Anime Livestream · Region dependent',
+    category: 'anime',
+    url: 'https://www.youtube.com/@AniOneAsia/live',
+    format: 'YOUTUBE LIVE',
+    platform: 'youtube',
+    youtubeChannelId: 'UC0wNSTMWIL3qaorLx0jie6A',
   },
   // Documentary, Science, History & Nature FAST Channels
   {
@@ -239,6 +269,14 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     format: 'HLS LIVE',
   },
   {
+    id: 'tv:bloomberg-originals',
+    title: 'Bloomberg Originals',
+    genre: 'Business & Documentary · 1080p',
+    category: 'news',
+    url: 'https://www.bloomberg.com/media-manifest/streams/originals-global.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
     id: 'tv:abc-news-live',
     title: 'ABC News Live',
     genre: 'US & World News · 1080p',
@@ -269,6 +307,276 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     genre: 'Scenic Nature & Relaxation · 480p',
     category: 'chill',
     url: 'https://tgn.bozztv.com/betterlife/betternature/betternature/index.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Anime & Animation
+  {
+    id: 'tv:pluto-anime-movies',
+    title: 'Pluto TV Anime Movies',
+    genre: 'Anime Movies',
+    category: 'anime',
+    url: 'https://jmp2.uk/plu-67ed8f7e443f0671bc2b2368.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:mr-bean-animated',
+    title: 'Mr. Bean Animated',
+    genre: 'Animated Comedy',
+    category: 'animation',
+    url: 'https://amg00627-amg00627c31-rakuten-fr-3991.playouts.now.amagi.tv/playlist/amg00627-banijayfast-mrbeanfrcc-rakutenfr/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:cartoon-network-asia',
+    title: 'Cartoon Network Asia',
+    genre: 'Cartoons · 720p',
+    category: 'animation',
+    url: 'https://cdn4.skygo.mn/live/disk1/Cartoon_Network/HLSv3-FTA/Cartoon_Network.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Documentary, History & True Crime
+  {
+    id: 'tv:bbc-earth',
+    title: 'BBC Earth',
+    genre: 'Nature & Wildlife · 720p',
+    category: 'docs',
+    url: 'https://amg00793-amg00793c6-xumo-us-2669.playouts.now.amagi.tv/BBCStudios-BBCEarthA-hls/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:history-hit',
+    title: 'History Hit',
+    genre: 'History & Documentaries · 720p',
+    category: 'docs',
+    url: 'https://cdn-apse1-prod.tsv2.amagi.tv/linear/amg00426-littledotstudio-timelinenz-samsungnz/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:atlas',
+    title: 'Atlas',
+    genre: 'Travel & Exploration · 480p',
+    category: 'docs',
+    url: 'https://cdn.whiplash.cc/whiplash-atlas/index.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:living-asia',
+    title: 'Living Asia Channel',
+    genre: 'Asian Travel & Culture · 1080p',
+    category: 'docs',
+    url: 'https://cdn.vegasplus.us/vegas/lac/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:history-asia',
+    title: 'History Asia',
+    genre: 'History & Documentaries · 720p',
+    category: 'docs',
+    url: 'https://freem3u.xyz/api/live/play.m3u8?vid=9856',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:on-the-case',
+    title: 'On The Case',
+    genre: 'True Crime',
+    category: 'docs',
+    url: 'https://jmp2.uk/plu-615af74dfe3d8e0007524511.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:pluto-history',
+    title: 'Pluto TV History',
+    genre: 'History & Documentaries',
+    category: 'docs',
+    url: 'https://jmp2.uk/plu-5a4d35dfa5c02e717a234f86.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:unidentified',
+    title: 'Unidentified',
+    genre: 'Paranormal & Unexplained · 1080p',
+    category: 'docs',
+    url: 'https://d3ify425qsio2d.cloudfront.net/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:pluto-true-crime',
+    title: 'Pluto TV True Crime',
+    genre: 'True Crime',
+    category: 'docs',
+    url: 'https://jmp2.uk/plu-5812be1c249444e05d09cc50.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:fbi-files',
+    title: 'FBI Files',
+    genre: 'True Crime & Investigations',
+    category: 'docs',
+    url: 'https://jmp2.uk/plu-61814b9a9704450007e52316.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Movies & Mystery
+  {
+    id: 'tv:britbox-mysteries',
+    title: 'BritBox Mysteries',
+    genre: 'British Mystery & Drama · 720p',
+    category: 'movies',
+    url: 'https://jmp2.uk/plu-60f5d389985a0c0007357304.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:the-nest',
+    title: 'The Nest',
+    genre: 'Drama · 1080p',
+    category: 'movies',
+    url: 'https://fast-channels.sinclairstoryline.com/THENEST/index.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:zylo-cine-western',
+    title: 'Zylo Ciné Western',
+    genre: 'Western Movies · 1080p',
+    category: 'movies',
+    url: 'https://amg00711-zylo-amg00711c8-rakuten-uk-2686.playouts.now.amagi.tv/playlist/amg00711-zylofast-cinewestern-rakutenuk/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:moviesphere-uk',
+    title: 'MovieSphere UK',
+    genre: 'Movies · 1080p',
+    category: 'movies',
+    url: 'https://moviesphereuk-samsunguk.amagi.tv/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:pluto-action-movies',
+    title: 'Pluto TV Action Movies',
+    genre: 'Action Movies',
+    category: 'movies',
+    url: 'https://jmp2.uk/plu-62ea3c2e4823db00072788ed.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:pluto-crime-drama',
+    title: 'Pluto TV Crime Drama',
+    genre: 'Crime Drama',
+    category: 'movies',
+    url: 'https://jmp2.uk/plu-5f31fd1b4c510e00071c3103.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:movies-kpvm',
+    title: 'Movies! KPVM-LD',
+    genre: 'Classic Movies · 480p',
+    category: 'movies',
+    url: 'https://2-fss-2.streamhoster.com/pl_120/206858-4412962-1/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:ion-mystery',
+    title: 'Ion Mystery',
+    genre: 'Mystery & Crime Drama · 1080p',
+    category: 'movies',
+    url: 'https://cdn-uw2-prod.tsv2.amagi.tv/linear/amg01438-ewscrippscompan-ionmystery-tablo/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Philippines
+  {
+    id: 'tv:ph-bilyonaryo',
+    title: 'Bilyonaryo News Channel',
+    genre: 'PH · Business News · 1080p',
+    category: 'ph',
+    url: 'https://amg19223-amg19223c11-amgplt0352.playout.now3.amagi.tv/playlist/amg19223-amg19223c11-amgplt0352/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:ph-hope-channel',
+    title: 'Hope Channel Philippines',
+    genre: 'PH · Faith & Lifestyle · 1080p',
+    category: 'ph',
+    url: 'https://jstre.am/live/jsl:nX5eC7gQvZb.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:ph-smni',
+    title: 'SMNI',
+    genre: 'PH · News & Public Affairs · 720p',
+    category: 'ph',
+    url: 'https://stream.kdlc.click/hls/0/stream.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Sports
+  {
+    id: 'tv:premier-sports',
+    title: 'Premier Sports',
+    genre: 'Sports · 1080p',
+    category: 'sports',
+    url: 'https://amg19223-amg19223c3-amgplt0351.playout.now3.amagi.tv/playlist/amg19223-amg19223c3-amgplt0351/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:danger-tv',
+    title: 'DangerTV',
+    genre: 'Adventure & Extreme Sports · 1080p',
+    category: 'sports',
+    url: 'https://wurldangertv.global.transmit.live/hls/6862ae41cebca70ae8b8c068/v1/dangertv/vizio_us/latest/main/hls/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:tap-sports',
+    title: 'TAP Sports',
+    genre: 'PH · Sports · 1080p',
+    category: 'sports',
+    url: 'https://amg19223-amg19223c2-amgplt0351.playout.now3.amagi.tv/playlist/amg19223-amg19223c2-amgplt0351/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:fox-sports-news',
+    title: 'Fox Sports News',
+    genre: 'Sports News · 1080p',
+    category: 'sports',
+    url: 'https://skynewsau-live-premium.akamaized.net/hls/live/2105307/foxsportsnews/live_1080p.m3u8',
+    format: 'HLS LIVE',
+  },
+  // Music & Chill
+  {
+    id: 'tv:stingray-pop-adult',
+    title: 'Stingray Pop Adult',
+    genre: 'Adult Contemporary Music · 1080p',
+    category: 'chill',
+    url: 'https://lotus.stingray.com/manifest/ose-104ads-montreal/samsungtvplus/master.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:retroclub',
+    title: 'Retroclub',
+    genre: 'Retro Music · 720p',
+    category: 'chill',
+    url: 'https://video03.logicahost.com.br/retroclub02/retroclub02/playlist.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:stingray-cozy-cafe',
+    title: 'Stingray Cozy Cafe',
+    genre: 'Cafe & Lounge Music · 1080p',
+    category: 'chill',
+    url: 'https://aka-live1050.delivery.roku.com/372c813e-1fb9-41d4-a4d0-5fbd803659c5/t2-origin/out/v1/live.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:stingray-the-spa',
+    title: 'Stingray The Spa',
+    genre: 'Spa & Relaxation · 1080p',
+    category: 'chill',
+    url: 'https://lotus.stingray.com/manifest/ose-122ads-montreal/samsungtvplus/master.m3u8',
+    format: 'HLS LIVE',
+  },
+  {
+    id: 'tv:stingray-tiktok-radio',
+    title: 'Stingray TikTok Radio',
+    genre: 'Pop Music · 1080p',
+    category: 'chill',
+    url: 'https://d3f4oii5n0oeqi.cloudfront.net/11701/88814594/hls/master.m3u8?ads.xumo_channelId=88814594',
     format: 'HLS LIVE',
   },
 ];

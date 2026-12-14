@@ -112,6 +112,7 @@ export function LibraryPanel({
   onRemoveOffline,
 }: LibraryPanelProps) {
   const [activeTab, setActiveTab] = useState<LibraryTab>('all');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFolder, setSelectedFolder] = useState<string>('all');
   const [selectedSource, setSelectedSource] = useState<'all' | TrackSource>('all');
@@ -149,7 +150,7 @@ export function LibraryPanel({
       ) {
         return false;
       }
-      if (activeTab === 'favorites' && !favoriteIds.has(track.id)) return false;
+      if ((activeTab === 'favorites' || favoritesOnly) && !favoriteIds.has(track.id)) return false;
       if (selectedSource !== 'all' && track.source !== selectedSource) return false;
       if (selectedFolder !== 'all' && track.album !== selectedFolder) return false;
       if (!q) return true;
@@ -160,7 +161,24 @@ export function LibraryPanel({
         (track.path || '').toLowerCase().includes(q)
       );
     });
-  }, [tracks, activeTab, searchQuery, selectedFolder, selectedSource, favoriteIds]);
+  }, [tracks, activeTab, favoritesOnly, searchQuery, selectedFolder, selectedSource, favoriteIds]);
+
+  const filteredOfflineEntries = useMemo(() => {
+    if (!favoritesOnly) return offlineEntries;
+
+    const favoriteTrackUrls = new Set(
+      tracks.filter((track) => favoriteIds.has(track.id)).map((track) => track.url)
+    );
+    const pinnedVideoRefs = new Set(
+      pinnedVideos.flatMap((item) => [item.id, item.url])
+    );
+
+    return offlineEntries.filter((entry) =>
+      entry.kind === 'audio'
+        ? favoriteIds.has(entry.id) || favoriteTrackUrls.has(entry.url)
+        : pinnedVideoRefs.has(entry.id) || pinnedVideoRefs.has(entry.url)
+    );
+  }, [offlineEntries, favoritesOnly, tracks, favoriteIds, pinnedVideos]);
 
   const handleExportPins = () => {
     const exportablePins = pinnedVideos.filter((item) =>
@@ -539,51 +557,75 @@ export function LibraryPanel({
           </p>
         )}
 
-        {activeTab !== 'offline' && <div className="flex flex-wrap gap-2">
-          <div className="relative min-w-[140px] flex-1">
-            <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Filter tracks..."
-              aria-label="Filter tracks"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+        <div className="flex flex-wrap gap-2">
+          {activeTab !== 'offline' && (
+            <>
+              <div className="relative min-w-[140px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Filter tracks..."
+                  aria-label="Filter tracks"
+                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                />
+              </div>
+
+              {availableSources.length > 1 && (
+                <select
+                  value={selectedSource}
+                  onChange={(e) => setSelectedSource(e.target.value as 'all' | TrackSource)}
+                  aria-label="Filter by source"
+                  className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+                >
+                  <option value="all">All Sources</option>
+                  {availableSources.map((src) => (
+                    <option key={src} value={src}>
+                      {getSourceLabel(src)}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              {folders.length > 1 && (
+                <select
+                  value={selectedFolder}
+                  onChange={(e) => setSelectedFolder(e.target.value)}
+                  aria-label="Filter by folder or album"
+                  className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+                >
+                  <option value="all">All Folders</option>
+                  {folders.map((folderName) => (
+                    <option key={folderName} value={folderName}>
+                      {folderName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setFavoritesOnly((value) => !value)}
+            disabled={activeTab === 'favorites'}
+            aria-label="Show favorites only"
+            aria-pressed={activeTab === 'favorites' || favoritesOnly}
+            title={activeTab === 'favorites' ? 'Saved view already shows favorites' : 'Show favorites only'}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed cursor-pointer ${
+              activeTab === 'favorites' || favoritesOnly
+                ? 'border-[var(--rose)] bg-[var(--rose)]/10 text-[var(--pink)]'
+                : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:border-[var(--rose)]/60 hover:text-[var(--pink)]'
+            }`}
+          >
+            <Heart
+              className="h-3.5 w-3.5"
+              fill={activeTab === 'favorites' || favoritesOnly ? 'currentColor' : 'none'}
             />
-          </div>
-
-          {availableSources.length > 1 && (
-            <select
-              value={selectedSource}
-              onChange={(e) => setSelectedSource(e.target.value as 'all' | TrackSource)}
-              aria-label="Filter by source"
-              className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
-            >
-              <option value="all">All Sources</option>
-              {availableSources.map((src) => (
-                <option key={src} value={src}>
-                  {getSourceLabel(src)}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {folders.length > 1 && (
-            <select
-              value={selectedFolder}
-              onChange={(e) => setSelectedFolder(e.target.value)}
-              aria-label="Filter by folder or album"
-              className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
-            >
-              <option value="all">All Folders</option>
-              {folders.map((folderName) => (
-                <option key={folderName} value={folderName}>
-                  {folderName}
-                </option>
-              ))}
-            </select>
-          )}
-        </div>}
+            Favorites only
+          </button>
+        </div>
       </div>
 
       {/* Track List */}
@@ -605,9 +647,13 @@ export function LibraryPanel({
               <p className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-3 nook-type-label text-[var(--muted)]">
                 Nothing downloaded yet. Use a Download action on built-in tracks or ambient scenes to make them available offline.
               </p>
+            ) : filteredOfflineEntries.length === 0 ? (
+              <p className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-3 nook-type-label text-[var(--muted)]">
+                No saved favorites are downloaded on this device yet.
+              </p>
             ) : (
               <ul className="space-y-1.5">
-                {offlineEntries.map((entry) => (
+                {filteredOfflineEntries.map((entry) => (
                   <li key={entry.url} className="flex items-center gap-2 rounded-md bg-[var(--bg)] px-2.5 py-2">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-[var(--text)]">{entry.title}</p>
@@ -647,6 +693,8 @@ export function LibraryPanel({
             <p className="text-sm font-medium text-[var(--text)]">
               {tracks.length === 0
                 ? 'No audio tracks loaded yet'
+                : favoritesOnly
+                ? 'No favorite tracks in this view'
                 : activeTab === 'online'
                 ? 'No cloud or radio tracks loaded yet'
                 : 'No matching tracks'}
@@ -654,6 +702,8 @@ export function LibraryPanel({
             <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">
               {tracks.length === 0
                 ? 'Drop audio files here, place tracks in media/audio, or add a cloud or radio source.'
+                : favoritesOnly
+                ? 'Use the heart on a track to add it to Saved, or turn off Favorites only.'
                 : activeTab === 'online'
                 ? 'Connect GitHub, Google Drive, Dropbox / R2 / S3, or tune into a live radio stream.'
                 : 'Clear your search filter or drop local audio files here.'}
@@ -997,7 +1047,7 @@ export function LibraryPanel({
           <span>Drag &amp; drop audio or MP4 loops anywhere here</span>
         </span>
         <span className="font-mono tabular-nums">
-          {activeTab === 'offline' ? offlineEntries.length : filteredTracks.length} listed
+          {activeTab === 'offline' ? filteredOfflineEntries.length : filteredTracks.length} listed
         </span>
       </div>
     </aside>

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark,
@@ -18,6 +19,7 @@ import type {
 } from '../utils/tvAndMovies';
 import type { StreamProbeKind, StreamProbeStatus } from '../utils/streamStatus';
 import type { QuickPreviewMedia, VideoLoopItem } from '../types/media';
+import { getYouTubeVideoId } from '../utils/youtube';
 import type { SourceModalTab, MediaDestination } from './GitHubModal';
 
 interface ArchiveDiscoveryTabsProps {
@@ -31,6 +33,7 @@ interface ArchiveDiscoveryTabsProps {
   setCustomTvUrl: Dispatch<SetStateAction<string>>;
   customTvTitle: string;
   setCustomTvTitle: Dispatch<SetStateAction<string>>;
+  pinnedVideos: VideoLoopItem[];
   quickPreview: QuickPreviewMedia | null;
   onQuickPreview: (media: QuickPreviewMedia) => void;
   tvError: string | null;
@@ -46,6 +49,7 @@ interface ArchiveDiscoveryTabsProps {
     isLiveStream: boolean;
     posterUrl?: string;
     videoCategory: 'tv' | 'movie';
+    youtubeChannelId?: string;
   }) => void;
   onClose: () => void;
   streamStatuses: Record<string, StreamProbeStatus>;
@@ -89,6 +93,7 @@ export default function ArchiveDiscoveryTabs({
   setCustomTvUrl,
   customTvTitle,
   setCustomTvTitle,
+  pinnedVideos,
   quickPreview,
   onQuickPreview,
   tvError,
@@ -127,6 +132,25 @@ export default function ArchiveDiscoveryTabs({
   handleLoadMusicAlbum,
   handlePreviewMusicAlbum,
 }: ArchiveDiscoveryTabsProps) {
+  const [pinnedTvOnly, setPinnedTvOnly] = useState(false);
+  const [pinnedArchiveOnly, setPinnedArchiveOnly] = useState(false);
+  const pinnedTvCount = PRESET_TV_CHANNELS.filter(
+    (channel) => pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url)
+  ).length;
+  const visibleTvChannels = PRESET_TV_CHANNELS.filter(
+    (channel) =>
+      (tvCategoryFilter === 'all' || channel.category === tvCategoryFilter) &&
+      (!pinnedTvOnly || pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
+  );
+  const pinnedArchiveMovies: ArchiveMovieItem[] = pinnedVideos
+    .filter((item) => item.id.startsWith('archive:'))
+    .map((item) => ({
+      identifier: item.id.slice('archive:'.length),
+      title: item.title,
+      posterUrl: item.posterUrl || '',
+    }));
+  const visibleArchiveMovies = pinnedArchiveOnly ? pinnedArchiveMovies : archiveResults;
+
   return (
     <>
         {/* 4b. Live Television & Archive Discoveries */}
@@ -175,10 +199,12 @@ export default function ArchiveDiscoveryTabs({
                       [
                         { id: 'all', label: 'All' },
                         { id: 'anime', label: 'Anime' },
+                        { id: 'animation', label: 'Animation' },
                         { id: 'docs', label: 'Docs' },
                         { id: 'movies', label: 'Movies' },
                         { id: 'ph', label: 'PH' },
                         { id: 'news', label: 'News' },
+                        { id: 'sports', label: 'Sports' },
                         { id: 'chill', label: 'Music & Chill' },
                       ] as const
                     ).map((opt) => (
@@ -195,13 +221,35 @@ export default function ArchiveDiscoveryTabs({
                         {opt.label}
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => setPinnedTvOnly((current) => !current)}
+                      aria-label="Show pinned Live TV channels"
+                      aria-pressed={pinnedTvOnly}
+                      title="Show pinned Live TV channels"
+                      className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors cursor-pointer ${
+                        pinnedTvOnly
+                          ? 'bg-[var(--card)] text-[var(--pink)]'
+                          : 'text-[var(--muted)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      <Bookmark
+                        className="h-3 w-3"
+                        fill={pinnedTvOnly ? 'currentColor' : 'none'}
+                      />
+                      Pinned ({pinnedTvCount})
+                    </button>
                   </div>
                 </div>
 
                 <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
-                  {PRESET_TV_CHANNELS.filter(
-                    (ch) => tvCategoryFilter === 'all' || ch.category === tvCategoryFilter
-                  ).map((ch) => {
+                  {visibleTvChannels.length === 0 ? (
+                    <p className="px-3.5 py-5 text-center nook-type-label text-[var(--muted)]">
+                      {pinnedTvOnly
+                        ? 'No pinned channels match this category. Pin a channel with the bookmark button.'
+                        : 'No channels match this category.'}
+                    </p>
+                  ) : visibleTvChannels.map((ch) => {
                     const isPinned = pinnedVideoIds.has(ch.id) || pinnedVideoIds.has(ch.url);
                     const isPreviewing = quickPreview?.kind === 'visual' && quickPreview.item.id === ch.id;
                     return (
@@ -217,6 +265,57 @@ export default function ArchiveDiscoveryTabs({
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                      {ch.platform === 'youtube' ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => onTogglePinnedVideo({
+                              id: ch.id,
+                              title: ch.title,
+                              kind: 'video',
+                              url: ch.url,
+                              source: 'url',
+                              format: ch.format,
+                              isLiveStream: true,
+                              videoCategory: 'tv',
+                              youtubeChannelId: ch.youtubeChannelId,
+                            })}
+                            aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`}
+                            aria-pressed={isPinned}
+                            title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'}
+                            className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}
+                          >
+                            <Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} />
+                          </button>
+                          <a
+                            href={ch.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="rounded-lg border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] whitespace-nowrap cursor-pointer"
+                          >
+                            Open YouTube
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onWatchTvOrMovie({
+                                id: ch.id,
+                                url: ch.url,
+                                title: ch.title,
+                                format: ch.format,
+                                isLiveStream: true,
+                                videoCategory: 'tv',
+                                youtubeChannelId: ch.youtubeChannelId,
+                              });
+                              onClose();
+                            }}
+                            className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
+                          >
+                            Watch on Stage
+                          </button>
+                        </>
+                      ) : (
+                        <>
                       <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video')} disabled={streamStatuses[ch.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
                       <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
                       <button
@@ -257,6 +356,8 @@ export default function ArchiveDiscoveryTabs({
                       >
                         Watch
                       </button>
+                        </>
+                      )}
                       </div>
                     </div>
                   );
@@ -269,14 +370,14 @@ export default function ArchiveDiscoveryTabs({
                 >
                   <div>
                     <label className="block text-xs font-medium text-[var(--text)]/90">
-                      Custom Live TV / Video Stream URL (.m3u8 HLS or direct .mp4)
+                      Custom Live TV / Video URL (.m3u8 HLS, .mp4, or YouTube video)
                     </label>
                     <input
                       type="url"
                       required
                       value={customTvUrl}
                       onChange={(e) => setCustomTvUrl(e.target.value)}
-                      placeholder="https://example.com/live/channel.m3u8"
+                      placeholder="https://example.com/live.m3u8 or youtube.com/watch?v=..."
                       className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                     />
                   </div>
@@ -297,7 +398,8 @@ export default function ArchiveDiscoveryTabs({
                     <button
                       type="button"
                       onClick={handleCustomTvPreview}
-                      disabled={!customTvUrl.trim()}
+                      disabled={!customTvUrl.trim() || Boolean(getYouTubeVideoId(customTvUrl.trim()))}
+                      title={getYouTubeVideoId(customTvUrl.trim()) ? 'Use Watch Stream to play YouTube videos on Stage' : 'Preview a direct HLS or MP4 stream'}
                       className="flex items-center gap-1.5 rounded-lg border border-[var(--border)] px-4 py-2 text-xs font-semibold text-[var(--text)] hover:border-[var(--rose)] disabled:opacity-60 cursor-pointer"
                     >
                       <Play className="h-3.5 w-3.5" />
@@ -315,77 +417,105 @@ export default function ArchiveDiscoveryTabs({
               </div>
             ) : (
               <div className="space-y-3.5">
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    void runArchiveSearch(archiveQuery, archiveCategory);
-                  }}
-                  className="flex gap-2"
-                >
-                  <div className="relative flex-1">
-                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
-                    <input
-                      type="text"
-                      value={archiveQuery}
-                      onChange={(e) => setArchiveQuery(e.target.value)}
-                      placeholder="Search films, animation, documentaries, and more..."
-                      className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={archiveLoading}
-                    className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    {archiveLoading ? 'Searching...' : 'Search'}
-                  </button>
-                </form>
+                {!pinnedArchiveOnly && (
+                  <>
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void runArchiveSearch(archiveQuery, archiveCategory);
+                      }}
+                      className="flex gap-2"
+                    >
+                      <div className="relative flex-1">
+                        <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
+                        <input
+                          type="text"
+                          value={archiveQuery}
+                          onChange={(e) => setArchiveQuery(e.target.value)}
+                          placeholder="Search films, animation, documentaries, and more..."
+                          className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={archiveLoading}
+                        className="rounded-lg bg-[var(--pink)] px-3.5 py-2 text-xs font-semibold text-black hover:bg-[var(--rose)] disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {archiveLoading ? 'Searching...' : 'Search'}
+                      </button>
+                    </form>
+                  </>
+                )}
 
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {(
-                    [
-                      { id: 'all', label: 'All Videos' },
-                      { id: 'anime', label: 'PD Anime & Open Animation' },
-                      { id: 'docs', label: 'Documentaries' },
-                      { id: 'cartoons', label: 'Classic Cartoons' },
-                    ] as const
-                  ).map((cat) => (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        setArchiveCategory(cat.id);
-                        void runArchiveSearch(archiveQuery, cat.id);
-                      }}
-                      className={`rounded-md border px-2.5 py-1 nook-type-label font-medium transition-colors cursor-pointer ${
-                        archiveCategory === cat.id
-                          ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
-                          : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
-                      }`}
-                    >
-                      {cat.label}
-                    </button>
-                  ))}
+                  {!pinnedArchiveOnly && (
+                    <>
+                      {(
+                        [
+                          { id: 'all', label: 'All Videos' },
+                          { id: 'anime', label: 'PD Anime & Open Animation' },
+                          { id: 'docs', label: 'Documentaries' },
+                          { id: 'cartoons', label: 'Classic Cartoons' },
+                        ] as const
+                      ).map((cat) => (
+                        <button
+                          key={cat.id}
+                          type="button"
+                          onClick={() => {
+                            setArchiveCategory(cat.id);
+                            void runArchiveSearch(archiveQuery, cat.id);
+                          }}
+                          className={`rounded-md border px-2.5 py-1 nook-type-label font-medium transition-colors cursor-pointer ${
+                            archiveCategory === cat.id
+                              ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                              : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPinnedArchiveOnly((current) => !current)}
+                    aria-label="Show pinned Archive discoveries"
+                    aria-pressed={pinnedArchiveOnly}
+                    title="Show pinned Archive discoveries"
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 nook-type-label font-medium transition-colors cursor-pointer ${
+                      pinnedArchiveOnly
+                        ? 'border-[var(--rose)] bg-[var(--rose)]/15 text-[var(--pink)]'
+                        : 'border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    <Bookmark
+                      className="h-3 w-3"
+                      fill={pinnedArchiveOnly ? 'currentColor' : 'none'}
+                    />
+                    Pinned ({pinnedArchiveMovies.length})
+                  </button>
                 </div>
 
-                {archiveError && (
+                {archiveError && !pinnedArchiveOnly && (
                   <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                     {archiveError}
                   </div>
                 )}
 
                 <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
-                  {archiveLoading && archiveResults.length === 0 ? (
+                  {!pinnedArchiveOnly && archiveLoading && visibleArchiveMovies.length === 0 ? (
                     <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--muted)]">
                       <Loader2 className="h-4 w-4 animate-spin text-[var(--pink)]" />
                       <span>Loading discoveries...</span>
                     </div>
-                  ) : archiveResults.length === 0 ? (
+                  ) : visibleArchiveMovies.length === 0 ? (
                     <div className="rounded-lg border border-[var(--border)] bg-[var(--bg)] py-8 text-center text-xs text-[var(--muted)]">
-                      No matching videos found. Try another keyword or category.
+                      {pinnedArchiveOnly
+                        ? 'No pinned Archive discoveries yet. Pin a film from the search results to save it here.'
+                        : 'No matching videos found. Try another keyword or category.'}
                     </div>
                   ) : (
-                    archiveResults.map((movie) => {
+                    visibleArchiveMovies.map((movie) => {
                       const isResolving = resolvingMovieId === movie.identifier;
                       const isLoadingPreview = previewingMovieId === movie.identifier;
                       const isPreviewing =
@@ -398,12 +528,18 @@ export default function ArchiveDiscoveryTabs({
                           className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5"
                         >
                           <div className="flex min-w-0 items-center gap-3">
-                            <img
-                              src={movie.posterUrl}
-                              alt=""
-                              referrerPolicy="no-referrer"
-                              className="h-14 w-10 shrink-0 rounded bg-black object-cover"
-                            />
+                            {movie.posterUrl ? (
+                              <img
+                                src={movie.posterUrl}
+                                alt=""
+                                referrerPolicy="no-referrer"
+                                className="h-14 w-10 shrink-0 rounded bg-black object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-14 w-10 shrink-0 items-center justify-center rounded bg-black text-[var(--muted)]">
+                                <Film className="h-4 w-4" />
+                              </div>
+                            )}
                             <div className="min-w-0">
                               <p className="truncate text-xs font-medium text-[var(--text)]">
                                 {movie.title}

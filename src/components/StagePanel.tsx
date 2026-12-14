@@ -44,6 +44,9 @@ import { SourceIcon } from './SourceIcon';
 import { VisualizerCanvas } from './VisualizerCanvas';
 import { useModalFocusTrap } from '../utils/useModalFocusTrap';
 import { HlsRetryController } from '../utils/hlsRetry';
+import { getYouTubeVideoId, isValidYouTubeChannelId } from '../utils/youtube';
+import { loadYouTubeIframeApi } from '../utils/youtubeIframeApi';
+import type { YouTubePlayer } from '../utils/youtubeIframeApi';
 
 interface StagePanelProps {
   currentTrack: AudioTrack | null;
@@ -226,6 +229,8 @@ export function StagePanel({
 }: StagePanelProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const youtubeMountRef = useRef<HTMLDivElement | null>(null);
+  const youtubePlayerRef = useRef<YouTubePlayer | null>(null);
   const backdropVideoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const subtitleInputRef = useRef<HTMLInputElement | null>(null);
@@ -255,6 +260,14 @@ export function StagePanel({
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoBuffering, setVideoBuffering] = useState(false);
+  const videoPausedRef = useRef(videoPaused);
+  const videoMutedRef = useRef(videoMuted);
+  const videoVolumeRef = useRef(videoVolume);
+  const videoSpeedRef = useRef(videoSpeed);
+  videoPausedRef.current = videoPaused;
+  videoMutedRef.current = videoMuted;
+  videoVolumeRef.current = videoVolume;
+  videoSpeedRef.current = videoSpeed;
   const [assetLoading, setAssetLoading] = useState(activeVisual.kind !== 'video');
   const [captionsEnabled, setCaptionsEnabled] = useState(true);
   const [hasBuiltInCaptions, setHasBuiltInCaptions] = useState(false);
@@ -275,10 +288,18 @@ export function StagePanel({
   const ambientMuted = activeVisual.isAmbient === true;
   const isCinemaSource =
     activeVisual.videoCategory === 'tv' || activeVisual.videoCategory === 'movie';
+  const youtubeChannelId =
+    activeVisual.youtubeChannelId && isValidYouTubeChannelId(activeVisual.youtubeChannelId)
+      ? activeVisual.youtubeChannelId
+      : null;
+  const youtubeVideoId = getYouTubeVideoId(activeVisual.url);
+  const isYouTubePlayer =
+    activeVisual.kind === 'video' && Boolean(youtubeChannelId || youtubeVideoId);
   const isWatchMode =
     isCinemaSource || (!videoMuted && !ambientMuted && activeVisual.kind === 'video');
   const isHlsStream =
     activeVisual.kind === 'video' &&
+    !isYouTubePlayer &&
     (activeVisual.format?.toUpperCase().includes('HLS') ||
       resolvedVideoUrl.toLowerCase().includes('.m3u8'));
   const isVisualUrlPending = resolvedVideoId !== activeVisual.id;
@@ -576,6 +597,161 @@ export function StagePanel({
     };
   }, [activeVisual.kind, isHlsStream, resolvedVideoUrl]);
 
+  useEffect(() => {
+    const mount = youtubeMountRef.current;
+    if (!isYouTubePlayer || isVisualUrlPending || !mount) return;
+
+    let cancelled = false;
+    let player: YouTubePlayer | null = null;
+    let playheadTimer: number | null = null;
+    setVideoBuffering(true);
+
+    void loadYouTubeIframeApi()
+      .then((api) => {
+        if (cancelled) return;
+
+        const playerVars = {
+          autoplay: 1,
+          controls: 1,
+          enablejsapi: 1,
+          origin: window.location.origin,
+          playsinline: 1,
+          rel: 0,
+        };
+        const playerOptions = {
+          height: '100%',
+          width: '100%',
+          playerVars,
+          events: {
+            onAutoplayBlocked: () => {
+              if (cancelled) return;
+              setVideoPaused(true);
+              setVideoBuffering(false);
+            },
+            onReady: ({ target }: { target: YouTubePlayer }) => {
+              if (cancelled) return;
+              youtubePlayerRef.current = target;
+              const iframe = target.getIframe();
+              iframe.title = activeVisual.title;
+              iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+              iframe.allowFullscreen = true;
+              iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+              iframe.style.width = '100%';
+              iframe.style.height = '100%';
+              iframe.style.border = '0';
+              target.setVolume(Math.round(videoVolumeRef.current * 100));
+              if (videoMutedRef.current) target.mute();
+              else target.unMute();
+              target.setPlaybackRate(
+                activeVisual.isLiveStream ? 1 : videoSpeedRef.current
+              );
+              if (videoPausedRef.current) target.pauseVideo();
+              else target.playVideo();
+              setVideoBuffering(false);
+
+              playheadTimer = window.setInterval(() => {
+                const currentPlayer = youtubePlayerRef.current;
+                if (!currentPlayer) return;
+                const currentTime = currentPlayer.getCurrentTime();
+                if (Number.isFinite(currentTime)) {
+                  const wholeSecond = Math.floor(currentTime);
+                  if (wholeSecond !== lastTimeSecondRef.current) {
+                    lastTimeSecondRef.current = wholeSecond;
+                    setVideoCurrentTime(currentTime);
+                  }
+                }
+                const duration = currentPlayer.getDuration();
+                if (Number.isFinite(duration) && duration > 0) {
+                  setVideoDuration(duration);
+                }
+              }, 500);
+            },
+            onStateChange: ({ data }: { data: number }) => {
+              if (cancelled) return;
+              if (data === api.PlayerState.PLAYING) {
+                setVideoPaused(false);
+                setVideoBuffering(false);
+              } else if (data === api.PlayerState.PAUSED || data === api.PlayerState.ENDED) {
+                setVideoPaused(true);
+                setVideoBuffering(false);
+              } else if (data === api.PlayerState.BUFFERING) {
+                setVideoBuffering(true);
+              }
+            },
+            onError: ({ data }: { data: number }) => {
+              if (cancelled) return;
+              setVideoBuffering(false);
+              setVideoPaused(true);
+              setVideoError(
+                data === 101 || data === 150
+                  ? 'This YouTube video does not allow embedded playback.'
+                  : data === 100
+                    ? 'This YouTube video is unavailable or private.'
+                    : 'YouTube could not play this video. Check the link or try another stream.'
+              );
+            },
+          },
+        };
+
+        if (youtubeChannelId) {
+          const query = new URLSearchParams({
+            autoplay: '1',
+            channel: youtubeChannelId,
+            controls: '1',
+            enablejsapi: '1',
+            origin: window.location.origin,
+            playsinline: '1',
+            rel: '0',
+          });
+          const iframe = document.createElement('iframe');
+          iframe.src = `https://www.youtube.com/embed/live_stream?${query.toString()}`;
+          iframe.title = activeVisual.title;
+          iframe.allow = 'autoplay; encrypted-media; picture-in-picture';
+          iframe.allowFullscreen = true;
+          iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+          iframe.style.width = '100%';
+          iframe.style.height = '100%';
+          iframe.style.border = '0';
+          mount.replaceChildren(iframe);
+          player = new api.Player(iframe, playerOptions);
+        } else if (youtubeVideoId) {
+          const playerMount = document.createElement('div');
+          playerMount.style.width = '100%';
+          playerMount.style.height = '100%';
+          mount.replaceChildren(playerMount);
+          player = new api.Player(playerMount, {
+            ...playerOptions,
+            videoId: youtubeVideoId,
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setVideoBuffering(false);
+        setVideoError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to load the YouTube IFrame Player API.'
+        );
+      });
+
+    return () => {
+      cancelled = true;
+      if (playheadTimer !== null) window.clearInterval(playheadTimer);
+      if (youtubePlayerRef.current === player) youtubePlayerRef.current = null;
+      player?.destroy();
+      mount.replaceChildren();
+    };
+  }, [
+    activeVisual.id,
+    activeVisual.isLiveStream,
+    activeVisual.title,
+    isYouTubePlayer,
+    isVisualUrlPending,
+    youtubeChannelId,
+    youtubeVideoId,
+  ]);
+
   // Keep native HTML5 TextTracks and HLS subtitle display synced with CC toggle
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -626,6 +802,17 @@ export function StagePanel({
 
   // Apply playback speed, mute, and volume to primary and ambient looping video
   useEffect(() => {
+    if (youtubePlayerRef.current) {
+      youtubePlayerRef.current.setPlaybackRate(
+        activeVisual.isLiveStream ? 1 : videoSpeed
+      );
+      youtubePlayerRef.current.setVolume(Math.round(videoVolume * 100));
+      if (videoMuted || ambientMuted) youtubePlayerRef.current.mute();
+      else youtubePlayerRef.current.unMute();
+      if (videoPaused) youtubePlayerRef.current.pauseVideo();
+      else youtubePlayerRef.current.playVideo();
+    }
+
     if (videoRef.current) {
       videoRef.current.playbackRate = activeVisual.isLiveStream ? 1 : videoSpeed;
       videoRef.current.muted = ambientMuted || videoMuted;
@@ -909,6 +1096,17 @@ export function StagePanel({
   };
 
   const handleToggleVideoPlay = () => {
+    if (isYouTubePlayer) {
+      if (videoPaused) {
+        setVideoPaused(false);
+        youtubePlayerRef.current?.playVideo();
+      } else {
+        setVideoPaused(true);
+        youtubePlayerRef.current?.pauseVideo();
+      }
+      return;
+    }
+
     const el = videoRef.current;
     const backdropEl = backdropVideoRef.current;
     if (!el) return;
@@ -925,6 +1123,13 @@ export function StagePanel({
 
   const handleSeekVideo = (sec: number) => {
     wakeHud();
+    if (isYouTubePlayer) {
+      youtubePlayerRef.current?.seekTo(sec, true);
+      lastTimeSecondRef.current = Math.floor(sec);
+      setVideoCurrentTime(sec);
+      return;
+    }
+
     const el = videoRef.current;
     const backdropEl = backdropVideoRef.current;
     if (!el || activeVisual.isLiveStream) return;
@@ -998,7 +1203,7 @@ export function StagePanel({
       >
         {/* Ambient blurred flanks when rendering a portrait frame inside a widescreen stage */}
         {effectivePortrait && !videoError && !imgFailed && !isVisualUrlPending && (
-          activeVisual.kind === 'video' && !isHlsStream ? (
+          activeVisual.kind === 'video' && !isHlsStream && !isYouTubePlayer ? (
             <video
               ref={backdropVideoRef}
               key={`ambient-${resolvedVideoUrl}`}
@@ -1060,6 +1265,13 @@ export function StagePanel({
               </div>
             ) : isVisualUrlPending ? (
               <div
+                data-stage-surface="true"
+                className="h-full w-full bg-black"
+              />
+            ) : isYouTubePlayer ? (
+              <div
+                ref={youtubeMountRef}
+                key={`youtube-${activeVisual.id}`}
                 data-stage-surface="true"
                 className="h-full w-full bg-black"
               />
@@ -1674,7 +1886,7 @@ export function StagePanel({
                   onClick={(e) => e.stopPropagation()}
                   className="ml-auto flex shrink-0 items-center gap-1.5 self-end"
                 >
-                  {(hasBuiltInCaptions || customSubtitle || isWatchMode) && (
+                  {(hasBuiltInCaptions || customSubtitle || (isWatchMode && !isYouTubePlayer)) && (
                     <div className="flex items-center rounded-lg border border-[var(--border)] bg-black/75 backdrop-blur-sm overflow-hidden">
                       <button
                         type="button"

@@ -53,6 +53,7 @@ export interface VideoLoopItem {
   isLiveStream?: boolean;
   posterUrl?: string;
   videoCategory?: 'loop' | 'tv' | 'movie';
+  youtubeChannelId?: string;
   sizeBytes?: number;
   path?: string;
   /** Optional Ambient Scene: a decorative Stage visual that always plays muted. */
