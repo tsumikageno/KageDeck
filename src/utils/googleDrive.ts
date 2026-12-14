@@ -8,6 +8,7 @@ import {
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type { AudioTrack, VideoLoopItem } from '../types/media';
+import { publishDriveStreamStatus } from './driveStreamStatus';
 import {
   formatTrackTitle,
   getExtension,
@@ -135,16 +136,19 @@ async function ensureDriveStreamServiceWorker(): Promise<boolean> {
     !('serviceWorker' in navigator) ||
     !navigator.serviceWorker
   ) {
+    publishDriveStreamStatus('unsupported');
     return false;
   }
 
   bindSwMessageListener();
 
   if (navigator.serviceWorker.controller) {
+    publishDriveStreamStatus('connected');
     return true;
   }
 
   if (!swRegistrationPromise) {
+    publishDriveStreamStatus('registering');
     swRegistrationPromise = (async () => {
       try {
         await navigator.serviceWorker.register(DRIVE_STREAM_SW_URL, { scope: '/' });
@@ -171,6 +175,7 @@ async function ensureDriveStreamServiceWorker(): Promise<boolean> {
           navigator.serviceWorker.addEventListener('controllerchange', onChange);
         });
       } catch {
+        publishDriveStreamStatus('streamError');
         return false;
       }
     })().finally(() => {
@@ -196,7 +201,7 @@ async function syncTokenToServiceWorker(token: string | null): Promise<boolean> 
     null;
   if (!target) return false;
 
-  return await new Promise<boolean>((resolve) => {
+  const synced = await new Promise<boolean>((resolve) => {
     const channel = new MessageChannel();
     const timer = setTimeout(() => resolve(false), 1200);
     channel.port1.onmessage = () => {
@@ -213,6 +218,10 @@ async function syncTokenToServiceWorker(token: string | null): Promise<boolean> 
       resolve(false);
     }
   });
+  publishDriveStreamStatus(
+    synced ? (token ? 'connected' : 'authorizationRequired') : 'streamError'
+  );
+  return synced;
 }
 
 export class DriveApiError extends Error {
@@ -273,6 +282,7 @@ async function parseDriveHttpError(
 
   if (res.status === 401) {
     invalidateCurrentToken();
+    publishDriveStreamStatus('authorizationRequired');
     return new DriveApiError(
       'Google Drive session expired. Please sign in again.',
       'unauthorized'

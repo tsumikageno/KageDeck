@@ -1,6 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isOfflineMediaUrlSupported } from '../src/utils/offlineMedia';
+import {
+  isOfflineMediaUrlSupported,
+  isRequiredStorageAvailable,
+} from '../src/utils/offlineMedia';
+
+test('offline storage guard accepts unknown estimates and rejects exhausted quota', () => {
+  assert.equal(isRequiredStorageAvailable(undefined, undefined, 1024), true);
+  assert.equal(isRequiredStorageAvailable(10000, 9000, 1001), false);
+  assert.equal(isRequiredStorageAvailable(10000, 9000, 1000), true);
+});
 
 test('offline media eligibility is limited to same-origin built-in media files', () => {
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');

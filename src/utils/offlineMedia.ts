@@ -60,6 +60,15 @@ async function responseSize(response: Response): Promise<number> {
   return (await response.clone().blob()).size;
 }
 
+export function isRequiredStorageAvailable(
+  quota: number | undefined,
+  usage: number | undefined,
+  requiredBytes: number
+): boolean {
+  if (typeof quota !== 'number' || typeof usage !== 'number') return true;
+  return quota - usage >= requiredBytes;
+}
+
 async function ensureCacheCapacity(requiredBytes: number, currentUrl: string): Promise<void> {
   if (requiredBytes > MAX_OFFLINE_MEDIA_BYTES) {
     throw new Error('This file is larger than Nook’s 250 MB offline media limit.');
@@ -102,11 +111,7 @@ async function ensureCacheCapacity(requiredBytes: number, currentUrl: string): P
 
   if (navigator.storage?.estimate) {
     const estimate = await navigator.storage.estimate();
-    if (
-      typeof estimate.quota === 'number' &&
-      typeof estimate.usage === 'number' &&
-      estimate.quota - estimate.usage < requiredBytes
-    ) {
+    if (!isRequiredStorageAvailable(estimate.quota, estimate.usage, requiredBytes)) {
       throw new Error('Your browser is low on storage. Remove a download or free device space.');
     }
   }

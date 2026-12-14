@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { probeStreamAvailability, type StreamProbeKind, type StreamProbeStatus } from '../utils/streamStatus';
 import type { User } from 'firebase/auth';
 import {
@@ -29,6 +29,10 @@ import {
   DriveApiError,
   pickDriveMedia,
 } from '../utils/googleDrive';
+import {
+  getDriveStreamSnapshot,
+  subscribeDriveStream,
+} from '../utils/driveStreamStatus';
 import {
   PRESET_RADIO_STATIONS,
   resolveRadioStreamUrl,
@@ -169,6 +173,11 @@ export function GitHubModal({
   presentation = null,
 }: GitHubModalProps) {
   const modalDialogRef = useRef<HTMLDivElement | null>(null);
+  const driveStreamSnapshot = useSyncExternalStore(
+    subscribeDriveStream,
+    getDriveStreamSnapshot,
+    getDriveStreamSnapshot
+  );
   const probeAbortRef = useRef<AbortController | null>(null);
   const [activeTab, setActiveTab] = useState<SourceModalTab>(initialTab);
 
@@ -943,7 +952,12 @@ export function GitHubModal({
               <button type="button" onClick={() => setActiveTab('gdrive')} className="group rounded-xl border border-[var(--border)] bg-[var(--bg)] p-4 text-left transition-colors hover:border-[var(--rose)]">
                 <div className="flex items-center justify-between gap-3">
                   <SourceIcon source="gdrive" className="h-5 w-5" />
-                  <span className={`nook-status-badge ${driveToken ? 'nook-status-online' : driveUser ? 'nook-status-warning' : 'nook-status-unknown'}`}>
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    title={driveStreamSnapshot.message}
+                    className={`nook-status-badge ${driveToken ? 'nook-status-online' : driveUser ? 'nook-status-warning' : 'nook-status-unknown'}`}
+                  >
                     {driveToken ? 'Connected' : driveUser ? 'Reconnect needed' : 'Not connected'}
                   </span>
                 </div>
