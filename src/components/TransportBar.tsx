@@ -14,7 +14,6 @@ import {
   VolumeX,
 } from 'lucide-react';
 import type { AudioTrack, LoopMode } from '../types/media';
-import type { AudioLoadingStatus } from '../utils/audioEngine';
 import { SourceIcon } from './SourceIcon';
 
 interface TransportBarProps {
@@ -27,7 +26,6 @@ interface TransportBarProps {
   loopMode: LoopMode;
   bassBoost: boolean;
   sleepMinutesLeft: number | null;
-  loadingStatus?: AudioLoadingStatus | null;
   onTogglePlay: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -58,7 +56,6 @@ export function TransportBar({
   loopMode,
   bassBoost,
   sleepMinutesLeft,
-  loadingStatus = null,
   onTogglePlay,
   onPrev,
   onNext,
@@ -74,6 +71,11 @@ export function TransportBar({
     audioEngine.subscribeProgress,
     audioEngine.getProgressSnapshot,
     audioEngine.getProgressSnapshot
+  );
+  const loadingStatus = useSyncExternalStore(
+    audioEngine.subscribeLoading,
+    audioEngine.getLoadingSnapshot,
+    audioEngine.getLoadingSnapshot
   );
   const safeDuration = duration > 0 ? duration : 0;
 

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LegalPage } from './components/LegalPage';
 import type { User } from 'firebase/auth';
-import { GitHubModal, type SourceModalTab } from './components/GitHubModal';
+import type { SourceModalTab } from './components/GitHubModal';
 import { LibraryPanel } from './components/LibraryPanel';
 import { QuickPreviewDock } from './components/QuickPreviewDock';
 import { SettingsPage } from './components/SettingsPage';
@@ -20,7 +20,7 @@ import type {
   VideoLoopItem,
   VisualizerStyle,
 } from './types/media';
-import { audioEngine, type AudioLoadingStatus } from './utils/audioEngine';
+import { audioEngine } from './utils/audioEngine';
 import { useOfflineMedia } from './utils/useOfflineMedia';
 import { validateHttpUrl } from './utils/securityValidation';
 import {
@@ -75,6 +75,10 @@ import {
   ambientSceneToLoopItem,
   isConfiguredAmbientSceneId,
 } from './data/ambientScenes';
+
+const GitHubModal = lazy(() =>
+  import('./components/GitHubModal').then((module) => ({ default: module.GitHubModal }))
+);
 
 const STORAGE_KEYS = {
   REPOS: 'kurodeck_saved_repos_v1',
@@ -347,7 +351,6 @@ function PlayerApp() {
   const [syncError, setSyncError] = useState<string | null>(null);
   const [audioError, setAudioError] = useState<string | null>(null);
   const [audioErrorNeedsDriveReconnect, setAudioErrorNeedsDriveReconnect] = useState(false);
-  const [audioLoading, setAudioLoading] = useState<AudioLoadingStatus | null>(null);
   const pendingDriveTrackRef = useRef<AudioTrack | null>(null);
   const playbackRequestRef = useRef(0);
   // Per-connection sync generation. Bumped when a saved repo is removed so an
@@ -355,6 +358,7 @@ function PlayerApp() {
   const repoSyncGenerationRef = useRef<Map<string, number>>(new Map());
 
   const [isConnectOpen, setIsConnectOpen] = useState(false);
+  const [hasLoadedGitHubModal, setHasLoadedGitHubModal] = useState(false);
   const [activeDestination, setActiveDestination] = useState<
     'radio' | 'tv' | 'archive' | 'integrations' | null
   >(() => getPageDestination(getNavigationTarget(window.location.pathname)));
@@ -365,6 +369,10 @@ function PlayerApp() {
   const [activeTarget, setActiveTarget] = useState<NavTarget>(() =>
     getNavigationTarget(window.location.pathname)
   );
+
+  useEffect(() => {
+    if (isConnectOpen || activeDestination) setHasLoadedGitHubModal(true);
+  }, [isConnectOpen, activeDestination]);
 
   const libraryRef = useRef<HTMLDivElement | null>(null);
 
@@ -959,9 +967,6 @@ function PlayerApp() {
       },
       onPlayStateChange: (playing) => {
         setIsPlaying(playing);
-      },
-      onLoadingChange: (status) => {
-        setAudioLoading(status);
       },
       onError: (msg) => {
         setAudioErrorNeedsDriveReconnect(false);
@@ -2254,54 +2259,88 @@ function PlayerApp() {
         {activeTarget === 'settings' && (
           <SettingsPage onOpenShortcuts={() => setIsShortcutsOpen(true)} />
         )}
-      <div className={activeDestination || isConnectOpen ? 'w-full' : 'hidden'}>
-        <GitHubModal
-          isOpen={isConnectOpen || Boolean(activeDestination)}
-          presentation={activeDestination}
-          initialTab={
-            activeDestination
-              ? activeDestination === 'radio'
-                ? 'radio'
-                : activeDestination === 'integrations'
-                  ? 'github'
-                  : 'tv'
-              : connectInitialTab
-          }
-          onClose={() => {
-            if (activeDestination) {
-              handleNavigate('stage');
-            } else {
-              setIsConnectOpen(false);
+      {(hasLoadedGitHubModal || isConnectOpen || activeDestination) && (
+        <div className={activeDestination || isConnectOpen ? 'w-full' : 'hidden'}>
+          <Suspense
+            fallback={
+              activeDestination ? (
+                <div role="status" className="mx-auto w-full max-w-[1440px] px-3 pt-6 sm:px-6 sm:pt-8">
+                  Loading media sources…
+                </div>
+              ) : (
+                <div
+                  className="fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4"
+                  onClick={() => setIsConnectOpen(false)}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Media sources"
+                    className="nook-modal-surface flex w-full max-w-md items-center justify-between gap-4 rounded-xl border p-5"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <span role="status">Loading media sources…</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsConnectOpen(false)}
+                      className="rounded-lg border border-[var(--border)] px-3 py-2 text-xs text-[var(--muted)] cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+              )
             }
-          }}
-          onConnectRepo={handleConnectRepo}
-          onAddDirectAudioUrl={handleAddDirectAudioUrl}
-          onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
-          savedRepos={savedRepos}
-          onRefreshRepo={handleRefreshRepo}
-          onRemoveRepo={handleRemoveRepo}
-          initialToken={githubToken}
-          isSyncing={isSyncing}
-          errorMessage={syncError}
-          driveUser={driveUser}
-          driveToken={driveToken}
-          onDriveSignIn={handleDriveSignIn}
-          onDriveSignOut={handleDriveSignOut}
-          onImportDriveMedia={handleImportDriveMedia}
-          onPickDirectory={handlePickDirectory}
-          onPickDirectoryFallback={handlePickDirectoryFallback}
-          onAddRadioStream={handleAddRadioStream}
-          quickPreview={quickPreview}
-          onQuickPreview={handleQuickPreview}
-          favoriteRadioIds={favoriteIds}
-          onToggleRadioFavorite={handleToggleRadioFavorite}
-          onWatchTvOrMovie={handleWatchTvOrMovie}
-          pinnedVideoIds={pinnedVideoIds}
-          onTogglePinnedVideo={handleTogglePinnedVideo}
-          onAddCloudStorageUrl={handleAddCloudStorageUrl}
-          onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
-        />
-      </div>
+          >
+            <GitHubModal
+              isOpen={isConnectOpen || Boolean(activeDestination)}
+              presentation={activeDestination}
+              initialTab={
+                activeDestination
+                  ? activeDestination === 'radio'
+                    ? 'radio'
+                    : activeDestination === 'integrations'
+                      ? 'github'
+                      : 'tv'
+                  : connectInitialTab
+              }
+              onClose={() => {
+                if (activeDestination) {
+                  handleNavigate('stage');
+                } else {
+                  setIsConnectOpen(false);
+                }
+              }}
+              onConnectRepo={handleConnectRepo}
+              onAddDirectAudioUrl={handleAddDirectAudioUrl}
+              onUploadLocalAudioFiles={(files) => void handleUploadLocalFiles(files)}
+              savedRepos={savedRepos}
+              onRefreshRepo={handleRefreshRepo}
+              onRemoveRepo={handleRemoveRepo}
+              initialToken={githubToken}
+              isSyncing={isSyncing}
+              errorMessage={syncError}
+              driveUser={driveUser}
+              driveToken={driveToken}
+              onDriveSignIn={handleDriveSignIn}
+              onDriveSignOut={handleDriveSignOut}
+              onImportDriveMedia={handleImportDriveMedia}
+              onPickDirectory={handlePickDirectory}
+              onPickDirectoryFallback={handlePickDirectoryFallback}
+              onAddRadioStream={handleAddRadioStream}
+              quickPreview={quickPreview}
+              onQuickPreview={handleQuickPreview}
+              favoriteRadioIds={favoriteIds}
+              onToggleRadioFavorite={handleToggleRadioFavorite}
+              onWatchTvOrMovie={handleWatchTvOrMovie}
+              pinnedVideoIds={pinnedVideoIds}
+              onTogglePinnedVideo={handleTogglePinnedVideo}
+              onAddCloudStorageUrl={handleAddCloudStorageUrl}
+              onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
+            />
+          </Suspense>
+        </div>
+      )}
       </main>
 
       {quickPreview && (
@@ -2325,7 +2364,6 @@ function PlayerApp() {
         loopMode={loopMode}
         bassBoost={bassBoost}
         sleepMinutesLeft={sleepMinutesLeft}
-        loadingStatus={audioLoading}
         onTogglePlay={() => void handleTogglePlay()}
         onPrev={handlePrev}
         onNext={handleNext}

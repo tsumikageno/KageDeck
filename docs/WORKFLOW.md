@@ -16,6 +16,13 @@ These rules apply to every Nook improvement phase and every code change, includi
 - Keep the PR focused and review the complete diff for accidental or unrelated changes.
 - Do not merge a PR just because the code has been committed or the preview appears to work.
 
+#### Owner-approved direct-to-main exception
+The PR path remains the default. The project owner may explicitly approve skipping the PR for a specific, narrowly scoped change before it is committed. This exception skips only the PR; it does not waive required checks, manual regression testing, merge approval, or post-merge verification.
+- Record the approval, scope, and reason in the completion report.
+- Run all applicable checks and regression tests; never use this exception to bypass a failing or pending required check.
+- Verify and report main-branch CI and deployment results after the change.
+- Approval is specific to that change; prior exceptions do not grant standing permission.
+
 ### Required checks before merge
 All applicable checks must pass before merging:
 - GitHub Actions / CI checks, including typecheck, automated tests, and production build.

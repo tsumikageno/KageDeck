@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {AudioTrack} from '../src/types/media';
+import type {AudioLoadingStatus} from '../src/utils/audioEngine';
 
 class MockAudioNode {
   connect() {}
@@ -65,6 +66,39 @@ class MockAudio {
     return Promise.resolve();
   }
 }
+
+test('audio loading status is published through a stable external-store snapshot', async () => {
+  const {audioEngine} = await import('../src/utils/audioEngine');
+  const notifications: Array<AudioLoadingStatus | null> = [];
+  const unsubscribe = audioEngine.subscribeLoading(() => {
+    notifications.push(audioEngine.getLoadingSnapshot());
+  });
+
+  try {
+    audioEngine.publishLoadingStatus({
+      loading: true,
+      progress: {loadedBytes: 50, totalBytes: 100},
+    });
+    assert.deepEqual(audioEngine.getLoadingSnapshot(), {
+      loading: true,
+      progress: {loadedBytes: 50, totalBytes: 100},
+    });
+    assert.equal(notifications.length, 1);
+
+    audioEngine.publishLoadingStatus({
+      loading: true,
+      progress: {loadedBytes: 50, totalBytes: 100},
+    });
+    assert.equal(notifications.length, 1);
+
+    audioEngine.publishLoadingStatus(null);
+    assert.equal(audioEngine.getLoadingSnapshot(), null);
+    assert.equal(notifications.length, 2);
+  } finally {
+    audioEngine.publishLoadingStatus(null);
+    unsubscribe();
+  }
+});
 
 test('audio engine loads and starts a direct audio track', async () => {
   const originalWindow = globalThis.window;

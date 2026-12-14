@@ -18,7 +18,6 @@ export type EngineListener = {
   onEnded?: () => void;
   onError?: (message: string) => void;
   onPlayStateChange?: (isPlaying: boolean) => void;
-  onLoadingChange?: (status: AudioLoadingStatus | null) => void;
 };
 
 class KuroAudioEngine {
@@ -101,13 +100,39 @@ class KuroAudioEngine {
 
   private progressSnapshot = { currentTime: 0, duration: 0 };
   private progressSubscribers = new Set<() => void>();
+  private loadingSnapshot: AudioLoadingStatus | null = null;
+  private loadingSubscribers = new Set<() => void>();
 
   public getProgressSnapshot = () => this.progressSnapshot;
+  public getLoadingSnapshot = () => this.loadingSnapshot;
 
   public subscribeProgress = (listener: () => void) => {
     this.progressSubscribers.add(listener);
     return () => this.progressSubscribers.delete(listener);
   };
+
+  public subscribeLoading = (listener: () => void) => {
+    this.loadingSubscribers.add(listener);
+    return () => this.loadingSubscribers.delete(listener);
+  };
+
+  public publishLoadingStatus(status: AudioLoadingStatus | null) {
+    const previousProgress = this.loadingSnapshot?.progress;
+    const nextProgress = status?.progress;
+    if (
+      this.loadingSnapshot?.loading === status?.loading &&
+      previousProgress?.loadedBytes === nextProgress?.loadedBytes &&
+      previousProgress?.totalBytes === nextProgress?.totalBytes
+    ) return;
+
+    this.loadingSnapshot = status
+      ? {
+          loading: status.loading,
+          ...(status.progress ? { progress: { ...status.progress } } : {}),
+        }
+      : null;
+    this.loadingSubscribers.forEach((listener) => listener());
+  }
 
   public resetProgress(duration = 0) {
     this.publishProgress(0, duration);
@@ -210,7 +235,7 @@ class KuroAudioEngine {
           const trackId = driveCtx.track.id;
           const sizeBytes = driveCtx.track.sizeBytes;
           const loadId = driveCtx.loadId;
-          this.listeners.onLoadingChange?.({
+          this.publishLoadingStatus({
             loading: true,
             progress: sizeBytes ? { loadedBytes: 0, totalBytes: sizeBytes } : undefined,
           });
@@ -219,7 +244,7 @@ class KuroAudioEngine {
             driveCtx.driveToken,
             (progress) => {
               if (loadId === this.currentLoadId) {
-                this.listeners.onLoadingChange?.({ loading: true, progress });
+                this.publishLoadingStatus({ loading: true, progress });
               }
             },
             sizeBytes
@@ -239,7 +264,7 @@ class KuroAudioEngine {
             })
             .finally(() => {
               if (loadId === this.currentLoadId) {
-                this.listeners.onLoadingChange?.(null);
+                this.publishLoadingStatus(null);
               }
             });
           return;
@@ -259,11 +284,11 @@ class KuroAudioEngine {
           nativeEl.src = sourceUrl;
           this.fallbackSrc = nativeEl.src;
           nativeEl.volume = this.muted ? 0 : this.volume;
-          this.listeners.onLoadingChange?.({ loading: true });
+          this.publishLoadingStatus({ loading: true });
           if (this.playbackIntent) {
             void nativeEl.play().then(
               () => {
-                if (loadId === this.currentLoadId) this.listeners.onLoadingChange?.(null);
+                if (loadId === this.currentLoadId) this.publishLoadingStatus(null);
               },
               () => {
                 if (loadId !== this.currentLoadId) return;
@@ -274,7 +299,7 @@ class KuroAudioEngine {
               }
             );
           } else {
-            this.listeners.onLoadingChange?.(null);
+            this.publishLoadingStatus(null);
           }
           return;
         }
@@ -404,13 +429,13 @@ class KuroAudioEngine {
 
     try {
       if (track.source === 'gdrive' && track.driveFileId) {
-        this.listeners.onLoadingChange?.({ loading: true });
+        this.publishLoadingStatus({ loading: true });
         const resolved = await resolveDrivePlayableUrl(
           track.driveFileId,
           driveToken,
           (progress) => {
             if (loadId === this.currentLoadId) {
-              this.listeners.onLoadingChange?.({ loading: true, progress });
+              this.publishLoadingStatus({ loading: true, progress });
             }
           },
           track.sizeBytes
@@ -422,7 +447,7 @@ class KuroAudioEngine {
         if (cached) {
           resolvedUrl = cached;
         } else {
-          this.listeners.onLoadingChange?.({ loading: true });
+          this.publishLoadingStatus({ loading: true });
           const parsed = parseGitHubInput(track.repoSlug);
           if (parsed) {
             resolvedUrl = await fetchPrivateMediaBlobUrl(
@@ -509,7 +534,7 @@ class KuroAudioEngine {
       throw err;
     } finally {
       if (loadId === this.currentLoadId) {
-        this.listeners.onLoadingChange?.(null);
+        this.publishLoadingStatus(null);
       }
     }
   }
