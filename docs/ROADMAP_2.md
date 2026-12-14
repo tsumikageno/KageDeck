@@ -18,15 +18,13 @@ Phase 3 — Visual consistency
 - [x] Preserve Nook's existing colors and identity.
 
 Phase 4 — Management UX
-- Simplify LibraryPanel.
-- Make Offline Downloads easier to discover.
-- Reduce unnecessary nested sections.
-- Improve mobile navigation and TransportBar.
-- Add Quick Preview so users can sample audio/video without leaving the page they are browsing.
-  - Keep the current page and scroll position while previewing.
-  - Provide compact playback controls (play/pause and seeking) with a clear dismiss/stop action.
-  - Offer an explicit “Play in Stage” action for the full viewing/listening experience.
-  - Keep preview behavior separate from the existing Play in Stage flow; preserve playback reliability and avoid accidental navigation.
+- [x] Simplify Library navigation and promote Offline Downloads to a first-class tab.
+- [x] Show offline item count, device storage usage, empty state, errors, and removal actions.
+- [x] Improve mobile navigation labels/accessibility and keep the persistent player clear of the mobile navigation.
+- [x] Add desktop sidebar navigation and URL-backed Library, Radio, Live TV, Archive, and Integrations pages; keep lightweight actions in dialogs.
+- [x] Add a shared Quick Preview dock for eligible audio and visual media from Library and Stage Visuals.
+- [x] Keep browsing and active track/visual selection separate from preview; provide native playback/seeking, stop, and explicit “Play in Stage”.
+- [x] Pause active audio during audio preview and restore it on dismissal only when the original playback request is still current.
 
 Phase 5 — Runtime optimization
 - Visualizer lifecycle improvements.

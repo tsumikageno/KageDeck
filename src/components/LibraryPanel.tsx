@@ -17,19 +17,23 @@ import type {
   LocalMediaPlaceholder,
   SavedGitHubRepo,
   TrackSource,
+  QuickPreviewMedia,
   VideoLoopItem,
 } from '../types/media';
 import { isSafeBackupMediaUrl } from '../utils/securityValidation';
+import { canQuickPreviewTrack, canQuickPreviewVisual } from '../utils/quickPreview';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 import { VideoThumbnail } from './VideoThumbnail';
 import type { OfflineMediaDescriptor, OfflineMediaEntry } from '../utils/offlineMedia';
 
-export type LibraryTab = 'all' | 'online' | 'favorites';
+export type LibraryTab = 'all' | 'online' | 'favorites' | 'offline';
 
 interface LibraryPanelProps {
   tracks: AudioTrack[];
   currentTrackId: string | null;
   isPlaying: boolean;
+  quickPreview: QuickPreviewMedia | null;
+  onQuickPreview: (media: QuickPreviewMedia) => void;
   favoriteIds: Set<string>;
   pinnedVideos: VideoLoopItem[];
   liveVisualIds?: Set<string>;
@@ -75,6 +79,8 @@ export function LibraryPanel({
   tracks,
   currentTrackId,
   isPlaying,
+  quickPreview,
+  onQuickPreview,
   favoriteIds,
   pinnedVideos,
   liveVisualIds,
@@ -111,8 +117,6 @@ export function LibraryPanel({
   const [quickRepoInput, setQuickRepoInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [pinImportMessage, setPinImportMessage] = useState('');
-  const [showOfflineManager, setShowOfflineManager] = useState(false);
-  const [previewingVideoId, setPreviewingVideoId] = useState<string | null>(null);
   const pinFileInputRef = useRef<HTMLInputElement>(null);
   const relinkFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -133,6 +137,7 @@ export function LibraryPanel({
   const filteredTracks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return tracks.filter((track) => {
+      if (activeTab === 'offline') return false;
       if (
         activeTab === 'online' &&
         track.source !== 'github' &&
@@ -402,7 +407,7 @@ export function LibraryPanel({
       <div className="border-b border-[var(--border)] p-4">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-sm font-semibold text-[var(--text)]">
-            Track Queue &amp; GitHub Library
+            Library
           </h2>
           <div className="flex items-center gap-1.5">
             {savedRepos.length > 0 && (
@@ -491,67 +496,13 @@ export function LibraryPanel({
         )}
       </div>
 
-      <section className="border-b border-[var(--border)] px-4 py-3">
-        <button
-          type="button"
-          onClick={() => setShowOfflineManager((value) => !value)}
-          aria-expanded={showOfflineManager}
-          aria-label={`Offline downloads, ${offlineEntries.length} saved`}
-          title="Offline downloads"
-          className="flex w-full items-center justify-between gap-3 text-left cursor-pointer"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <Download className="h-4 w-4 shrink-0 text-[var(--pink)]" />
-          </span>
-          <span className="shrink-0 font-mono nook-type-caption text-[var(--muted)]">
-            {(offlineStorageBytes / (1024 * 1024)).toFixed(1)} MB
-          </span>
-        </button>
-        {offlineError && (
-          <p role="alert" className="mt-2 rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 nook-type-label text-red-300">
-            {offlineError}
-          </p>
-        )}
-        {showOfflineManager && (
-          <div className="mt-3 space-y-1.5">
-            {offlineEntries.length === 0 ? (
-              <p className="rounded-md bg-[var(--bg)] px-3 py-2 nook-type-label text-[var(--muted)]">
-                Nothing downloaded yet. Save built-in albums or ambient scenes to use them offline.
-              </p>
-            ) : (
-              <ul className="space-y-1.5">
-                {offlineEntries.map((entry) => (
-                  <li key={entry.url} className="flex items-center gap-2 rounded-md bg-[var(--bg)] px-2.5 py-2">
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-medium text-[var(--text)]">{entry.title}</p>
-                      <p className="mt-0.5 font-mono nook-type-caption text-[var(--muted)]">
-                        {entry.kind === 'audio' ? 'Audio' : entry.kind === 'scene' ? 'Ambient scene' : 'Visual'} · {(entry.sizeBytes / (1024 * 1024)).toFixed(1)} MB
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveOffline(entry)}
-                      disabled={offlineBusyIds.has(entry.id)}
-                      title={`Remove ${entry.title} from offline storage`}
-                      aria-label={`Remove ${entry.title} from offline storage`}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-red-500/15 hover:text-red-300 disabled:opacity-40 cursor-pointer"
-                    >
-                      {offlineBusyIds.has(entry.id) ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="nook-type-caption leading-relaxed text-[var(--muted)]">
-              Downloads are stored on this device only. Removing one never deletes the original media.
-            </p>
-          </div>
-        )}
-      </section>
-
       {/* Filter Tabs & Search */}
       <div className="space-y-2.5 border-b border-[var(--border)] px-4 py-3">
-        <div className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1">
+        <div
+          role="group"
+          aria-label="Library views"
+          className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1"
+        >
           {(
             [
               { id: 'all', label: `All (${tracks.length})` },
@@ -560,12 +511,14 @@ export function LibraryPanel({
                 label: `Cloud (${tracks.filter((t) => t.source === 'github' || t.source === 'gdrive' || t.source === 'radio' || t.source === 'cloud' || t.source === 'url').length})`,
               },
               { id: 'favorites', label: `Saved (${favoriteIds.size + pinnedVideos.length})` },
+              { id: 'offline', label: `Offline (${offlineEntries.length})` },
             ] as Array<{ id: LibraryTab; label: string }>
           ).map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id)}
+              aria-pressed={activeTab === tab.id}
               className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
                 activeTab === tab.id
                   ? 'bg-[var(--card)] text-[var(--pink)]'
@@ -577,7 +530,13 @@ export function LibraryPanel({
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        {offlineError && (
+          <p role="alert" className="rounded-md border border-red-500/30 bg-red-500/10 px-2.5 py-1.5 nook-type-label text-red-300">
+            {offlineError}
+          </p>
+        )}
+
+        {activeTab !== 'offline' && <div className="flex flex-wrap gap-2">
           <div className="relative min-w-[140px] flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
             <input
@@ -621,12 +580,57 @@ export function LibraryPanel({
               ))}
             </select>
           )}
-        </div>
+        </div>}
       </div>
 
       {/* Track List */}
       <div className="flex-1 overflow-y-auto px-2 py-2 lg:max-h-[540px]">
-        {isSyncing && tracks.length === 0 ? (
+        {activeTab === 'offline' ? (
+          <section aria-labelledby="offline-downloads-title" className="space-y-3 p-2">
+            <header className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="offline-downloads-title" className="text-sm font-semibold text-[var(--text)]">
+                  Offline Downloads
+                </h3>
+                <p className="mt-1 nook-type-label text-[var(--muted)]">
+                  Stored on this device · {(offlineStorageBytes / (1024 * 1024)).toFixed(1)} MB used
+                </p>
+              </div>
+              <Download className="mt-0.5 h-4 w-4 shrink-0 text-[var(--pink)]" aria-hidden="true" />
+            </header>
+            {offlineEntries.length === 0 ? (
+              <p className="rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-3 nook-type-label text-[var(--muted)]">
+                Nothing downloaded yet. Use a Download action on built-in tracks or ambient scenes to make them available offline.
+              </p>
+            ) : (
+              <ul className="space-y-1.5">
+                {offlineEntries.map((entry) => (
+                  <li key={entry.url} className="flex items-center gap-2 rounded-md bg-[var(--bg)] px-2.5 py-2">
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-medium text-[var(--text)]">{entry.title}</p>
+                      <p className="mt-0.5 font-mono nook-type-caption text-[var(--muted)]">
+                        {entry.kind === 'audio' ? 'Audio' : entry.kind === 'scene' ? 'Ambient scene' : 'Visual'} · {(entry.sizeBytes / (1024 * 1024)).toFixed(1)} MB
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveOffline(entry)}
+                      disabled={offlineBusyIds.has(entry.id)}
+                      title={`Remove ${entry.title} from offline storage`}
+                      aria-label={`Remove ${entry.title} from offline storage`}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[var(--muted)] transition-colors hover:bg-red-500/15 hover:text-red-300 disabled:opacity-40 cursor-pointer"
+                    >
+                      {offlineBusyIds.has(entry.id) ? <RefreshCw className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="nook-type-caption leading-relaxed text-[var(--muted)]">
+              Removing a download never deletes the original media.
+            </p>
+          </section>
+        ) : isSyncing && tracks.length === 0 ? (
           <div className="space-y-2 p-2">
             {[0, 1, 2, 3, 4].map((row) => (
               <div
@@ -672,6 +676,9 @@ export function LibraryPanel({
                 track.source === 'local' &&
                 track.id.startsWith('dir-audio:') &&
                 track.url.length > 0;
+              const canPreview = canQuickPreviewTrack(track);
+              const isPreviewing =
+                quickPreview?.kind === 'audio' && quickPreview.track.id === track.id;
               const offlineEntry = offlineEntries.find((entry) => entry.url === track.url);
               const isOfflineBusy = offlineBusyIds.has(track.id);
 
@@ -732,6 +739,20 @@ export function LibraryPanel({
                   </button>
 
                   <div className="flex items-center gap-0.5 shrink-0">
+                    {canPreview && (
+                      <button
+                        type="button"
+                        onClick={() => onQuickPreview({ kind: 'audio', track })}
+                        aria-label={isPreviewing ? `Stop preview of ${track.title}` : `Preview ${track.title}`}
+                        aria-pressed={isPreviewing}
+                        title={isPreviewing ? 'Stop preview' : `Preview ${track.title}`}
+                        className={`flex h-8 w-8 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                          isPreviewing ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'
+                        }`}
+                      >
+                        {isPreviewing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                      </button>
+                    )}
                     {canDownloadOffline && (
                       <button
                         type="button"
@@ -811,12 +832,12 @@ export function LibraryPanel({
                         !needsRelink &&
                         Boolean(item.url);
                       const canPreview =
-                        Boolean(item.url) &&
                         !needsRelink &&
                         !requiresAuthThumbnail &&
-                        !item.isLiveStream &&
-                        !item.url.toLowerCase().includes('.m3u8');
-                      const isPreviewing = previewingVideoId === item.id;
+                        canQuickPreviewVisual(item);
+                      const isPreviewing =
+                        quickPreview?.kind === 'visual' &&
+                        quickPreview.item.id === item.id;
                       const isImagePreview = item.kind === 'gif' || item.kind === 'backdrop';
                       return (
                         <li key={item.id} className="group flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg)] px-2.5 py-2">
@@ -843,7 +864,7 @@ export function LibraryPanel({
                           <div className="flex shrink-0 items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => setPreviewingVideoId(isPreviewing ? null : item.id)}
+                              onClick={() => onQuickPreview({ kind: 'visual', item })}
                               disabled={!canPreview}
                               title={canPreview ? (isPreviewing ? 'Close preview' : `Preview ${item.title}`) : 'Preview unavailable for this source'}
                               aria-label={isPreviewing ? `Close preview of ${item.title}` : `Preview ${item.title}`}
@@ -856,7 +877,6 @@ export function LibraryPanel({
                             <button
                               type="button"
                               onClick={() => {
-                                setPreviewingVideoId(null);
                                 onWatchPinnedVideo(item);
                               }}
                               title={`Add ${item.title} to Stage`}
@@ -868,10 +888,7 @@ export function LibraryPanel({
                             </button>
                             <button
                               type="button"
-                              onClick={() => {
-                                onTogglePinnedVideo(item);
-                                if (isPreviewing) setPreviewingVideoId(null);
-                              }}
+                              onClick={() => onTogglePinnedVideo(item)}
                               title={`Unpin ${item.title}`}
                               aria-label={`Unpin ${item.title}`}
                               aria-pressed={true}
@@ -880,29 +897,6 @@ export function LibraryPanel({
                               <Bookmark className="h-3.5 w-3.5 fill-current" />
                             </button>
                           </div>
-                          {isPreviewing && (
-                            <div className="w-full overflow-hidden rounded-lg border border-[var(--border)] bg-black">
-                              {isImagePreview ? (
-                                <img src={item.url} alt={item.title} className="max-h-64 w-full object-contain" />
-                              ) : (
-                                <video
-                                  key={item.id}
-                                  src={item.url}
-                                  poster={item.posterUrl}
-                                  controls
-                                  autoPlay
-                                  muted
-                                  playsInline
-                                  preload="metadata"
-                                  aria-label={`Preview of ${item.title}`}
-                                  className="max-h-64 w-full bg-black"
-                                />
-                              )}
-                              <p className="px-2.5 py-1.5 nook-type-caption text-[var(--muted)]">
-                                Preview only · Your Stage and music stay unchanged.
-                              </p>
-                            </div>
-                          )}
                         </li>
                       );
                     })}
@@ -999,7 +993,9 @@ export function LibraryPanel({
           <Upload className="h-3 w-3 text-[var(--muted)]" />
           <span>Drag &amp; drop audio or MP4 loops anywhere here</span>
         </span>
-        <span className="font-mono tabular-nums">{filteredTracks.length} listed</span>
+        <span className="font-mono tabular-nums">
+          {activeTab === 'offline' ? offlineEntries.length : filteredTracks.length} listed
+        </span>
       </div>
     </aside>
   );

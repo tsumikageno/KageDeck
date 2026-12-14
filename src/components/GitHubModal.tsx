@@ -611,10 +611,10 @@ export function GitHubModal({
 
   return (
     <div
-      role={presentation ? undefined : 'dialog'}
+      role={presentation ? 'region' : 'dialog'}
       aria-modal={presentation ? undefined : true}
       aria-labelledby="sources-modal-title"
-      className={presentation ? 'mx-auto w-full max-w-[1440px] px-3 sm:px-6' : 'fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4'}
+      className={presentation ? 'w-full' : 'fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4'}
       onClick={presentation ? undefined : onClose}
     >
       <div
@@ -653,7 +653,9 @@ export function GitHubModal({
         {(!presentation || presentation === 'integrations') && <div
           role="tablist"
           aria-label="Media source integrations"
-          className="flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 md:hidden"
+          className={`flex gap-1.5 overflow-x-auto border-b border-[var(--border)] bg-[var(--bg)]/70 px-3 py-2 ${
+            presentation === 'integrations' ? 'lg:hidden' : 'md:hidden'
+          }`}
         >
           {visibleTabItems.map((tab) => {
             const active =
@@ -686,7 +688,9 @@ export function GitHubModal({
             role="tablist"
             aria-label="Media source integrations"
             aria-orientation="vertical"
-            className="hidden md:flex md:w-56 shrink-0 flex-col gap-5 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)]/50 p-3.5"
+            className={`hidden shrink-0 flex-col gap-5 overflow-y-auto border-r border-[var(--border)] bg-[var(--bg)]/50 p-3.5 ${
+              presentation === 'integrations' ? 'lg:flex lg:w-56' : 'md:flex md:w-56'
+            }`}
           >
             {visibleTabGroups.map((group) => (
               <div key={group.heading}>
