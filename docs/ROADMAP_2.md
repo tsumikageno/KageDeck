@@ -35,7 +35,8 @@ Phase 5 — Runtime optimization
 
 Phase 6 — Regression and acceptance testing
 - [x] Add audio-engine and direct-video playback-path regression coverage.
-- [ ] Run authenticated Google Drive and GitHub round-trips with test accounts.
+- [x] Run an authenticated Google Drive round-trip with a test account.
+- [ ] Run an authenticated GitHub round-trip with a test account.
 - [x] Test offline download, listing, removal, and supported-URL restrictions.
 - [x] Verify PWA registration, manifest, and cached app shell in the browser.
 - [x] Smoke-test desktop and mobile layouts and the primary destination pages.
