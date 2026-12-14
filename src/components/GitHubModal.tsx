@@ -1,11 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-const ArchiveDiscoveryTabs = lazy(() => import('./ArchiveDiscoveryTabs'));
 import { probeStreamAvailability, type StreamProbeKind, type StreamProbeStatus } from '../utils/streamStatus';
 import type { User } from 'firebase/auth';
 import {
   Film,
   Heart,
-  Bookmark,
   FolderGit2,
   FolderSync,
   Loader2,
@@ -42,6 +40,8 @@ import {
 } from '../utils/tvAndMovies';
 import { useModalFocusTrap } from '../utils/useModalFocusTrap';
 import { SourceIcon } from './SourceIcon';
+
+const ArchiveDiscoveryTabs = lazy(() => import('./ArchiveDiscoveryTabs'));
 
 export type MediaDestination = 'radio' | 'tv' | 'archive' | 'integrations';
 
