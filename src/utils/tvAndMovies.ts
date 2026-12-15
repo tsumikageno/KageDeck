@@ -311,14 +311,6 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
   },
   // Anime & Animation
   {
-    id: 'tv:pluto-anime-movies',
-    title: 'Pluto TV Anime Movies',
-    genre: 'Anime Movies',
-    category: 'anime',
-    url: 'https://jmp2.uk/plu-67ed8f7e443f0671bc2b2368.m3u8',
-    format: 'HLS LIVE',
-  },
-  {
     id: 'tv:mr-bean-animated',
     title: 'Mr. Bean Animated',
     genre: 'Animated Comedy',
@@ -376,22 +368,6 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     format: 'HLS LIVE',
   },
   {
-    id: 'tv:on-the-case',
-    title: 'On The Case',
-    genre: 'True Crime',
-    category: 'docs',
-    url: 'https://jmp2.uk/plu-615af74dfe3d8e0007524511.m3u8',
-    format: 'HLS LIVE',
-  },
-  {
-    id: 'tv:pluto-history',
-    title: 'Pluto TV History',
-    genre: 'History & Documentaries',
-    category: 'docs',
-    url: 'https://jmp2.uk/plu-5a4d35dfa5c02e717a234f86.m3u8',
-    format: 'HLS LIVE',
-  },
-  {
     id: 'tv:unidentified',
     title: 'Unidentified',
     genre: 'Paranormal & Unexplained · 1080p',
@@ -399,31 +375,7 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     url: 'https://d3ify425qsio2d.cloudfront.net/playlist.m3u8',
     format: 'HLS LIVE',
   },
-  {
-    id: 'tv:pluto-true-crime',
-    title: 'Pluto TV True Crime',
-    genre: 'True Crime',
-    category: 'docs',
-    url: 'https://jmp2.uk/plu-5812be1c249444e05d09cc50.m3u8',
-    format: 'HLS LIVE',
-  },
-  {
-    id: 'tv:fbi-files',
-    title: 'FBI Files',
-    genre: 'True Crime & Investigations',
-    category: 'docs',
-    url: 'https://jmp2.uk/plu-61814b9a9704450007e52316.m3u8',
-    format: 'HLS LIVE',
-  },
   // Movies & Mystery
-  {
-    id: 'tv:britbox-mysteries',
-    title: 'BritBox Mysteries',
-    genre: 'British Mystery & Drama · 720p',
-    category: 'movies',
-    url: 'https://jmp2.uk/plu-60f5d389985a0c0007357304.m3u8',
-    format: 'HLS LIVE',
-  },
   {
     id: 'tv:the-nest',
     title: 'The Nest',
@@ -446,22 +398,6 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     genre: 'Movies · 1080p',
     category: 'movies',
     url: 'https://moviesphereuk-samsunguk.amagi.tv/playlist.m3u8',
-    format: 'HLS LIVE',
-  },
-  {
-    id: 'tv:pluto-action-movies',
-    title: 'Pluto TV Action Movies',
-    genre: 'Action Movies',
-    category: 'movies',
-    url: 'https://jmp2.uk/plu-62ea3c2e4823db00072788ed.m3u8',
-    format: 'HLS LIVE',
-  },
-  {
-    id: 'tv:pluto-crime-drama',
-    title: 'Pluto TV Crime Drama',
-    genre: 'Crime Drama',
-    category: 'movies',
-    url: 'https://jmp2.uk/plu-5f31fd1b4c510e00071c3103.m3u8',
     format: 'HLS LIVE',
   },
   {
