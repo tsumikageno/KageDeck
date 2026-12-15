@@ -12,6 +12,8 @@ import { convertSrtToVtt } from '../src/utils/subtitles';
 
 test('PRESET_TV_CHANNELS contains HTTPS HLS streams or official YouTube live pages', () => {
   assert.ok(PRESET_TV_CHANNELS.length >= 10);
+  assert.ok(PRESET_TV_CHANNELS.every((ch) => !ch.id.startsWith('tv:pluto-')));
+  assert.ok(PRESET_TV_CHANNELS.every((ch) => !ch.url.includes('jmp2.uk/plu-')));
   for (const ch of PRESET_TV_CHANNELS) {
     assert.ok(ch.url.startsWith('https://'), `${ch.id} must be HTTPS`);
     if (ch.platform === 'youtube') {
@@ -38,7 +40,6 @@ test('PRESET_TV_CHANNELS keeps animation, sports, and regional channels in their
   const categoryFor = (id: string) =>
     PRESET_TV_CHANNELS.find((channel) => channel.id === id)?.category;
 
-  assert.equal(categoryFor('tv:pluto-anime-movies'), 'anime');
   assert.equal(categoryFor('tv:anime-muse-asia'), 'anime');
   assert.equal(categoryFor('tv:anime-anione-asia'), 'anime');
   assert.equal(categoryFor('tv:mr-bean-animated'), 'animation');
@@ -46,7 +47,6 @@ test('PRESET_TV_CHANNELS keeps animation, sports, and regional channels in their
   assert.equal(categoryFor('tv:premier-sports'), 'sports');
   assert.equal(categoryFor('tv:danger-tv'), 'sports');
   assert.equal(categoryFor('tv:ph-bilyonaryo'), 'ph');
-  assert.equal(categoryFor('tv:pluto-true-crime'), 'docs');
 });
 
 test('validateCustomVideoStreamUrl classifies HLS vs MP4 streams safely', () => {
