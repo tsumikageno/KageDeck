@@ -161,7 +161,7 @@ function computeStageFilterCss(
 
 type StageViewMode = 'auto' | 'mobile' | 'web';
 
-const STAGE_VIEW_STORAGE_KEY = 'kurodeck_stage_view_mode_v1';
+export const STAGE_VIEW_STORAGE_KEY = 'kurodeck_stage_view_mode_v1';
 
 function readSavedViewMode(): StageViewMode {
   try {
@@ -247,6 +247,19 @@ export function StagePanel({
   const [videoDims, setVideoDims] = useState<{ width: number; height: number } | null>(null);
   const [idleHidden, setIdleHidden] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+
+  useEffect(() => {
+    const resetViewMode = () => {
+      setStageViewMode('auto');
+      try {
+        window.localStorage.setItem(STAGE_VIEW_STORAGE_KEY, 'auto');
+      } catch {
+        // Ignore storage access errors
+      }
+    };
+    window.addEventListener('nook:reset-preferences', resetViewMode);
+    return () => window.removeEventListener('nook:reset-preferences', resetViewMode);
+  }, []);
   const [videoSoundOpen, setVideoSoundOpen] = useState(false);
   const hudTimerRef = useRef<number | null>(null);
   const [confirmClearStreams, setConfirmClearStreams] = useState(false);

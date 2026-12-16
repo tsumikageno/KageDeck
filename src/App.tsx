@@ -6,7 +6,7 @@ import { LibraryPanel } from './components/LibraryPanel';
 import { QuickPreviewDock } from './components/QuickPreviewDock';
 import { SettingsPage } from './components/SettingsPage';
 import { ShortcutsModal } from './components/ShortcutsModal';
-import { StagePanel } from './components/StagePanel';
+import { StagePanel, STAGE_VIEW_STORAGE_KEY } from './components/StagePanel';
 import { TopBar, type NavTarget } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
 import { VisualLoopsPanel } from './components/VisualLoopsPanel';
@@ -21,6 +21,7 @@ import type {
   VisualizerStyle,
 } from './types/media';
 import { audioEngine } from './utils/audioEngine';
+import { OFFLINE_MEDIA_CACHE, OFFLINE_MEDIA_META_CACHE } from './utils/offlineMedia';
 import { useOfflineMedia } from './utils/useOfflineMedia';
 import { validateHttpUrl } from './utils/securityValidation';
 import {
@@ -48,6 +49,7 @@ import {
   type PresetRadioStation,
 } from './utils/mediaSources';
 import {
+  deleteLocalVideoDatabase,
   deleteLocalVideoLoop,
   loadAllLocalVideoLoops,
   saveLocalVideoLoop,
@@ -95,6 +97,7 @@ const STORAGE_KEYS = {
   DRIVE_VIDEOS: 'kurodeck_drive_videos_v1',
   LOCAL_PLACEHOLDERS: 'kurodeck_local_placeholders_v1',
   PREFS: 'kurodeck_prefs_v1',
+  STAGE_VIEW: STAGE_VIEW_STORAGE_KEY,
 };
 const PREFS_WRITE_DEBOUNCE_MS = 250;
 
@@ -353,6 +356,7 @@ function PlayerApp() {
   const [audioErrorNeedsDriveReconnect, setAudioErrorNeedsDriveReconnect] = useState(false);
   const pendingDriveTrackRef = useRef<AudioTrack | null>(null);
   const playbackRequestRef = useRef(0);
+  const isDeletingLocalDataRef = useRef(false);
   // Per-connection sync generation. Bumped when a saved repo is removed so an
   // in-flight refresh can't write its media back into state after removal.
   const repoSyncGenerationRef = useRef<Map<string, number>>(new Map());
@@ -471,7 +475,7 @@ function PlayerApp() {
   useEffect(() => {
     let pendingWrite = true;
     const writePrefs = () => {
-      if (!pendingWrite) return;
+      if (!pendingWrite || isDeletingLocalDataRef.current) return;
       pendingWrite = false;
       try {
         const prefs: StoredPrefs = {
@@ -1987,6 +1991,52 @@ function PlayerApp() {
     setVideoSpeed(1);
   };
 
+  const handleResetPreferences = () => {
+    setActiveVisualId(defaultVisual.id);
+    setVisualizerStyle('horizon');
+    setColorFilter('raw');
+    setFilterIntensity(0.85);
+    setFilterPulse(true);
+    setVisualizerOpacity(0.85);
+    setLowPowerFps(false);
+    setVideoSpeed(1);
+    setVideoVolume(0.85);
+    setIsTheaterMode(false);
+    setVolume(0.78);
+    setShuffle(false);
+    setLoopMode('all');
+    setBassBoost(false);
+    window.dispatchEvent(new Event('nook:reset-preferences'));
+  };
+
+  const handleDeleteLocalData = async () => {
+    isDeletingLocalDataRef.current = true;
+    try {
+      await signOutGoogleDrive();
+      setDriveUser(null);
+      setDriveToken(null);
+
+      await Promise.all([
+        deleteLocalVideoDatabase(),
+        ...('caches' in window
+          ? [OFFLINE_MEDIA_CACHE, OFFLINE_MEDIA_META_CACHE].map((cacheName) =>
+              window.caches.delete(cacheName)
+            )
+          : []),
+      ]);
+
+      for (const key of Object.values(STORAGE_KEYS)) {
+        localStorage.removeItem(key);
+      }
+      localStorage.removeItem('kagedeck.radioFavorites');
+      sessionStorage.removeItem(STORAGE_KEYS.TOKEN);
+      window.location.reload();
+    } catch (error) {
+      isDeletingLocalDataRef.current = false;
+      throw error;
+    }
+  };
+
   const handleClearSavedStreams = () => {
     const streamSources = new Set(['radio', 'cloud', 'url']);
     const presetRadioIds = new Set(PRESET_RADIO_STATIONS.map((s) => s.id));
@@ -2260,7 +2310,16 @@ function PlayerApp() {
           </div>
         </div>
         {activeTarget === 'settings' && (
-          <SettingsPage onOpenShortcuts={() => setIsShortcutsOpen(true)} />
+          <SettingsPage
+            onOpenShortcuts={() => setIsShortcutsOpen(true)}
+            tracks={allTracks}
+            favoriteIds={favoriteIds}
+            pinnedVideos={pinnedVideos}
+            localPlaceholders={localPlaceholders}
+            onImportLibraryBackup={handleImportLibraryBackup}
+            onResetPreferences={handleResetPreferences}
+            onDeleteLocalData={handleDeleteLocalData}
+          />
         )}
       {(hasLoadedGitHubModal || isConnectOpen || activeDestination) && (
         <div className={activeDestination || isConnectOpen ? 'w-full' : 'hidden'}>

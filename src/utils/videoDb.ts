@@ -120,3 +120,13 @@ export async function deleteLocalVideoLoop(id: string): Promise<void> {
     // Ignore storage errors on cleanup
   }
 }
+
+export function deleteLocalVideoDatabase(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(DB_NAME);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error || new Error('Failed to delete local video storage.'));
+    request.onblocked = () => reject(new Error('Close other Nook tabs before deleting local video storage.'));
+  });
+}
