@@ -42,7 +42,7 @@ function LazyVideoThumbnail({ src }: { src: string }) {
           observer.disconnect();
         }
       },
-      { rootMargin: '200px' }
+      { rootMargin: '0px 0px -160px 0px' }
     );
     observer.observe(node);
     return () => observer.disconnect();
