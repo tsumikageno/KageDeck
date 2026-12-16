@@ -879,7 +879,8 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
       j++;
     }
     const rawStreamUrl = lines[j]?.trim();
-    if (!rawStreamUrl || !/^https?:\/\//i.test(rawStreamUrl)) {
+    const formatMatch = rawStreamUrl?.toLowerCase().match(/\.(m3u8|mp4|webm)(?:[?#]|$)/);
+    if (!rawStreamUrl || !/^https?:\/\//i.test(rawStreamUrl) || !formatMatch) {
       continue;
     }
     let validatedUrl: string;
@@ -894,7 +895,7 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
       genre: groupMatch?.[1] || 'Live TV',
       category: 'iptv',
       url: validatedUrl,
-      format: validatedUrl.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'IPTV STREAM',
+      format: formatMatch[1] === 'm3u8' ? 'HLS LIVE' : formatMatch[1] === 'webm' ? 'WEBM' : 'MP4 STREAM',
     });
   }
   return channels;
