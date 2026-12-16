@@ -308,6 +308,7 @@ export function StagePanel({
   const youtubeVideoId = getYouTubeVideoId(activeVisual.url);
   const isYouTubePlayer =
     activeVisual.kind === 'video' && Boolean(youtubeChannelId || youtubeVideoId);
+  // Keep muted visual loops decorative; Watch Mode exposes media and caption tracks.
   const isWatchMode =
     isCinemaSource || (!videoMuted && !ambientMuted && activeVisual.kind === 'video');
   const isHlsStream =
@@ -1294,6 +1295,7 @@ export function StagePanel({
                 poster={activeVisual.posterUrl}
                 loop={!activeVisual.isLiveStream && activeVisual.videoCategory !== 'movie'}
                 muted={ambientMuted || videoMuted}
+                aria-hidden={!isWatchMode}
                 autoPlay
                 playsInline
                 onLoadedMetadata={(e) => {

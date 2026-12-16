@@ -54,6 +54,7 @@ function LazyVideoThumbnail({ src }: { src: string }) {
         <video
           src={src}
           muted
+          aria-hidden="true"
           playsInline
           preload="metadata"
           className="h-full w-full object-cover"
