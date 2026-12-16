@@ -369,10 +369,12 @@ export default function ArchiveDiscoveryTabs({
                   className="space-y-3 border-t border-[var(--border)] pt-4"
                 >
                   <div>
-                    <label className="block text-xs font-medium text-[var(--text)]/90">
+                    <label htmlFor="custom-tv-url" className="block text-xs font-medium text-[var(--text)]/90">
                       Custom Live TV / Video URL (.m3u8 HLS, .mp4, or YouTube video)
                     </label>
                     <input
+                      id="custom-tv-url"
+                      name="custom-tv-url"
                       type="url"
                       required
                       value={customTvUrl}
@@ -382,10 +384,12 @@ export default function ArchiveDiscoveryTabs({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-[var(--text)]/90">
+                    <label htmlFor="custom-tv-title" className="block text-xs font-medium text-[var(--text)]/90">
                       Channel or Movie Title (optional)
                     </label>
                     <input
+                      id="custom-tv-title"
+                      name="custom-tv-title"
                       type="text"
                       value={customTvTitle}
                       onChange={(e) => setCustomTvTitle(e.target.value)}
@@ -429,6 +433,8 @@ export default function ArchiveDiscoveryTabs({
                       <div className="relative flex-1">
                         <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
                         <input
+                          id="archive-movie-search"
+                          name="archive-movie-search"
                           type="text"
                           value={archiveQuery}
                           onChange={(e) => setArchiveQuery(e.target.value)}
@@ -616,6 +622,8 @@ export default function ArchiveDiscoveryTabs({
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
                 <input
+                  id="archive-music-search"
+                  name="archive-music-search"
                   type="text"
                   value={musicQuery}
                   onChange={(e) => setMusicQuery(e.target.value)}

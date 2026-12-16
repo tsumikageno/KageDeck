@@ -54,6 +54,7 @@ function LazyVideoThumbnail({ src }: { src: string }) {
         <video
           src={src}
           muted
+          aria-hidden="true"
           playsInline
           preload="metadata"
           className="h-full w-full object-cover"
@@ -164,6 +165,7 @@ export function VisualLoopsPanel({
           </button>
 
           <input
+            id="visual-loop-file"
             ref={fileInputRef}
             type="file"
             accept="video/mp4,video/webm,video/quicktime,video/*,image/gif,.gif"
@@ -185,6 +187,8 @@ export function VisualLoopsPanel({
         >
           <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
             <input
+              id="visual-loop-url"
+              name="visual-loop-url"
               type="url"
               required
               value={videoUrlInput}
@@ -197,6 +201,8 @@ export function VisualLoopsPanel({
               className="flex-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
             />
             <input
+              id="visual-loop-title"
+              name="visual-loop-title"
               type="text"
               value={videoTitleInput}
               onChange={(e) => setVideoTitleInput(e.target.value)}
@@ -236,6 +242,8 @@ export function VisualLoopsPanel({
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
           <input
+            id="stage-asset-search"
+            name="stage-asset-search"
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -245,6 +253,8 @@ export function VisualLoopsPanel({
           />
         </div>
         <select
+          id="stage-asset-type-filter"
+          name="stage-asset-type-filter"
           value={assetFilter}
           onChange={(e) => setAssetFilter(e.target.value as typeof assetFilter)}
           aria-label="Filter Stage assets by type"

@@ -124,6 +124,7 @@ export function VideoThumbnail({
           ref={videoRef}
           src={src}
           muted
+          aria-hidden="true"
           playsInline
           preload="metadata"
           onLoadedMetadata={seekToPreviewFrame}

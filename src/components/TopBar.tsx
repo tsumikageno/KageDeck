@@ -185,7 +185,7 @@ export function TopBar({
         >
           {sections.map((section) => (
             <div key={section.label}>
-              <p className={sidebarCollapsed ? 'sr-only' : 'px-3 nook-type-caption font-semibold uppercase tracking-[0.14em] text-[var(--faint)]'}>
+              <p className={sidebarCollapsed ? 'sr-only' : 'px-3 text-xs font-semibold uppercase tracking-[0.14em] text-[var(--faint)]'}>
                 {section.label}
               </p>
               <div className="mt-2 space-y-1">

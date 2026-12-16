@@ -201,6 +201,8 @@ export function TransportBar({
               {formatTime(currentTime)}
             </span>
             <input
+              id="audio-seek"
+              name="audio-seek"
               type="range"
               min={0}
               max={currentTrack?.isLiveStream ? 100 : safeDuration || 100}
@@ -282,6 +284,8 @@ export function TransportBar({
               )}
             </button>
             <input
+              id="audio-volume"
+              name="audio-volume"
               type="range"
               min={0}
               max={1}

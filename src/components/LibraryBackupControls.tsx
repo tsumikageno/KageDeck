@@ -268,6 +268,7 @@ export function LibraryBackupControls({
         {expanded && 'Import library backup'}
       </button>
       <input
+        id="library-backup-import-file"
         ref={fileInputRef}
         type="file"
         accept=".json,application/json"

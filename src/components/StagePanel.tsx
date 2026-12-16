@@ -308,6 +308,7 @@ export function StagePanel({
   const youtubeVideoId = getYouTubeVideoId(activeVisual.url);
   const isYouTubePlayer =
     activeVisual.kind === 'video' && Boolean(youtubeChannelId || youtubeVideoId);
+  // Keep muted visual loops decorative; Watch Mode exposes media and caption tracks.
   const isWatchMode =
     isCinemaSource || (!videoMuted && !ambientMuted && activeVisual.kind === 'video');
   const isHlsStream =
@@ -1294,6 +1295,7 @@ export function StagePanel({
                 poster={activeVisual.posterUrl}
                 loop={!activeVisual.isLiveStream && activeVisual.videoCategory !== 'movie'}
                 muted={ambientMuted || videoMuted}
+                aria-hidden={!isWatchMode}
                 autoPlay
                 playsInline
                 onLoadedMetadata={(e) => {
@@ -1645,6 +1647,8 @@ export function StagePanel({
                       <div className="mt-3 flex items-center gap-2">
                         <VolumeX className="h-3.5 w-3.5 shrink-0 text-[var(--muted)]" />
                         <input
+                          id="stage-video-volume"
+                          name="stage-video-volume"
                           type="range"
                           min={0}
                           max={1}
@@ -1739,6 +1743,8 @@ export function StagePanel({
                   {formatVideoTime(videoCurrentTime)}
                 </span>
                 <input
+                  id="stage-video-seek"
+                  name="stage-video-seek"
                   type="range"
                   min={0}
                   max={videoDuration}
@@ -1941,6 +1947,7 @@ export function StagePanel({
                         +.SRT
                       </button>
                       <input
+                        id="stage-subtitle-file"
                         ref={subtitleInputRef}
                         type="file"
                         accept=".srt,.vtt,text/vtt,application/x-subrip"
@@ -2080,6 +2087,8 @@ export function StagePanel({
                         </span>
                       </div>
                       <input
+                        id="stage-visualizer-opacity"
+                        name="stage-visualizer-opacity"
                         type="range"
                         min={0.2}
                         max={1}
@@ -2144,6 +2153,8 @@ export function StagePanel({
                       </span>
                     </div>
                     <input
+                      id="stage-filter-strength"
+                      name="stage-filter-strength"
                       type="range"
                       min={0}
                       max={1}
