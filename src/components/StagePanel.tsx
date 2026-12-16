@@ -368,9 +368,6 @@ export function StagePanel({
     () => computeStageFilterCss(colorFilter, clampedIntensity),
     [colorFilter, clampedIntensity]
   );
-  const activeFilterMeta =
-    FILTER_OPTIONS.find((opt) => opt.id === colorFilter) || FILTER_OPTIONS[0];
-
   // Resolve private GitHub or Google Drive video URLs if needed
   useEffect(() => {
     let cancelled = false;

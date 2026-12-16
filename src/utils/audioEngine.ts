@@ -232,7 +232,6 @@ class KuroAudioEngine {
         ) {
           driveCtx.fallbackAttempted = true;
           const fileId = driveCtx.track.driveFileId;
-          const trackId = driveCtx.track.id;
           const sizeBytes = driveCtx.track.sizeBytes;
           const loadId = driveCtx.loadId;
           this.publishLoadingStatus({
