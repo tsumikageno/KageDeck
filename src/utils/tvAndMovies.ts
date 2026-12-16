@@ -10,7 +10,12 @@ export type TvCategory =
   | 'ph'
   | 'news'
   | 'sports'
-  | 'chill';
+  | 'chill'
+  | 'iptv'
+  | 'curated';
+
+export const IPTV_CHANNELS_STORAGE_KEY = 'kagedeck.iptvChannels.v1';
+export const CURATED_TV_CHANNELS_STORAGE_KEY = 'kagedeck.curatedTvChannels.v1';
 
 export interface PresetTvChannel {
   id: string;
@@ -19,6 +24,8 @@ export interface PresetTvChannel {
   category: TvCategory;
   url: string;
   format: string;
+  requiresVpn?: boolean;
+  vpnSuspected?: boolean;
   platform?: 'youtube';
   youtubeChannelId?: string;
 }
@@ -67,6 +74,7 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     category: 'anime',
     url: 'https://d3b73b34o7cvkq.cloudfront.net/v1/master/3722c60a815c199d9c0ef36c5b73da68a62b09d1/cc-gz2sgqzp076kf/adn.m3u8',
     format: 'HLS LIVE',
+    requiresVpn: true,
   },
   {
     id: 'tv:anime-max',
@@ -75,26 +83,6 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     category: 'anime',
     url: 'https://cdnlive.klicgo.net/maxanime/live/playlist.m3u8',
     format: 'HLS LIVE',
-  },
-  {
-    id: 'tv:anime-muse-asia',
-    title: 'Muse Asia Live',
-    genre: 'Official Anime Livestream · Region dependent',
-    category: 'anime',
-    url: 'https://www.youtube.com/@MuseAsia/live',
-    format: 'YOUTUBE LIVE',
-    platform: 'youtube',
-    youtubeChannelId: 'UCGbshtvS9t-8CW11W7TooQg',
-  },
-  {
-    id: 'tv:anime-anione-asia',
-    title: 'Ani-One Asia Live',
-    genre: 'Official Anime Livestream · Region dependent',
-    category: 'anime',
-    url: 'https://www.youtube.com/@AniOneAsia/live',
-    format: 'YOUTUBE LIVE',
-    platform: 'youtube',
-    youtubeChannelId: 'UC0wNSTMWIL3qaorLx0jie6A',
   },
   // Documentary, Science, History & Nature FAST Channels
   {
@@ -515,6 +503,214 @@ export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
     url: 'https://d3f4oii5n0oeqi.cloudfront.net/11701/88814594/hls/master.m3u8?ads.xumo_channelId=88814594',
     format: 'HLS LIVE',
   },
+  // User-vetted IPTV channels from the December 2026 library backup
+  {
+    id: 'tv:iptv-mangas',
+    title: 'Mangas',
+    genre: 'Anime · 720p',
+    category: 'anime',
+    url: 'https://r.eu.cdn-redge.media/livehls/oeu/mt/live/mangas/live.livx/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-lamil35',
+    title: 'LAMIL35 TV',
+    genre: 'Entertainment · 720p',
+    category: 'movies',
+    url: 'https://vtm2.msinteractiva.com/lamil35/lamil35/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-free-stuff',
+    title: 'Free Stuff',
+    genre: 'Entertainment · 576p · Not 24/7',
+    category: 'movies',
+    url: 'https://31u.duckdns.org/hls/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-esports-max',
+    title: 'eSports Max TV',
+    genre: 'Esports · 1080p',
+    category: 'sports',
+    url: 'https://cdnlive.klicgo.net/esportsmax/live/playlist_dvr.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-dreiko',
+    title: 'Dreiko TV',
+    genre: 'Entertainment · 720p · Not 24/7',
+    category: 'movies',
+    url: 'https://cloudvideo.servers10.com:8081/8020/index.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-cartoon-cartoons',
+    title: 'Cartoon Cartoons',
+    genre: 'Classic Animation · 720p',
+    category: 'animation',
+    url: 'https://cartooncartoons.thatsoretro.com/hls/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-botflix-tv',
+    title: 'Botflix TV',
+    genre: 'Movies & Entertainment · 1080p',
+    category: 'movies',
+    url: 'https://hls.botflix.tv/tv/index.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-botflix-kids',
+    title: 'Botflix Kids',
+    genre: 'Kids & Animation · 1080p',
+    category: 'animation',
+    url: 'https://hls.botflix.tv/kids/index.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-aniplus-asia',
+    title: 'Aniplus Asia',
+    genre: 'Anime · 720p · Geo-restricted',
+    category: 'anime',
+    url: 'https://amg18481-amg18481c1-amgplt0352.playout.now3.amagi.tv/playlist/amg18481-amg18481c1-amgplt0352/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-3abn-kids',
+    title: '3ABN Kids',
+    genre: 'Kids & Family · 720p',
+    category: 'animation',
+    url: 'https://3abn.bozztv.com/3abn2/Kids_live/smil:Kids_live.smil/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-kuriakos-kids',
+    title: 'Kuriakos Kids',
+    genre: 'Kids & Family · 1080p',
+    category: 'animation',
+    url: 'https://w2.manasat.com/kkids/smil:kkids.smil/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-hasbro-legends',
+    title: 'Hasbro Legends',
+    genre: 'Kids & Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://amg02713-amg02713c11-amgplt0852.playout.now3.amagi.tv/ts-us-e2-n2/playlist/amg02713-amg02713c11-amgplt0852/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-gong',
+    title: 'Gong',
+    genre: 'Combat Sports · 1080p',
+    category: 'sports',
+    url: 'https://amg01596-gongnetworks-gong-ono-vh5f2.amagi.tv/1080p-vtt/index.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-extrema-kids',
+    title: 'Extrema Kids TV',
+    genre: 'Kids & Animation · 1080p · Not 24/7',
+    category: 'animation',
+    url: 'https://627bb251f23c7.streamlock.net:444/ExtremaKids/ExtremaKids/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-antenna-cartoons',
+    title: 'ANTENNA Cartoons',
+    genre: 'Cartoons & Animation',
+    category: 'animation',
+    url: 'https://live.antenna-tv.com/multfilmy/index.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-antenna-anime',
+    title: 'ANTENNA Anime',
+    genre: 'Anime',
+    category: 'anime',
+    url: 'https://live.antenna-tv.com/anime/index.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-animation-plus',
+    title: 'Animation+',
+    genre: 'Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://pb-ioe9d0fpkd6pp.akamaized.net/playlist.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-adult-swim-venture-bros',
+    title: 'Adult Swim The Venture Bros',
+    genre: 'Adult Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://adultswim-vodlive.cdn.turner.com/live/venture-bros/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-adult-swim-samurai-jack',
+    title: 'Adult Swim Samurai Jack',
+    genre: 'Adult Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://adultswim-vodlive.cdn.turner.com/live/samurai-jack/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-adult-swim-robot-chicken',
+    title: 'Adult Swim Robot Chicken',
+    genre: 'Adult Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://adultswim-vodlive.cdn.turner.com/live/robot-chicken/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-adult-swim-rick-and-morty',
+    title: 'Adult Swim Rick and Morty',
+    genre: 'Adult Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://adultswim-vodlive.cdn.turner.com/live/rick-and-morty/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-adult-swim-primal',
+    title: 'Adult Swim Primal',
+    genre: 'Adult Animation · 1080p · Not 24/7',
+    category: 'animation',
+    url: 'https://adultswim-vodlive.cdn.turner.com/live/primal/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
+  {
+    id: 'tv:iptv-adult-swim-aqua-teen',
+    title: 'Adult Swim Aqua Teen Hunger Force',
+    genre: 'Adult Animation · 1080p · Geo-restricted',
+    category: 'animation',
+    url: 'https://adultswim-vodlive.cdn.turner.com/live/aqua-teen/stream.m3u8',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  },
 ];
 
 const ARCHIVE_CATEGORY_QUERY: Record<ArchiveCategory, string> = {
@@ -671,7 +867,7 @@ export function validateCustomVideoStreamUrl(rawUrl: string): {
 }
 
 export function parseIptvM3u(text: string): PresetTvChannel[] {
-  const lines = text.split(/\r?\n/);
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
   const channels: PresetTvChannel[] = [];
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].trim();
@@ -683,22 +879,22 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
       j++;
     }
     const rawStreamUrl = lines[j]?.trim();
-    if (!rawStreamUrl || !rawStreamUrl.toLowerCase().includes('.m3u8')) {
+    if (!rawStreamUrl || !/^https?:\/\//i.test(rawStreamUrl)) {
       continue;
     }
     let validatedUrl: string;
     try {
-      validatedUrl = validateHttpUrl(rawStreamUrl).toString();
+      validatedUrl = validateHttpUrl(rawStreamUrl, { allowHttp: true }).toString();
     } catch {
       continue;
     }
     channels.push({
-      id: `tv:${validatedUrl}`,
+      id: `iptv:${validatedUrl}`,
       title: rawName || 'Live TV Channel',
       genre: groupMatch?.[1] || 'Live TV',
-      category: 'movies',
+      category: 'iptv',
       url: validatedUrl,
-      format: 'HLS LIVE',
+      format: validatedUrl.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'IPTV STREAM',
     });
   }
   return channels;

@@ -44,6 +44,10 @@ import {
   type ArchiveMovieItem,
   type ArchiveMusicAlbum,
   type ArchiveMusicCategory,
+  type PresetTvChannel,
+  CURATED_TV_CHANNELS_STORAGE_KEY,
+  IPTV_CHANNELS_STORAGE_KEY,
+  parseIptvM3u,
   resolveArchiveMovieMp4,
   resolveArchiveMusicAlbum,
   searchArchiveMovies,
@@ -239,9 +243,13 @@ export function GitHubModal({
   const [radioUrl, setRadioUrl] = useState('');
   const [radioTitle, setRadioTitle] = useState('');
   const [radioRegionFilter, setRadioRegionFilter] = useState<'all' | 'ph' | 'en' | 'sleep' | 'favorites'>('all');
+  const [radioStatusFilter, setRadioStatusFilter] = useState<'all' | 'online' | 'unavailable'>('all');
   const [radioSearch, setRadioSearch] = useState('');
   const [radioLoading, setRadioLoading] = useState(false);
   const [radioPreviewLoading, setRadioPreviewLoading] = useState(false);
+  const [selectedRadioIds, setSelectedRadioIds] = useState<Set<string>>(new Set());
+  const [radioCheckProgress, setRadioCheckProgress] = useState<number | null>(null);
+  const [radioCheckTotal, setRadioCheckTotal] = useState(0);
   const [radioError, setRadioError] = useState<string | null>(null);
   const [streamStatuses, setStreamStatuses] = useState<Record<string, StreamProbeStatus>>({});
 
@@ -252,8 +260,16 @@ export function GitHubModal({
     const { signal } = probeAbortRef.current;
     setStreamStatuses((current) => ({ ...current, [id]: 'checking' }));
     const status = await probeStreamAvailability(url, kind, 9000, signal);
-    if (signal.aborted) return;
+    if (signal.aborted) return status;
     setStreamStatuses((current) => ({ ...current, [id]: status }));
+    return status;
+  };
+
+  const updateIptvVpnSuspicion = (id: string, suspected: boolean) => {
+    if (!id.startsWith('iptv:')) return;
+    setIptvChannels((current) => current.map((channel) =>
+      channel.id === id ? { ...channel, vpnSuspected: suspected } : channel
+    ));
   };
 
   const renderStreamStatus = (id: string) => {
@@ -276,6 +292,72 @@ export function GitHubModal({
   const [customTvUrl, setCustomTvUrl] = useState('');
   const [customTvTitle, setCustomTvTitle] = useState('');
   const [tvError, setTvError] = useState<string | null>(null);
+  const [iptvChannels, setIptvChannels] = useState<PresetTvChannel[]>(() => {
+    try {
+      const saved = localStorage.getItem(IPTV_CHANNELS_STORAGE_KEY);
+      return saved ? JSON.parse(saved) as PresetTvChannel[] : [];
+    } catch {
+      return [];
+    }
+  });
+  const [curatedTvChannels, setCuratedTvChannels] = useState<PresetTvChannel[]>(() => {
+    try {
+      const saved = localStorage.getItem(CURATED_TV_CHANNELS_STORAGE_KEY);
+      return saved ? JSON.parse(saved) as PresetTvChannel[] : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(IPTV_CHANNELS_STORAGE_KEY, JSON.stringify(iptvChannels));
+    } catch {
+      setTvError('Could not save your IPTV channels. Browser storage may be full.');
+    }
+  }, [iptvChannels]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CURATED_TV_CHANNELS_STORAGE_KEY, JSON.stringify(curatedTvChannels));
+    } catch {
+      setTvError('Could not save your curated channels. Browser storage may be full.');
+    }
+  }, [curatedTvChannels]);
+
+  const handleImportIptv = async (file: File) => {
+    setTvError(null);
+    try {
+      const parsedChannels = parseIptvM3u(await file.text());
+      if (parsedChannels.length === 0) {
+        setTvError('No playable HTTP channels were found in that M3U playlist.');
+        return;
+      }
+      setIptvChannels((current) => {
+        const byUrl = new Map(current.map((channel) => [channel.url, channel]));
+        for (const channel of parsedChannels) byUrl.set(channel.url, channel);
+        return Array.from(byUrl.values());
+      });
+      setTvCategoryFilter('iptv');
+    } catch {
+      setTvError('Could not read that playlist file. Choose a valid M3U or M3U8 file.');
+    }
+  };
+
+  const handleClearIptv = () => {
+    setIptvChannels([]);
+    setTvCategoryFilter('all');
+    setTvError(null);
+  };
+
+  const handleToggleCuratedTvChannel = (channel: PresetTvChannel) => {
+    setCuratedTvChannels((current) => {
+      if (current.some((item) => item.url === channel.url)) {
+        return current.filter((item) => item.url !== channel.url);
+      }
+      return [...current, { ...channel, category: 'curated' }];
+    });
+  };
 
   const [archiveQuery, setArchiveQuery] = useState('');
   const [archiveCategory, setArchiveCategory] = useState<ArchiveCategory>('all');
@@ -611,6 +693,20 @@ export function GitHubModal({
     finally { setResolvingMovieId(null); }
   };
 
+  const checkArchiveMovie = async (movie: ArchiveMovieItem) => {
+    const id = `archive:${movie.identifier}`;
+    setStreamStatuses((current) => ({ ...current, [id]: 'checking' }));
+    try {
+      const resolved = await resolveArchiveMovieMp4(movie.identifier);
+      const status = await probeStreamAvailability(resolved.url, 'video', 9000);
+      setStreamStatuses((current) => ({ ...current, [id]: status }));
+      return status;
+    } catch {
+      setStreamStatuses((current) => ({ ...current, [id]: 'unavailable' }));
+      return 'unavailable' as const;
+    }
+  };
+
   const handleWatchArchiveMovie = async (movie: ArchiveMovieItem) => {
     setArchiveError(null);
     setResolvingMovieId(movie.identifier);
@@ -773,12 +869,9 @@ export function GitHubModal({
     { id: 'sleep', label: 'Sleep & Spa' },
   ] as const;
   const featuredRadioIds = ['radio:ph-monsterrx', 'radio:en-nightride', 'radio:sleep-nature-rain'];
-  const featuredRadioStations = PRESET_RADIO_STATIONS.filter((station) =>
-    featuredRadioIds.includes(station.id)
-  );
   const normalizedRadioSearch = radioSearch.trim().toLowerCase();
   const favoriteRadioCount = PRESET_RADIO_STATIONS.filter((station) => favoriteRadioIds.has(station.id)).length;
-  const filteredRadioStations = PRESET_RADIO_STATIONS.filter((station) => {
+  const baseFilteredRadioStations = PRESET_RADIO_STATIONS.filter((station) => {
     const matchesCategory = radioRegionFilter === 'all'
       || (radioRegionFilter === 'favorites'
         ? favoriteRadioIds.has(station.id)
@@ -790,9 +883,37 @@ export function GitHubModal({
     ].some((value) => value.toLowerCase().includes(normalizedRadioSearch));
     return matchesCategory && matchesSearch;
   });
+  const filteredRadioStations = baseFilteredRadioStations.filter((station) => {
+    if (radioStatusFilter === 'online') return streamStatuses[station.id] === 'online';
+    if (radioStatusFilter === 'unavailable') return streamStatuses[station.id] === 'unavailable';
+    return true;
+  });
+  const featuredRadioStations = filteredRadioStations.filter((station) => featuredRadioIds.includes(station.id));
   const visibleRadioStations = radioRegionFilter === 'all' && !normalizedRadioSearch
     ? filteredRadioStations.filter((station) => !featuredRadioIds.includes(station.id))
     : filteredRadioStations;
+  const selectedRadioStations = filteredRadioStations.filter((station) => selectedRadioIds.has(station.id));
+
+  const checkSelectedRadioStations = async (stations = selectedRadioStations) => {
+    if (stations.length === 0) return;
+    let nextIndex = 0;
+    let completed = 0;
+    setRadioCheckTotal(stations.length);
+    setRadioCheckProgress(0);
+    await Promise.all(Array.from({ length: Math.min(4, stations.length) }, async () => {
+      while (nextIndex < stations.length) {
+        const station = stations[nextIndex++];
+        try {
+          await checkStreamStatus(station.id, station.url, 'audio');
+        } catch {
+          setStreamStatuses((current) => ({ ...current, [station.id]: 'unavailable' }));
+        }
+        completed++;
+        setRadioCheckProgress(completed);
+      }
+    }));
+    setRadioCheckProgress(null);
+  };
 
   return (
     <div
@@ -1426,6 +1547,28 @@ export function GitHubModal({
                 })}
               </div>
 
+              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter radio streams by availability">
+                {([
+                  { id: 'all', label: 'All status', count: baseFilteredRadioStations.length },
+                  { id: 'online', label: 'Online', count: baseFilteredRadioStations.filter((station) => streamStatuses[station.id] === 'online').length },
+                  { id: 'unavailable', label: 'Unavailable', count: baseFilteredRadioStations.filter((station) => streamStatuses[station.id] === 'unavailable').length },
+                ] as const).map((filter) => (
+                  <button key={filter.id} type="button" aria-pressed={radioStatusFilter === filter.id} onClick={() => setRadioStatusFilter(filter.id)} className={`rounded-full border px-2.5 py-1 nook-type-caption transition-colors ${radioStatusFilter === filter.id ? 'border-[var(--rose)]/70 bg-[var(--pink)]/10 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}>
+                    {filter.label} ({filter.count})
+                  </button>
+                ))}
+                <button type="button" onClick={() => { setRadioSearch(''); setRadioRegionFilter('all'); setRadioStatusFilter('all'); }} className="rounded-md px-2 py-1 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear filters</button>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button type="button" onClick={() => setSelectedRadioIds(new Set(filteredRadioStations.map((station) => station.id)))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Select visible ({filteredRadioStations.length})</button>
+                <button type="button" onClick={() => setSelectedRadioIds(new Set())} disabled={selectedRadioIds.size === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unselect all</button>
+                <button type="button" onClick={() => void checkSelectedRadioStations(filteredRadioStations)} disabled={filteredRadioStations.length === 0 || radioCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{radioCheckProgress === null ? `Check visible (${filteredRadioStations.length})` : `Checking ${radioCheckProgress}/${radioCheckTotal}…`}</button>
+                <button type="button" onClick={() => void checkSelectedRadioStations()} disabled={selectedRadioStations.length === 0 || radioCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Check selected ({selectedRadioStations.length})</button>
+                <button type="button" onClick={() => selectedRadioStations.filter((station) => !favoriteRadioIds.has(station.id)).forEach(onToggleRadioFavorite)} disabled={selectedRadioStations.length === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Favorite selected</button>
+                <button type="button" onClick={() => selectedRadioStations.filter((station) => favoriteRadioIds.has(station.id)).forEach(onToggleRadioFavorite)} disabled={!selectedRadioStations.some((station) => favoriteRadioIds.has(station.id))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Remove selected from favorites</button>
+              </div>
+
               {radioRegionFilter === 'all' && !normalizedRadioSearch && (
                 <div className="space-y-2.5">
                   <div className="flex items-center justify-between">
@@ -1436,6 +1579,7 @@ export function GitHubModal({
                     {featuredRadioStations.map((station) => (
                       <article key={station.id} className="flex min-w-0 flex-col justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3">
                         <div className="flex items-start gap-2.5">
+                          <input type="checkbox" checked={selectedRadioIds.has(station.id)} onChange={(event) => setSelectedRadioIds((current) => { const next = new Set(current); if (event.target.checked) next.add(station.id); else next.delete(station.id); return next; })} aria-label={`Select ${station.title}`} className="mt-1 h-3.5 w-3.5 shrink-0 accent-[var(--pink)]" />
                           <span className="mt-0.5 rounded-md border border-[var(--border)] bg-[var(--card)] p-2 text-[var(--pink)]">
                             <Radio className="h-4 w-4" />
                           </span>
@@ -1517,6 +1661,7 @@ export function GitHubModal({
                   {visibleRadioStations.length > 0 ? visibleRadioStations.map((station) => (
                     <div key={station.id} className="flex items-center justify-between gap-3 px-3.5 py-3">
                       <div className="flex min-w-0 items-center gap-2.5">
+                        <input type="checkbox" checked={selectedRadioIds.has(station.id)} onChange={(event) => setSelectedRadioIds((current) => { const next = new Set(current); if (event.target.checked) next.add(station.id); else next.delete(station.id); return next; })} aria-label={`Select ${station.title}`} className="h-3.5 w-3.5 shrink-0 accent-[var(--pink)]" />
                         <Radio className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{station.title}</p>{renderStreamStatus(station.id)}</div>
@@ -1673,6 +1818,12 @@ export function GitHubModal({
               quickPreview={quickPreview}
               onQuickPreview={onQuickPreview}
               tvError={tvError}
+              iptvChannels={iptvChannels}
+              curatedTvChannels={curatedTvChannels}
+              onImportIptv={handleImportIptv}
+              onClearIptv={handleClearIptv}
+              onIptvVpnCheck={updateIptvVpnSuspicion}
+              onToggleCuratedTvChannel={handleToggleCuratedTvChannel}
               handleCustomTvSubmit={handleCustomTvSubmit}
               handleCustomTvPreview={handleCustomTvPreview}
               pinnedVideoIds={pinnedVideoIds}
@@ -1696,6 +1847,7 @@ export function GitHubModal({
               handlePinArchiveMovie={handlePinArchiveMovie}
               handleWatchArchiveMovie={handleWatchArchiveMovie}
               handlePreviewArchiveMovie={handlePreviewArchiveMovie}
+              checkArchiveMovie={checkArchiveMovie}
               musicQuery={musicQuery}
               setMusicQuery={setMusicQuery}
               musicCategory={musicCategory}
