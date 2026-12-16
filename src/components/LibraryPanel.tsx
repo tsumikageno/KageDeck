@@ -241,6 +241,8 @@ export function LibraryPanel({
           <div className="relative flex-1">
             <FolderGit2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
             <input
+              id="library-github-repository"
+              name="library-github-repository"
               type="text"
               value={quickRepoInput}
               onChange={(e) => setQuickRepoInput(e.target.value)}
@@ -323,6 +325,8 @@ export function LibraryPanel({
               <div className="relative min-w-[140px] flex-1">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
                 <input
+                  id="library-track-search"
+                  name="library-track-search"
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -334,6 +338,8 @@ export function LibraryPanel({
 
               {availableSources.length > 1 && (
                 <select
+                  id="library-source-filter"
+                  name="library-source-filter"
                   value={selectedSource}
                   onChange={(e) => setSelectedSource(e.target.value as 'all' | TrackSource)}
                   aria-label="Filter by source"
@@ -350,6 +356,8 @@ export function LibraryPanel({
 
               {folders.length > 1 && (
                 <select
+                  id="library-folder-filter"
+                  name="library-folder-filter"
                   value={selectedFolder}
                   onChange={(e) => setSelectedFolder(e.target.value)}
                   aria-label="Filter by folder or album"
@@ -743,6 +751,7 @@ export function LibraryPanel({
                             Re-link Files
                           </button>
                           <input
+                            id="relink-local-media-files"
                             ref={relinkFileInputRef}
                             type="file"
                             multiple

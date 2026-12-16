@@ -1026,10 +1026,12 @@ export function GitHubModal({
           <div className="space-y-6">
             <form onSubmit={handleSubmitRepo} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="github-repository-url" className="block text-xs font-medium text-[var(--text)]/90">
                   GitHub Repository or Folder URL
                 </label>
                 <input
+                  id="github-repository-url"
+                  name="github-repository-url"
                   type="text"
                   required
                   value={repoInput}
@@ -1041,10 +1043,12 @@ export function GitHubModal({
 
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="block text-xs font-medium text-[var(--text)]/90">
+                  <label htmlFor="github-branch" className="block text-xs font-medium text-[var(--text)]/90">
                     Branch (optional)
                   </label>
                   <input
+                    id="github-branch"
+                    name="github-branch"
                     type="text"
                     value={branch}
                     onChange={(e) => setBranch(e.target.value)}
@@ -1053,10 +1057,12 @@ export function GitHubModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[var(--text)]/90">
+                  <label htmlFor="github-subfolder" className="block text-xs font-medium text-[var(--text)]/90">
                     Subfolder Path (optional)
                   </label>
                   <input
+                    id="github-subfolder"
+                    name="github-subfolder"
                     type="text"
                     value={folder}
                     onChange={(e) => setFolder(e.target.value)}
@@ -1067,11 +1073,13 @@ export function GitHubModal({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="github-personal-access-token" className="block text-xs font-medium text-[var(--text)]/90">
                   Personal Access Token (optional, kept for this tab only)
                 </label>
                 <input
+                  id="github-personal-access-token"
                   type="password"
+                  autoComplete="off"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   placeholder="Required only for private repos or higher API limits"
@@ -1333,6 +1341,7 @@ export function GitHubModal({
               </button>
 
               <input
+                id="github-directory-picker"
                 ref={dirFallbackRef}
                 type="file"
                 multiple
@@ -1380,6 +1389,8 @@ export function GitHubModal({
               <label className="relative block">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--muted)]" />
                 <input
+                  id="radio-station-search"
+                  name="radio-station-search"
                   type="search"
                   value={radioSearch}
                   onChange={(e) => setRadioSearch(e.target.value)}
@@ -1588,10 +1599,12 @@ export function GitHubModal({
 
             <form onSubmit={handleRadioSubmit} className="space-y-3 border-t border-[var(--border)] pt-4">
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="custom-radio-stream-url" className="block text-xs font-medium text-[var(--text)]/90">
                   Custom Stream URL (MP3, AAC, OGG, M3U, PLS, or HLS .m3u8)
                 </label>
                 <input
+                  id="custom-radio-stream-url"
+                  name="custom-radio-stream-url"
                   type="url"
                   required
                   value={radioUrl}
@@ -1601,10 +1614,12 @@ export function GitHubModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="custom-radio-station-name" className="block text-xs font-medium text-[var(--text)]/90">
                   Station Name (optional)
                 </label>
                 <input
+                  id="custom-radio-station-name"
+                  name="custom-radio-station-name"
                   type="text"
                   value={radioTitle}
                   onChange={(e) => setRadioTitle(e.target.value)}
@@ -1709,10 +1724,12 @@ export function GitHubModal({
 
             <form onSubmit={handleCloudSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="public-cloud-media-url" className="block text-xs font-medium text-[var(--text)]/90">
                   Public media URL
                 </label>
                 <input
+                  id="public-cloud-media-url"
+                  name="public-cloud-media-url"
                   type="url"
                   required
                   value={cloudUrl}
@@ -1722,10 +1739,12 @@ export function GitHubModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="public-cloud-media-label" className="block text-xs font-medium text-[var(--text)]/90">
                   Label (optional, for single files)
                 </label>
                 <input
+                  id="public-cloud-media-label"
+                  name="public-cloud-media-label"
                   type="text"
                   value={cloudTitle}
                   onChange={(e) => setCloudTitle(e.target.value)}
@@ -1763,10 +1782,12 @@ export function GitHubModal({
           <div className="space-y-5">
             <form onSubmit={handleDirectSubmit} className="space-y-3">
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="direct-audio-url" className="block text-xs font-medium text-[var(--text)]/90">
                   Direct Raw GitHub Audio Link or MP3/OGG/FLAC URL
                 </label>
                 <input
+                  id="direct-audio-url"
+                  name="direct-audio-url"
                   type="url"
                   required
                   value={directUrl}
@@ -1776,10 +1797,12 @@ export function GitHubModal({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[var(--text)]/90">
+                <label htmlFor="direct-audio-title" className="block text-xs font-medium text-[var(--text)]/90">
                   Track Title (optional)
                 </label>
                 <input
+                  id="direct-audio-title"
+                  name="direct-audio-title"
                   type="text"
                   value={directTitle}
                   onChange={(e) => setDirectTitle(e.target.value)}
@@ -1807,6 +1830,7 @@ export function GitHubModal({
                   MP3, WAV, OGG, FLAC, M4A, MP4, WebM, and animated GIF supported directly in browser
                 </span>
                 <input
+                  id="local-media-files"
                   type="file"
                   multiple
                   accept="audio/*,video/*,image/gif,.gif"
