@@ -2,7 +2,6 @@ import { useMemo, useRef, useState } from 'react';
 import {
   FolderGit2,
   Download,
-  FileUp,
   Pause,
   Play,
   RefreshCw,
@@ -20,8 +19,8 @@ import type {
   QuickPreviewMedia,
   VideoLoopItem,
 } from '../types/media';
-import { isSafeBackupMediaUrl } from '../utils/securityValidation';
 import { canQuickPreviewTrack, canQuickPreviewVisual } from '../utils/quickPreview';
+import { LibraryBackupControls } from './LibraryBackupControls';
 import { getSourceLabel, SourceIcon } from './SourceIcon';
 import { PageHeader } from './PageHeader';
 import { VideoThumbnail } from './VideoThumbnail';
@@ -118,8 +117,6 @@ export function LibraryPanel({
   const [selectedSource, setSelectedSource] = useState<'all' | TrackSource>('all');
   const [quickRepoInput, setQuickRepoInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
-  const [pinImportMessage, setPinImportMessage] = useState('');
-  const pinFileInputRef = useRef<HTMLInputElement>(null);
   const relinkFileInputRef = useRef<HTMLInputElement>(null);
 
   const folders = useMemo(() => {
@@ -179,219 +176,6 @@ export function LibraryPanel({
         : pinnedVideoRefs.has(entry.id) || pinnedVideoRefs.has(entry.url)
     );
   }, [offlineEntries, favoritesOnly, tracks, favoriteIds, pinnedVideos]);
-
-  const handleExportPins = () => {
-    const exportablePins = pinnedVideos.filter((item) =>
-      isSafeBackupMediaUrl(item.url)
-    );
-    const favoriteTracks = tracks.filter((track) => favoriteIds.has(track.id));
-    const exportableFavoriteTracks = favoriteTracks.filter((track) =>
-      isSafeBackupMediaUrl(track.url, { allowHttp: track.source === 'radio' })
-    );
-
-    const exportedPlaceholders: LocalMediaPlaceholder[] = [];
-    for (const track of favoriteTracks) {
-      if (
-        (track.source === 'local' || track.source === 'folder') &&
-        !track.id.startsWith('dir:') &&
-        !track.id.startsWith('dir-audio:')
-      ) {
-        exportedPlaceholders.push({
-          id: track.id,
-          mediaType: 'audio',
-          title: track.title,
-          source: track.source === 'folder' ? 'folder' : 'local',
-          format: track.format,
-          artist: track.artist,
-          album: track.album,
-          path: track.path,
-          sizeBytes: track.sizeBytes,
-        });
-      }
-    }
-    for (const item of pinnedVideos) {
-      if (
-        (item.source === 'local' || item.source === 'folder') &&
-        !item.id.startsWith('dir-vid:')
-      ) {
-        exportedPlaceholders.push({
-          id: item.id,
-          mediaType: 'video',
-          title: item.title,
-          source: item.source === 'folder' ? 'folder' : 'local',
-          format: item.format,
-          kind: item.kind,
-          path: item.path,
-          sizeBytes: item.sizeBytes,
-        });
-      }
-    }
-
-    // Preserve unresolved audio placeholders from an imported backup so a
-    // re-export before re-linking keeps their file metadata. Merge by id and
-    // prefer the live track metadata above when a favorite is already loaded.
-    const exportedPlaceholderIds = new Set(exportedPlaceholders.map((p) => p.id));
-    for (const placeholder of localPlaceholders) {
-      if (placeholder.mediaType !== 'audio') continue;
-      if (exportedPlaceholderIds.has(placeholder.id)) continue;
-      exportedPlaceholders.push(placeholder);
-      exportedPlaceholderIds.add(placeholder.id);
-    }
-
-    const backup = {
-      app: 'KageDeck',
-      type: 'library-backup',
-      version: 2,
-      exportedAt: new Date().toISOString(),
-      favoriteIds: Array.from(favoriteIds),
-      favoriteTracks: exportableFavoriteTracks,
-      pinnedVideos: exportablePins,
-      localPlaceholders: exportedPlaceholders,
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
-    const downloadUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = downloadUrl;
-    link.download = `nook-library-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
-    const skippedTracks = favoriteTracks.length - exportableFavoriteTracks.length;
-    const skippedPins = pinnedVideos.length - exportablePins.length;
-    const localNote =
-      exportedPlaceholders.length > 0
-        ? ` Recorded ${exportedPlaceholders.length} device-local manifest entry(s) for re-linking on another device (raw local bytes are not included).`
-        : skippedTracks + skippedPins > 0
-        ? ` Skipped ${skippedTracks} audio and ${skippedPins} video item(s) with temporary or unsupported local URLs.`
-        : '';
-    setPinImportMessage(
-      `Exported ${exportableFavoriteTracks.length} audio favorite(s) and ${exportablePins.length} pinned video(s).${localNote}`
-    );
-  };
-
-  const handleImportPins = async (file?: File) => {
-    if (!file) return;
-    try {
-      const parsed: unknown = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) ||
-        !('app' in parsed) || parsed.app !== 'KageDeck' || !('type' in parsed) ||
-        !('version' in parsed)) {
-        throw new Error('Choose a valid Nook library backup.');
-      }
-      const backup = parsed as {
-        type: unknown;
-        version: unknown;
-        items?: unknown;
-        pinnedVideos?: unknown;
-        favoriteIds?: unknown;
-        favoriteTracks?: unknown;
-        localPlaceholders?: unknown;
-      };
-      const isLegacy = backup.type === 'pinned-watchlist' && backup.version === 1 && Array.isArray(backup.items);
-      const isCurrent = backup.type === 'library-backup' && backup.version === 2 &&
-        Array.isArray(backup.pinnedVideos) && Array.isArray(backup.favoriteIds) &&
-        Array.isArray(backup.favoriteTracks);
-      if (!isLegacy && !isCurrent) {
-        throw new Error('Unsupported backup format. Choose a Nook library backup (version 2) or an older pins backup (version 1).');
-      }
-      const rawPins = (isLegacy ? backup.items : backup.pinnedVideos) as unknown[];
-      const validItems = rawPins.filter((item): item is VideoLoopItem => {
-        if (!item || typeof item !== 'object') return false;
-        const candidate = item as Partial<VideoLoopItem>;
-        if (
-          typeof candidate.id !== 'string' || !candidate.id.trim() ||
-          typeof candidate.title !== 'string' || !candidate.title.trim() ||
-          typeof candidate.url !== 'string' || !candidate.url.trim() ||
-          typeof candidate.format !== 'string' ||
-          !['video', 'gif', 'backdrop'].includes(candidate.kind || '') ||
-          !['github', 'gdrive', 'folder', 'cloud', 'local', 'url'].includes(candidate.source || '')
-        ) return false;
-        return isSafeBackupMediaUrl(candidate.url);
-      });
-      const validFavoriteIds = isCurrent
-        ? (backup.favoriteIds as unknown[]).filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
-        : [];
-      const validFavoriteTracks: AudioTrack[] = isCurrent
-        ? (backup.favoriteTracks as unknown[]).flatMap((track): AudioTrack[] => {
-            if (!track || typeof track !== 'object') return [];
-            const candidate = track as Partial<AudioTrack>;
-            if (
-              typeof candidate.id !== 'string' || !candidate.id.trim() ||
-              typeof candidate.title !== 'string' || !candidate.title.trim() ||
-              typeof candidate.artist !== 'string' || typeof candidate.album !== 'string' ||
-              typeof candidate.url !== 'string' || !candidate.url.trim() ||
-              typeof candidate.format !== 'string' ||
-              !['github', 'gdrive', 'folder', 'radio', 'cloud', 'local', 'url'].includes(candidate.source || '')
-            ) return [];
-            if (!isSafeBackupMediaUrl(candidate.url, { allowHttp: candidate.source === 'radio' })) {
-              return [];
-            }
-            // Build a validated track, omitting optional metadata of the wrong
-            // type so a later `.toLowerCase()` on a search field never sees a
-            // non-string (e.g. a numeric `path`).
-            return [{
-              id: candidate.id,
-              title: candidate.title,
-              artist: candidate.artist,
-              album: candidate.album,
-              url: candidate.url,
-              source: candidate.source as TrackSource,
-              format: candidate.format,
-              ...(typeof candidate.path === 'string' ? { path: candidate.path } : {}),
-              ...(typeof candidate.cloudProvider === 'string' ? { cloudProvider: candidate.cloudProvider as AudioTrack['cloudProvider'] } : {}),
-              ...(typeof candidate.sizeBytes === 'number' ? { sizeBytes: candidate.sizeBytes } : {}),
-              ...(typeof candidate.repoId === 'string' ? { repoId: candidate.repoId } : {}),
-              ...(typeof candidate.repoSlug === 'string' ? { repoSlug: candidate.repoSlug } : {}),
-              ...(typeof candidate.branch === 'string' ? { branch: candidate.branch } : {}),
-              ...(typeof candidate.isPrivateRepo === 'boolean' ? { isPrivateRepo: candidate.isPrivateRepo } : {}),
-              ...(typeof candidate.driveFileId === 'string' ? { driveFileId: candidate.driveFileId } : {}),
-              ...(typeof candidate.isLiveStream === 'boolean' ? { isLiveStream: candidate.isLiveStream } : {}),
-              ...(typeof candidate.durationSec === 'number' ? { durationSec: candidate.durationSec } : {}),
-            }];
-          })
-        : [];
-      const validPlaceholders = isCurrent && Array.isArray(backup.localPlaceholders)
-        ? backup.localPlaceholders.filter((entry): entry is LocalMediaPlaceholder => {
-            if (!entry || typeof entry !== 'object') return false;
-            const candidate = entry as Partial<LocalMediaPlaceholder>;
-            return (
-              typeof candidate.id === 'string' && candidate.id.trim().length > 0 &&
-              typeof candidate.title === 'string' && candidate.title.trim().length > 0 &&
-              typeof candidate.format === 'string' && candidate.format.trim().length > 0 &&
-              (candidate.mediaType === 'audio' || candidate.mediaType === 'video') &&
-              (candidate.source === 'local' || candidate.source === 'folder')
-            );
-          })
-        : [];
-      if (
-        validItems.length === 0 &&
-        validFavoriteTracks.length === 0 &&
-        validFavoriteIds.length === 0 &&
-        validPlaceholders.length === 0 &&
-        rawPins.length > 0
-      ) {
-        throw new Error('No restorable library items were found in that file.');
-      }
-      onImportLibraryBackup(validItems, validFavoriteTracks, validFavoriteIds, validPlaceholders);
-      const skippedPins = rawPins.length - validItems.length;
-      const rawTracks = isCurrent ? (backup.favoriteTracks as unknown[]).length : 0;
-      const skippedTracks = rawTracks - validFavoriteTracks.length;
-      const placeholderNote =
-        validPlaceholders.length > 0
-          ? ` Found ${validPlaceholders.length} device-local file(s) needing re-link in Saved.`
-          : '';
-      const skippedNote =
-        skippedPins + skippedTracks > 0
-          ? ` Skipped ${skippedTracks} audio and ${skippedPins} video item(s) that were invalid or device-local URLs.`
-          : '';
-      setPinImportMessage(
-        `Restored ${validFavoriteTracks.length} audio favorite(s), ${validItems.length} pinned video(s), and ${validFavoriteIds.length} favorite tag(s).${placeholderNote}${skippedNote}`
-      );
-    } catch (error) {
-      setPinImportMessage(error instanceof Error ? error.message : 'Could not import that JSON file.');
-    } finally {
-      if (pinFileInputRef.current) pinFileInputRef.current.value = '';
-    }
-  };
 
   const handleQuickSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -472,31 +256,12 @@ export function LibraryPanel({
           >
             {isSyncing ? 'Loading' : 'Load'}
           </button>
-          <button
-            type="button"
-            onClick={handleExportPins}
-            disabled={pinnedVideos.length === 0 && favoriteIds.size === 0}
-            title="Export audio favorites and Watch Later pins as a Nook JSON backup"
-            aria-label="Export full Nook library backup"
-            className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
-          >
-            <Download className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => pinFileInputRef.current?.click()}
-            title="Import a Nook library or older pins backup"
-            aria-label="Import Nook library backup"
-            className="shrink-0 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2 text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
-          >
-            <FileUp className="h-4 w-4" />
-          </button>
-          <input
-            ref={pinFileInputRef}
-            type="file"
-            accept=".json,application/json"
-            className="hidden"
-            onChange={(event) => void handleImportPins(event.target.files?.[0])}
+          <LibraryBackupControls
+            tracks={tracks}
+            favoriteIds={favoriteIds}
+            pinnedVideos={pinnedVideos}
+            localPlaceholders={localPlaceholders}
+            onImportLibraryBackup={onImportLibraryBackup}
           />
         </form>
 
@@ -510,11 +275,6 @@ export function LibraryPanel({
           </p>
         )}
 
-        {pinImportMessage && (
-          <p role="status" className="mt-2 rounded-md border border-[var(--border)] bg-[var(--bg)]/70 px-2.5 py-1.5 nook-type-label text-[var(--muted)]">
-            {pinImportMessage}
-          </p>
-        )}
       </div>
 
       {/* Filter Tabs & Search */}
