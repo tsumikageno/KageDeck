@@ -24,10 +24,46 @@ export interface PresetTvChannel {
   category: TvCategory;
   url: string;
   format: string;
+  logo?: string;
   requiresVpn?: boolean;
   vpnSuspected?: boolean;
   platform?: 'youtube';
   youtubeChannelId?: string;
+}
+
+export function parseNookIptvCatalog(value: unknown): PresetTvChannel[] {
+  if (!Array.isArray(value)) {
+    throw new Error('The English IPTV catalog must be a JSON array.');
+  }
+
+  return value.map((entry, index) => {
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      !('name' in entry) ||
+      typeof entry.name !== 'string' ||
+      !entry.name.trim() ||
+      !('logo' in entry) ||
+      typeof entry.logo !== 'string' ||
+      !('url' in entry) ||
+      typeof entry.url !== 'string'
+    ) {
+      throw new Error(`English IPTV catalog entry ${index + 1} is invalid.`);
+    }
+
+    const url = validateHttpUrl(entry.url, { allowHttp: true }).toString();
+    const logo = entry.logo ? validateHttpUrl(entry.logo).toString() : undefined;
+
+    return {
+      id: `iptv:${url}`,
+      title: entry.name.trim(),
+      genre: 'English IPTV',
+      category: 'iptv',
+      url,
+      format: url.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'MP4 STREAM',
+      ...(logo ? { logo } : {}),
+    };
+  });
 }
 
 export type ArchiveCategory = 'all' | 'anime' | 'docs' | 'scifi' | 'cartoons' | 'comedy' | 'noir';

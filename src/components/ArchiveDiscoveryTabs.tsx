@@ -43,6 +43,8 @@ interface ArchiveDiscoveryTabsProps {
   onQuickPreview: (media: QuickPreviewMedia) => void;
   tvError: string | null;
   iptvChannels: PresetTvChannel[];
+  englishIptvChannels: PresetTvChannel[];
+  iptvCatalogError: string | null;
   curatedTvChannels: PresetTvChannel[];
   onImportIptv: (file: File) => Promise<void>;
   onClearIptv: () => void;
@@ -110,6 +112,8 @@ export default function ArchiveDiscoveryTabs({
   onQuickPreview,
   tvError,
   iptvChannels,
+  englishIptvChannels,
+  iptvCatalogError,
   curatedTvChannels,
   onImportIptv,
   onClearIptv,
@@ -162,8 +166,13 @@ export default function ArchiveDiscoveryTabs({
   const [tvCheckTotal, setTvCheckTotal] = useState(0);
   const [archiveCheckProgress, setArchiveCheckProgress] = useState<number | null>(null);
   const [archiveCheckTotal, setArchiveCheckTotal] = useState(0);
+  const allIptvChannels = Array.from(
+    new Map(
+      [...englishIptvChannels, ...iptvChannels].map((channel) => [channel.url, channel])
+    ).values()
+  );
   const channelSource = tvCategoryFilter === 'iptv'
-    ? iptvChannels
+    ? allIptvChannels
     : tvCategoryFilter === 'curated'
       ? curatedTvChannels
       : tvCategoryFilter === 'all'
@@ -185,7 +194,7 @@ export default function ArchiveDiscoveryTabs({
     if (tvStatusFilter === 'vpn') return channel.requiresVpn === true || channel.vpnSuspected === true;
     return true;
   });
-  const visibleTvChannels = filteredTvChannels.slice(0, 200);
+  const visibleTvChannels = filteredTvChannels;
   const pinnedArchiveMovies: ArchiveMovieItem[] = pinnedVideos
     .filter((item) => item.id.startsWith('archive:'))
     .map((item) => ({
@@ -296,7 +305,7 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'news', label: 'News' },
                         { id: 'sports', label: 'Sports' },
                         { id: 'chill', label: 'Music & Chill' },
-                        ...(iptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `My IPTV (${iptvChannels.length})` }] : []),
+                        ...(allIptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `IPTV (${allIptvChannels.length})` }] : []),
                         ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
                     ).map((opt) => (
@@ -363,25 +372,26 @@ export default function ArchiveDiscoveryTabs({
                       }}
                     />
                   </label>
-                  {iptvChannels.length > 0 && (
+                  {allIptvChannels.length > 0 && (
                     <>
-                      <label className="sr-only" htmlFor="iptv-channel-search">Search imported channels</label>
+                      <label className="sr-only" htmlFor="tv-channel-search">Search channels</label>
                       <input
-                        id="iptv-channel-search"
+                        id="tv-channel-search"
                         type="search"
                         value={tvSearch}
                         onChange={(event) => setTvSearch(event.target.value)}
-                        placeholder="Search your channels..."
+                        placeholder="Search channels..."
                         className="min-w-48 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 nook-type-caption text-[var(--text)] placeholder:text-[var(--muted)]"
                       />
+                    </>
+                  )}
+                  {iptvChannels.length > 0 && (
+                    <>
                       <button type="button" onClick={onClearIptv} className="rounded-md px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear imported channels</button>
                     </>
                   )}
-                  <span className="nook-type-caption text-[var(--muted)]">Saved in this browser. Imports merge by stream URL. Check a channel to flag possible VPN or access issues.</span>
+                  <span className="nook-type-caption text-[var(--muted)]">The English catalog refreshes weekly. Playlist imports are saved in this browser.</span>
                 </div>
-                {filteredTvChannels.length > visibleTvChannels.length && (
-                  <p className="nook-type-caption text-[var(--muted)]">Showing first {visibleTvChannels.length} of {filteredTvChannels.length} channels. Search to narrow the list.</p>
-                )}
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => setSelectedTvIds(new Set(visibleTvChannels.map((channel) => channel.id)))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Select visible ({visibleTvChannels.length})</button>
                   <button type="button" onClick={() => setSelectedTvIds(new Set())} disabled={selectedTvIds.size === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unselect all</button>
@@ -396,8 +406,8 @@ export default function ArchiveDiscoveryTabs({
                 <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
                   {visibleTvChannels.length === 0 ? (
                     <p className="px-3.5 py-5 text-center nook-type-label text-[var(--muted)]">
-                      {tvCategoryFilter === 'iptv' && iptvChannels.length === 0
-                        ? 'Import an M3U playlist to see your channels here.'
+                      {tvCategoryFilter === 'iptv' && allIptvChannels.length === 0
+                        ? 'No English IPTV channels are available. Import an M3U playlist to add channels here.'
                         : pinnedTvOnly
                         ? 'No pinned channels match this category. Pin a channel with the bookmark button.'
                         : 'No channels match this category.'}
@@ -413,7 +423,17 @@ export default function ArchiveDiscoveryTabs({
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
                         <input type="checkbox" checked={selectedTvIds.has(ch.id)} onChange={(event) => setSelectedTvIds((current) => { const next = new Set(current); if (event.target.checked) next.add(ch.id); else next.delete(ch.id); return next; })} aria-label={`Select ${ch.title}`} className="h-3.5 w-3.5 shrink-0 accent-[var(--pink)]" />
-                        <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
+                        {ch.logo ? (
+                          <img
+                            src={ch.logo}
+                            alt=""
+                            loading="lazy"
+                            referrerPolicy="no-referrer"
+                            className="h-7 w-7 shrink-0 rounded object-contain"
+                          />
+                        ) : (
+                          <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
+                        )}
                         <div className="min-w-0">
                           <div className="flex min-w-0 items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{ch.requiresVpn && <span title="May require a VPN in your region" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"><ShieldAlert aria-hidden="true" className="h-3 w-3" />VPN</span>}{ch.vpnSuspected && <span title="Playback failed here. The channel may be geo-blocked, offline, or blocked by the browser." className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"><ShieldAlert aria-hidden="true" className="h-3 w-3" />VPN?</span>}{renderStreamStatus(ch.id)}</div>
                           <p className="truncate nook-type-label text-[var(--muted)]">{ch.genre} · {ch.format}</p>
@@ -563,7 +583,9 @@ export default function ArchiveDiscoveryTabs({
                       className="mt-1.5 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 py-2 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
                     />
                   </div>
-                  {tvError && <p className="text-xs text-red-400">{tvError}</p>}
+                  {(tvError || iptvCatalogError) && (
+                    <p className="text-xs text-red-400">{tvError || iptvCatalogError}</p>
+                  )}
                   <div className="flex justify-end gap-2">
                     <button
                       type="button"
