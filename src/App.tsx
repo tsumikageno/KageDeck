@@ -2,10 +2,6 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { LegalPage } from './components/LegalPage';
 import type { User } from 'firebase/auth';
 import type { SourceModalTab } from './components/GitHubModal';
-import { LibraryPanel } from './components/LibraryPanel';
-import { QuickPreviewDock } from './components/QuickPreviewDock';
-import { SettingsPage } from './components/SettingsPage';
-import { ShortcutsModal } from './components/ShortcutsModal';
 import { StagePanel, STAGE_VIEW_STORAGE_KEY } from './components/StagePanel';
 import { TopBar, type NavTarget } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
@@ -80,6 +76,18 @@ import {
 
 const GitHubModal = lazy(() =>
   import('./components/GitHubModal').then((module) => ({ default: module.GitHubModal }))
+);
+const LibraryPanel = lazy(() =>
+  import('./components/LibraryPanel').then((module) => ({ default: module.LibraryPanel }))
+);
+const QuickPreviewDock = lazy(() =>
+  import('./components/QuickPreviewDock').then((module) => ({ default: module.QuickPreviewDock }))
+);
+const SettingsPage = lazy(() =>
+  import('./components/SettingsPage').then((module) => ({ default: module.SettingsPage }))
+);
+const ShortcutsModal = lazy(() =>
+  import('./components/ShortcutsModal').then((module) => ({ default: module.ShortcutsModal }))
 );
 
 const STORAGE_KEYS = {
@@ -373,6 +381,9 @@ function PlayerApp() {
   const [activeTarget, setActiveTarget] = useState<NavTarget>(() =>
     getNavigationTarget(window.location.pathname)
   );
+  const [hasLoadedLibraryPanel, setHasLoadedLibraryPanel] = useState(
+    () => getNavigationTarget(window.location.pathname) === 'library'
+  );
 
   useEffect(() => {
     if (isConnectOpen || activeDestination) setHasLoadedGitHubModal(true);
@@ -384,6 +395,7 @@ function PlayerApp() {
     const handlePopState = () => {
       const target = getNavigationTarget(window.location.pathname);
       setActiveTarget(target);
+      if (target === 'library') setHasLoadedLibraryPanel(true);
       setActiveDestination(getPageDestination(target));
       setIsConnectOpen(false);
       setSyncError(null);
@@ -2114,6 +2126,7 @@ function PlayerApp() {
 
     setActiveDestination(getPageDestination(target));
     setActiveTarget(target);
+    if (target === 'library') setHasLoadedLibraryPanel(true);
     setIsConnectOpen(false);
     setSyncError(null);
     window.scrollTo({ top: 0, behavior: getScrollBehavior() });
@@ -2210,69 +2223,81 @@ function PlayerApp() {
             />
           </div>
 
-          <div className={activeTarget === 'library' ? 'w-full' : 'hidden'}>
-            <LibraryPanel
-              tracks={allTracks}
-              currentTrackId={currentTrack?.id || null}
-              isPlaying={isPlaying}
-              quickPreview={quickPreview}
-              onQuickPreview={handleQuickPreview}
-              favoriteIds={favoriteIds}
-              pinnedVideos={pinnedVideos}
-              liveVisualIds={liveVisualIds}
-              localPlaceholders={localPlaceholders}
-              onDismissLocalPlaceholder={(id) =>
-                setLocalPlaceholders((prev) => prev.filter((item) => item.id !== id))
-              }
-              onRelinkLocalFiles={(files) => void handleUploadLocalFiles(files)}
-              onOpenLocalFolderTab={() => {
-                setConnectInitialTab('folder');
-                setSyncError(null);
-                setIsConnectOpen(true);
-              }}
-              onTogglePinnedVideo={handleTogglePinnedVideo}
-              onWatchPinnedVideo={(item) => {
-                handleWatchPinnedVideo(item);
-                handleNavigate('stage');
-              }}
-              onImportLibraryBackup={handleImportLibraryBackup}
-              onSelectTrack={(track) => {
-                if (track.id === currentTrack?.id) {
-                  void handleTogglePlay();
-                } else {
-                  void playSpecificTrack(track);
+          {hasLoadedLibraryPanel && (
+            <div className={activeTarget === 'library' ? 'w-full' : 'hidden'}>
+              <Suspense
+                fallback={
+                  activeTarget === 'library' ? (
+                    <div role="status" className="py-6 text-center text-sm text-[var(--muted)]">
+                      Loading library…
+                    </div>
+                  ) : null
                 }
-              }}
-              onToggleFavorite={handleToggleFavorite}
-              onRemoveTrack={handleRemoveTrack}
-              savedRepos={savedRepos}
-              onQuickConnectRepo={(input) =>
-                handleConnectRepo({
-                  repoInput: input,
-                  branch: '',
-                  folder: '',
-                  token: githubToken,
-                })
-              }
-              onRefreshAllRepos={handleRefreshAllRepos}
-              onOpenConnectModal={() => {
-                setConnectInitialTab('github');
-                setSyncError(null);
-                setIsConnectOpen(true);
-              }}
-              onDropFiles={(files) => void handleUploadLocalFiles(files)}
-              isSyncing={isSyncing}
-              syncError={syncError}
-              libraryRef={libraryRef}
-              offlineEntries={offlineMedia.entries}
-              offlineBusyIds={offlineMedia.busyIds}
-              offlineProgressById={offlineMedia.progressById}
-              offlineStorageBytes={offlineMedia.storageBytes}
-              offlineError={offlineMedia.error}
-              onDownloadOffline={(item) => void offlineMedia.download(item)}
-              onRemoveOffline={(item) => void offlineMedia.remove(item)}
-            />
-          </div>
+              >
+                <LibraryPanel
+                  tracks={allTracks}
+                  currentTrackId={currentTrack?.id || null}
+                  isPlaying={isPlaying}
+                  quickPreview={quickPreview}
+                  onQuickPreview={handleQuickPreview}
+                  favoriteIds={favoriteIds}
+                  pinnedVideos={pinnedVideos}
+                  liveVisualIds={liveVisualIds}
+                  localPlaceholders={localPlaceholders}
+                  onDismissLocalPlaceholder={(id) =>
+                    setLocalPlaceholders((prev) => prev.filter((item) => item.id !== id))
+                  }
+                  onRelinkLocalFiles={(files) => void handleUploadLocalFiles(files)}
+                  onOpenLocalFolderTab={() => {
+                    setConnectInitialTab('folder');
+                    setSyncError(null);
+                    setIsConnectOpen(true);
+                  }}
+                  onTogglePinnedVideo={handleTogglePinnedVideo}
+                  onWatchPinnedVideo={(item) => {
+                    handleWatchPinnedVideo(item);
+                    handleNavigate('stage');
+                  }}
+                  onImportLibraryBackup={handleImportLibraryBackup}
+                  onSelectTrack={(track) => {
+                    if (track.id === currentTrack?.id) {
+                      void handleTogglePlay();
+                    } else {
+                      void playSpecificTrack(track);
+                    }
+                  }}
+                  onToggleFavorite={handleToggleFavorite}
+                  onRemoveTrack={handleRemoveTrack}
+                  savedRepos={savedRepos}
+                  onQuickConnectRepo={(input) =>
+                    handleConnectRepo({
+                      repoInput: input,
+                      branch: '',
+                      folder: '',
+                      token: githubToken,
+                    })
+                  }
+                  onRefreshAllRepos={handleRefreshAllRepos}
+                  onOpenConnectModal={() => {
+                    setConnectInitialTab('github');
+                    setSyncError(null);
+                    setIsConnectOpen(true);
+                  }}
+                  onDropFiles={(files) => void handleUploadLocalFiles(files)}
+                  isSyncing={isSyncing}
+                  syncError={syncError}
+                  libraryRef={libraryRef}
+                  offlineEntries={offlineMedia.entries}
+                  offlineBusyIds={offlineMedia.busyIds}
+                  offlineProgressById={offlineMedia.progressById}
+                  offlineStorageBytes={offlineMedia.storageBytes}
+                  offlineError={offlineMedia.error}
+                  onDownloadOffline={(item) => void offlineMedia.download(item)}
+                  onRemoveOffline={(item) => void offlineMedia.remove(item)}
+                />
+              </Suspense>
+            </div>
+          )}
 
           <div className={activeTarget === 'stage' ? 'w-full lg:col-span-12' : 'hidden'}>
             <VisualLoopsPanel
@@ -2310,16 +2335,24 @@ function PlayerApp() {
           </div>
         </div>
         {activeTarget === 'settings' && (
-          <SettingsPage
-            onOpenShortcuts={() => setIsShortcutsOpen(true)}
-            tracks={allTracks}
-            favoriteIds={favoriteIds}
-            pinnedVideos={pinnedVideos}
-            localPlaceholders={localPlaceholders}
-            onImportLibraryBackup={handleImportLibraryBackup}
-            onResetPreferences={handleResetPreferences}
-            onDeleteLocalData={handleDeleteLocalData}
-          />
+          <Suspense
+            fallback={
+              <div role="status" className="mx-auto w-full max-w-[1440px] px-3 pt-6 sm:px-6 sm:pt-8">
+                Loading settings…
+              </div>
+            }
+          >
+            <SettingsPage
+              onOpenShortcuts={() => setIsShortcutsOpen(true)}
+              tracks={allTracks}
+              favoriteIds={favoriteIds}
+              pinnedVideos={pinnedVideos}
+              localPlaceholders={localPlaceholders}
+              onImportLibraryBackup={handleImportLibraryBackup}
+              onResetPreferences={handleResetPreferences}
+              onDeleteLocalData={handleDeleteLocalData}
+            />
+          </Suspense>
         )}
       {(hasLoadedGitHubModal || isConnectOpen || activeDestination) && (
         <div className={activeDestination || isConnectOpen ? 'w-full' : 'hidden'}>
@@ -2407,14 +2440,16 @@ function PlayerApp() {
       </main>
 
       {quickPreview && (
-        <QuickPreviewDock
-          key={quickPreview.kind === 'audio' ? `audio:${quickPreview.track.id}` : `visual:${quickPreview.item.id}`}
-          media={quickPreview}
-          volume={volume}
-          muted={muted}
-          onDismiss={() => closeQuickPreview()}
-          onPlayInStage={handlePlayPreviewInStage}
-        />
+        <Suspense fallback={null}>
+          <QuickPreviewDock
+            key={quickPreview.kind === 'audio' ? `audio:${quickPreview.track.id}` : `visual:${quickPreview.item.id}`}
+            media={quickPreview}
+            volume={volume}
+            muted={muted}
+            onDismiss={() => closeQuickPreview()}
+            onPlayInStage={handlePlayPreviewInStage}
+          />
+        </Suspense>
       )}
 
       <TransportBar
@@ -2450,10 +2485,11 @@ function PlayerApp() {
 
 
 
-      <ShortcutsModal
-        isOpen={isShortcutsOpen}
-        onClose={() => setIsShortcutsOpen(false)}
-      />
+      {isShortcutsOpen && (
+        <Suspense fallback={null}>
+          <ShortcutsModal isOpen onClose={() => setIsShortcutsOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }
