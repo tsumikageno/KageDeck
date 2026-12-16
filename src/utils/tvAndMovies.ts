@@ -1,4 +1,5 @@
 import type { AudioTrack } from '../types/media';
+import { BACKUP_TV_CHANNELS } from './backupTvChannels';
 import { formatTrackTitle } from './githubLoader';
 import { validateHttpUrl } from './securityValidation';
 
@@ -11,6 +12,13 @@ export type TvCategory =
   | 'news'
   | 'sports'
   | 'chill'
+  | 'kids'
+  | 'music'
+  | 'lifestyle'
+  | 'faith'
+  | 'shopping'
+  | 'community'
+  | 'general'
   | 'iptv'
   | 'curated';
 
@@ -83,6 +91,7 @@ export interface ArchiveMovieItem {
 }
 
 export const PRESET_TV_CHANNELS: PresetTvChannel[] = [
+  ...BACKUP_TV_CHANNELS,
   // Official 24/7 Anime & Animation FAST Channels
   {
     id: 'tv:anime-retrocrush',

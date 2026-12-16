@@ -319,6 +319,13 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'news', label: 'News' },
                         { id: 'sports', label: 'Sports' },
                         { id: 'chill', label: 'Music & Chill' },
+                        { id: 'music', label: 'Music' },
+                        { id: 'kids', label: 'Kids' },
+                        { id: 'lifestyle', label: 'Lifestyle' },
+                        { id: 'faith', label: 'Faith' },
+                        { id: 'shopping', label: 'Shopping' },
+                        { id: 'community', label: 'Community' },
+                        { id: 'general', label: 'General' },
                         ...(allIptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `IPTV (${allIptvChannels.length})` }] : []),
                         ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
