@@ -1,0 +1,31 @@
+name: Update English IPTV catalog
+
+on:
+  schedule:
+    - cron: '0 4 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Build English IPTV catalog
+        run: node scripts/build-iptv.mjs
+
+      - name: Commit catalog if changed
+        run: |
+          git config user.name "nook-bot"
+          git config user.email "nook-bot@users.noreply.github.com"
+          git add public/nook-english.json
+          if git diff --cached --quiet; then
+            echo "English IPTV catalog is already up to date."
+          else
+            git commit -m "chore: update english iptv catalog"
+            git push
+          fi

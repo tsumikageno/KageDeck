@@ -47,6 +47,7 @@ import {
   type PresetTvChannel,
   CURATED_TV_CHANNELS_STORAGE_KEY,
   IPTV_CHANNELS_STORAGE_KEY,
+  parseNookIptvCatalog,
   parseIptvM3u,
   resolveArchiveMovieMp4,
   resolveArchiveMusicAlbum,
@@ -300,6 +301,8 @@ export function GitHubModal({
       return [];
     }
   });
+  const [englishIptvChannels, setEnglishIptvChannels] = useState<PresetTvChannel[]>([]);
+  const [iptvCatalogError, setIptvCatalogError] = useState<string | null>(null);
   const [curatedTvChannels, setCuratedTvChannels] = useState<PresetTvChannel[]>(() => {
     try {
       const saved = localStorage.getItem(CURATED_TV_CHANNELS_STORAGE_KEY);
@@ -308,6 +311,28 @@ export function GitHubModal({
       return [];
     }
   });
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/nook-english.json', { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        return parseNookIptvCatalog(await response.json());
+      })
+      .then(setEnglishIptvChannels)
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        setIptvCatalogError(
+          `Could not load the English IPTV catalog: ${
+            error instanceof Error ? error.message : 'Unexpected response.'
+          }`
+        );
+      });
+
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     try {
@@ -1819,6 +1844,8 @@ export function GitHubModal({
               onQuickPreview={onQuickPreview}
               tvError={tvError}
               iptvChannels={iptvChannels}
+              englishIptvChannels={englishIptvChannels}
+              iptvCatalogError={iptvCatalogError}
               curatedTvChannels={curatedTvChannels}
               onImportIptv={handleImportIptv}
               onClearIptv={handleClearIptv}

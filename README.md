@@ -46,6 +46,14 @@ npm run build
 - **In the app**: Open **Integrations** (top bar) or **All Sources** (Library) to connect cloud sources or browse live streams and archives.
 - **Local repo folders**: Drop files into `media/audio/` (`.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.opus`, `.weba`) or `media/video/` (`.mp4`, `.webm`, `.mov`, `.m4v`, `.gif`) for automatic discovery.
 
+## English IPTV Catalog
+
+The Live TV IPTV filter includes a generated English-language catalog from the
+[iptv-org API](https://iptv-org.github.io/api/). GitHub Actions refreshes
+[`public/nook-english.json`](public/nook-english.json) every Sunday at 04:00 UTC
+and can also be started manually from the Actions tab. The generator keeps one
+stream for each channel with an English feed and includes an available logo.
+
 ## Keyboard Shortcuts
 
 | Key | Action |

@@ -5,6 +5,7 @@ import {
   extractArchiveMp3Tracks,
   parseArchiveDurationSec,
   parseIptvM3u,
+  parseNookIptvCatalog,
   validateCustomVideoStreamUrl,
 } from '../src/utils/tvAndMovies';
 import { getYouTubeVideoId, isValidYouTubeChannelId } from '../src/utils/youtube';
@@ -91,6 +92,31 @@ https://user:pass@cdn.example.com/live.m3u8
   assert.equal(channels[1]?.url, 'http://insecure.example.com/live.m3u8');
   assert.equal(channels[1]?.format, 'HLS LIVE');
   assert.ok(channels.every((channel) => channel.id.startsWith('iptv:')));
+});
+
+test('parseNookIptvCatalog maps generated entries and rejects unsafe stream or logo URLs', () => {
+  const [channel] = parseNookIptvCatalog([
+    {
+      name: 'Example News',
+      logo: 'https://images.example.com/news.png',
+      url: 'https://streams.example.com/news.m3u8',
+    },
+  ]);
+  assert.equal(channel?.title, 'Example News');
+  assert.equal(channel?.logo, 'https://images.example.com/news.png');
+  assert.equal(channel?.category, 'iptv');
+  assert.equal(channel?.format, 'HLS LIVE');
+
+  assert.throws(() =>
+    parseNookIptvCatalog([
+      { name: 'Local stream', logo: '', url: 'http://localhost/live.m3u8' },
+    ])
+  );
+  assert.throws(() =>
+    parseNookIptvCatalog([
+      { name: 'Unsafe logo', logo: 'http://images.example.com/logo.png', url: 'https://streams.example.com/live.m3u8' },
+    ])
+  );
 });
 
 test('convertSrtToVtt converts SRT timestamps to WebVTT and preserves valid VTT', () => {
