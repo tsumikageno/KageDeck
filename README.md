@@ -52,7 +52,9 @@ The Live TV IPTV filter includes a generated English-language catalog from the
 [iptv-org API](https://iptv-org.github.io/api/). GitHub Actions refreshes
 [`public/nook-english.json`](public/nook-english.json) every Sunday at 04:00 UTC
 and can also be started manually from the Actions tab. The generator keeps one
-stream for each channel with an English feed and includes an available logo.
+stream for each channel with an English feed, includes an available logo and
+country, and lets you filter the catalog by country. Country coverage follows
+the available English feeds rather than a fixed list of English-speaking countries.
 
 ## Keyboard Shortcuts
 

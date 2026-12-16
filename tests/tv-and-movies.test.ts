@@ -99,22 +99,29 @@ test('parseNookIptvCatalog maps generated entries and rejects unsafe stream or l
     {
       name: 'Example News',
       logo: 'https://images.example.com/news.png',
+      country: 'United States',
       url: 'https://streams.example.com/news.m3u8',
     },
   ]);
   assert.equal(channel?.title, 'Example News');
   assert.equal(channel?.logo, 'https://images.example.com/news.png');
+  assert.equal(channel?.country, 'United States');
   assert.equal(channel?.category, 'iptv');
   assert.equal(channel?.format, 'HLS LIVE');
 
   assert.throws(() =>
     parseNookIptvCatalog([
-      { name: 'Local stream', logo: '', url: 'http://localhost/live.m3u8' },
+      { name: 'Local stream', logo: '', country: 'US', url: 'http://localhost/live.m3u8' },
     ])
   );
   assert.throws(() =>
     parseNookIptvCatalog([
-      { name: 'Unsafe logo', logo: 'http://images.example.com/logo.png', url: 'https://streams.example.com/live.m3u8' },
+      {
+        name: 'Unsafe logo',
+        logo: 'http://images.example.com/logo.png',
+        country: 'US',
+        url: 'https://streams.example.com/live.m3u8',
+      },
     ])
   );
 });

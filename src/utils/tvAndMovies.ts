@@ -25,6 +25,7 @@ export interface PresetTvChannel {
   url: string;
   format: string;
   logo?: string;
+  country?: string;
   requiresVpn?: boolean;
   vpnSuspected?: boolean;
   platform?: 'youtube';
@@ -45,6 +46,9 @@ export function parseNookIptvCatalog(value: unknown): PresetTvChannel[] {
       !entry.name.trim() ||
       !('logo' in entry) ||
       typeof entry.logo !== 'string' ||
+      !('country' in entry) ||
+      typeof entry.country !== 'string' ||
+      !entry.country.trim() ||
       !('url' in entry) ||
       typeof entry.url !== 'string'
     ) {
@@ -61,6 +65,7 @@ export function parseNookIptvCatalog(value: unknown): PresetTvChannel[] {
       category: 'iptv',
       url,
       format: url.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'MP4 STREAM',
+      country: entry.country.trim(),
       ...(logo ? { logo } : {}),
     };
   });

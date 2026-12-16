@@ -5,10 +5,11 @@ import { buildNookEnglishCatalog } from '../scripts/build-iptv.mjs';
 test('buildNookEnglishCatalog emits one stream per channel from a matching English feed', () => {
   const catalog = buildNookEnglishCatalog({
     channels: [
-      { id: 'alpha.us', name: 'Alpha TV' },
+      { id: 'alpha.us', name: 'Alpha TV', country: 'US' },
       { id: 'beta.us', name: 'Beta TV' },
       { id: 'no-stream.us', name: 'No Stream TV' },
     ],
+    countries: [{ code: 'US', name: 'United States' }],
     feeds: [
       { channel: 'alpha.us', id: 'Main', is_main: true, languages: ['eng'] },
       { channel: 'alpha.us', id: 'Secondary', is_main: false, languages: ['eng'] },
@@ -50,6 +51,7 @@ test('buildNookEnglishCatalog emits one stream per channel from a matching Engli
     {
       name: 'Alpha TV',
       logo: 'https://img.example/alpha.png',
+      country: 'United States',
       url: 'https://streams.example/alpha-secondary.m3u8',
     },
   ]);
@@ -57,7 +59,8 @@ test('buildNookEnglishCatalog emits one stream per channel from a matching Engli
 
 test('buildNookEnglishCatalog rejects unsafe stream and logo URLs', () => {
   const catalog = buildNookEnglishCatalog({
-    channels: [{ id: 'unsafe.us', name: 'Unsafe TV' }],
+    channels: [{ id: 'unsafe.us', name: 'Unsafe TV', country: 'US' }],
+    countries: [{ code: 'US', name: 'United States' }],
     feeds: [{ channel: 'unsafe.us', id: 'Main', languages: ['eng'] }],
     logos: [
       { channel: 'unsafe.us', feed: null, in_use: true, url: 'http://img.example/logo.png' },
@@ -69,4 +72,28 @@ test('buildNookEnglishCatalog rejects unsafe stream and logo URLs', () => {
   });
 
   assert.deepEqual(catalog, []);
+});
+
+test('buildNookEnglishCatalog includes English-speaking countries and excludes other countries', () => {
+  const catalog = buildNookEnglishCatalog({
+    channels: [
+      { id: 'alpha.us', name: 'Alpha TV', country: 'US' },
+      { id: 'bravo.br', name: 'Bravo TV', country: 'BR' },
+    ],
+    countries: [
+      { code: 'US', name: 'United States' },
+      { code: 'BR', name: 'Brazil' },
+    ],
+    feeds: [
+      { channel: 'alpha.us', id: 'Main', languages: ['eng'] },
+      { channel: 'bravo.br', id: 'Main', languages: ['eng'] },
+    ],
+    logos: [],
+    streams: [
+      { channel: 'alpha.us', feed: 'Main', url: 'https://streams.example/alpha.m3u8' },
+      { channel: 'bravo.br', feed: 'Main', url: 'https://streams.example/bravo.m3u8' },
+    ],
+  });
+
+  assert.deepEqual(catalog.map((channel) => channel.name), ['Alpha TV']);
 });
