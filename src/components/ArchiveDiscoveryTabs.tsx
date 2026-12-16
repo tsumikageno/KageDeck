@@ -157,6 +157,7 @@ export default function ArchiveDiscoveryTabs({
 }: ArchiveDiscoveryTabsProps) {
   const [pinnedTvOnly, setPinnedTvOnly] = useState(false);
   const [tvSearch, setTvSearch] = useState('');
+  const [iptvCountryFilter, setIptvCountryFilter] = useState('all');
   const [tvStatusFilter, setTvStatusFilter] = useState<'all' | 'online' | 'unavailable' | 'vpn'>('all');
   const [pinnedArchiveOnly, setPinnedArchiveOnly] = useState(false);
   const [archiveStatusFilter, setArchiveStatusFilter] = useState<'all' | 'online' | 'unavailable'>('all');
@@ -171,6 +172,13 @@ export default function ArchiveDiscoveryTabs({
       [...englishIptvChannels, ...iptvChannels].map((channel) => [channel.url, channel])
     ).values()
   );
+  const iptvCountryCounts = new Map<string, number>();
+  for (const channel of allIptvChannels) {
+    if (channel.country) {
+      iptvCountryCounts.set(channel.country, (iptvCountryCounts.get(channel.country) ?? 0) + 1);
+    }
+  }
+  const iptvCountries = Array.from(iptvCountryCounts.keys()).sort((a, b) => a.localeCompare(b));
   const channelSource = tvCategoryFilter === 'iptv'
     ? allIptvChannels
     : tvCategoryFilter === 'curated'
@@ -179,12 +187,15 @@ export default function ArchiveDiscoveryTabs({
         ? [...PRESET_TV_CHANNELS, ...curatedTvChannels]
         : PRESET_TV_CHANNELS;
   const pinnedTvCount = channelSource.filter(
-    (channel) => pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url)
+    (channel) =>
+      (tvCategoryFilter !== 'iptv' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   ).length;
   const baseTvChannels = channelSource.filter(
     (channel) =>
       (tvCategoryFilter === 'all' || channel.category === tvCategoryFilter) &&
-      (!tvSearch || `${channel.title} ${channel.genre}`.toLowerCase().includes(tvSearch.toLowerCase())) &&
+      (tvCategoryFilter !== 'iptv' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (!tvSearch || `${channel.title} ${channel.genre} ${channel.country ?? ''}`.toLowerCase().includes(tvSearch.toLowerCase())) &&
       (!pinnedTvOnly || pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   );
   const filteredTvChannels = baseTvChannels.filter((channel) => {
@@ -354,7 +365,7 @@ export default function ArchiveDiscoveryTabs({
                       {filter.label} ({filter.count})
                     </button>
                   ))}
-                  <button type="button" onClick={() => { setTvSearch(''); setTvCategoryFilter('all'); setPinnedTvOnly(false); setTvStatusFilter('all'); }} className="rounded-md px-2 py-1 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear filters</button>
+                  <button type="button" onClick={() => { setTvSearch(''); setIptvCountryFilter('all'); setTvCategoryFilter('all'); setPinnedTvOnly(false); setTvStatusFilter('all'); }} className="rounded-md px-2 py-1 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear filters</button>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
@@ -383,6 +394,24 @@ export default function ArchiveDiscoveryTabs({
                         placeholder="Search channels..."
                         className="min-w-48 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 nook-type-caption text-[var(--text)] placeholder:text-[var(--muted)]"
                       />
+                    </>
+                  )}
+                  {tvCategoryFilter === 'iptv' && iptvCountries.length > 0 && (
+                    <>
+                      <label className="sr-only" htmlFor="iptv-country-filter">Filter IPTV channels by country</label>
+                      <select
+                        id="iptv-country-filter"
+                        value={iptvCountryFilter}
+                        onChange={(event) => setIptvCountryFilter(event.target.value)}
+                        className="rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 nook-type-caption text-[var(--text)]"
+                      >
+                        <option value="all">All countries ({allIptvChannels.length})</option>
+                        {iptvCountries.map((country) => (
+                          <option key={country} value={country}>
+                            {country} ({iptvCountryCounts.get(country)})
+                          </option>
+                        ))}
+                      </select>
                     </>
                   )}
                   {iptvChannels.length > 0 && (
@@ -436,7 +465,7 @@ export default function ArchiveDiscoveryTabs({
                         )}
                         <div className="min-w-0">
                           <div className="flex min-w-0 items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{ch.requiresVpn && <span title="May require a VPN in your region" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"><ShieldAlert aria-hidden="true" className="h-3 w-3" />VPN</span>}{ch.vpnSuspected && <span title="Playback failed here. The channel may be geo-blocked, offline, or blocked by the browser." className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"><ShieldAlert aria-hidden="true" className="h-3 w-3" />VPN?</span>}{renderStreamStatus(ch.id)}</div>
-                          <p className="truncate nook-type-label text-[var(--muted)]">{ch.genre} · {ch.format}</p>
+                          <p className="truncate nook-type-label text-[var(--muted)]">{ch.country ? `${ch.country} · ` : ''}{ch.genre} · {ch.format}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">

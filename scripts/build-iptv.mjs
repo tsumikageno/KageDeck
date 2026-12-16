@@ -4,6 +4,14 @@ import { resolve } from 'node:path';
 
 const API_BASE_URL = 'https://iptv-org.github.io/api';
 const OUTPUT_PATH = new URL('../public/nook-english.json', import.meta.url);
+// Keep the generated catalog focused on English-speaking countries.
+const ENGLISH_SPEAKING_COUNTRY_CODES = new Set([
+  'AG', 'AU', 'BB', 'BS', 'BW', 'BZ', 'CA', 'CM', 'FJ', 'FM', 'GB', 'GH', 'GM',
+  'GD', 'GY', 'IE', 'IN', 'JM', 'KE', 'KI', 'KN', 'LC', 'LR', 'LS', 'MH', 'MT',
+  'MU', 'MW', 'NA', 'NG', 'NR', 'NZ', 'PG', 'PH', 'PK', 'PW', 'RW', 'SB', 'SC',
+  'SD', 'SG', 'SL', 'SS', 'SZ', 'TO', 'TT', 'TV', 'TZ', 'UG', 'US', 'VC', 'VU',
+  'WS', 'ZA', 'ZM', 'ZW',
+]);
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -84,7 +92,17 @@ async function fetchJson(fileName) {
   return data;
 }
 
-export function buildNookEnglishCatalog({ channels, feeds, logos, streams }) {
+export function buildNookEnglishCatalog({ channels, countries, feeds, logos, streams }) {
+  const countryNamesByCode = new Map(
+    countries
+      .filter(
+        (country) =>
+          isRecord(country) &&
+          typeof country.code === 'string' &&
+          typeof country.name === 'string'
+      )
+      .map((country) => [country.code.toUpperCase(), country.name])
+  );
   const englishFeedsByChannel = new Map();
   for (const feed of feeds) {
     if (
@@ -140,6 +158,8 @@ export function buildNookEnglishCatalog({ channels, feeds, logos, streams }) {
       typeof channel.id !== 'string' ||
       typeof channel.name !== 'string' ||
       !channel.name.trim() ||
+      typeof channel.country !== 'string' ||
+      !ENGLISH_SPEAKING_COUNTRY_CODES.has(channel.country.toUpperCase()) ||
       seenChannelIds.has(channel.id)
     ) {
       continue;
@@ -173,6 +193,10 @@ export function buildNookEnglishCatalog({ channels, feeds, logos, streams }) {
     result.push({
       name: channel.name.trim(),
       logo: logo?.url ?? '',
+      country:
+        typeof channel.country === 'string'
+          ? countryNamesByCode.get(channel.country.toUpperCase()) ?? channel.country
+          : 'Unknown',
       url: new URL(selected.stream.url).toString(),
     });
     seenChannelIds.add(channel.id);
@@ -184,13 +208,14 @@ export function buildNookEnglishCatalog({ channels, feeds, logos, streams }) {
 }
 
 async function main() {
-  const [channels, feeds, logos, streams] = await Promise.all([
+  const [channels, countries, feeds, logos, streams] = await Promise.all([
     fetchJson('channels'),
+    fetchJson('countries'),
     fetchJson('feeds'),
     fetchJson('logos'),
     fetchJson('streams'),
   ]);
-  const catalog = buildNookEnglishCatalog({ channels, feeds, logos, streams });
+  const catalog = buildNookEnglishCatalog({ channels, countries, feeds, logos, streams });
   if (catalog.length === 0) {
     throw new Error('No English channels with matching feeds and streams were found.');
   }
