@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 15111)
+Total output lines: 1012
+
 import { useState } from 'react';
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 import {
@@ -319,6 +322,13 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'news', label: 'News' },
                         { id: 'sports', label: 'Sports' },
                         { id: 'chill', label: 'Music & Chill' },
+                        { id: 'music', label: 'Music' },
+                        { id: 'kids', label: 'Kids' },
+                        { id: 'lifestyle', label: 'Lifestyle' },
+                        { id: 'faith', label: 'Faith' },
+                        { id: 'shopping', label: 'Shopping' },
+                        { id: 'community', label: 'Community' },
+                        { id: 'general', label: 'General' },
                         ...(allIptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `IPTV (${allIptvChannels.length})` }] : []),
                         ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
@@ -520,14 +530,7 @@ export default function ArchiveDiscoveryTabs({
                                 id: ch.id,
                                 url: ch.url,
                                 title: ch.title,
-                                format: ch.format,
-                                isLiveStream: true,
-                                videoCategory: 'tv',
-                                youtubeChannelId: ch.youtubeChannelId,
-                              });
-                              onClose();
-                            }}
-                            className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
+                                format: …111 tokens truncated…wrap cursor-pointer"
                           >
                             Watch on Stage
                           </button>
@@ -1002,3 +1005,4 @@ export default function ArchiveDiscoveryTabs({
     </>
   );
 }
+
