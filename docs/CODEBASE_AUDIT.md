@@ -1,11 +1,10 @@
 # NOOK (KageDeck) — Codebase Audit
 
-**Audit date:** 2026-12-14  
-**Audited branch:** `main`  
-**Audited commit:** `a0f041ac1448168490a71a61bbd885d04de15d73`  
-(`feat: implement HLS retry mechanism with exponential backoff and unit tests`)
+**Audit date:** 2026-12-16
+**Audited branch:** `feat/settings-local-data-controls`
+**Audited commit:** `983abef88a58fccad1b0104e2ae96e04184816de`
 
-**Audit method:** Static inspection of the repository at the commit above, plus local execution of `npm run typecheck` and `npm test` in a clean clone. No interactive browser runtime testing of the live deployment or full media playback flows was performed. Findings distinguish confirmed code observations from potential residual risks.
+**Audit method:** Static inspection of the repository at the commit above. The typecheck and unit test results below are from the earlier 2026-12-14 audit, not a fresh run on this checkout. No interactive browser runtime testing of the live deployment or full media playback flows was performed. Findings distinguish confirmed code observations from potential residual risks.
 
 ---
 
@@ -23,13 +22,13 @@
 - Reduced-motion support and modal focus management present.
 
 **Major weaknesses**
-- Very large core components increase the cost of safe changes: `src/App.tsx` (~2411 lines), `src/components/StagePanel.tsx` (~2051 lines), `src/components/GitHubModal.tsx` (~1806 lines), `src/components/LibraryPanel.tsx` (~1005 lines).
+- Very large core components increase the cost of safe changes; line counts in earlier audit snapshots are historical and should not be used as current measurements.
 - Testing is primarily unit-level; higher-risk media, Drive, and Service Worker paths lack integration or component coverage.
 - Several Firebase/Google Cloud project-side checklist items remain open (documented as console work, not code defects).
 
-**Critical risks that could affect normal usage:** None confirmed. The highest practical residual risks are (1) unbounded HLS retries in the Quick Preview path and (2) the maintainability tax of the largest components when future changes touch playback or library logic.
+**Critical risks that could affect normal usage:** None confirmed. The highest practical residual risk is the maintainability cost of large components when future changes touch playback or library logic.
 
-Previous audit conclusions about unbounded HLS retries in `StagePanel.tsx` are outdated; that path now uses `HlsRetryController` with exponential backoff and a finite budget (commit `a0f041a`).
+Both Stage and Quick Preview now use `HlsRetryController` with exponential backoff and finite network/media retry budgets.
 
 ---
 
@@ -39,7 +38,7 @@ Previous audit conclusions about unbounded HLS retries in `StagePanel.tsx` are o
 
 | Severity | Status | Location | Finding | User impact | Recommended action | Regression risk | Validation |
 |----------|--------|----------|---------|-------------|--------------------|-----------------|------------|
-| Medium | Potential | `src/components/QuickPreviewDock.tsx` ~81–90 | On fatal `NETWORK_ERROR` / `MEDIA_ERROR` the HLS instance calls `startLoad()` / `recoverMediaError()` with no retry budget or backoff. | Prolonged flaky preview streams can keep retrying indefinitely in the background. | Apply the same `HlsRetryController` pattern already used in `StagePanel.tsx`. | Low | Unit or component test that a fatal network error eventually surfaces failure after the budget is exhausted. |
+| Resolved | Confirmed | `src/components/QuickPreviewDock.tsx` | Quick Preview now uses `HlsRetryController` with bounded network and media retries, exponential backoff, teardown cleanup, and a visible failure state. | Prevents indefinite retries for a failed preview stream. | Keep retry budgets bounded and surface an error after exhaustion. | Low | Shared retry-controller unit tests cover both budgets and reset behavior; component-level HLS event testing remains a coverage opportunity. |
 | Low | Potential | `src/utils/audioEngine.ts` (blob cache + loadId), `src/utils/googleDrive.ts` | Blob URL cache is bounded (20 entries) with revoke helpers and load-id cancellation. Rapid source switches remain a classic residual leak window if a late promise resolves after cancellation. | Occasional extra memory until tab close under very rapid switching. | Keep existing cancellation; add a focused regression test for overlapping Drive blob resolutions. | Low | Test that a superseded loadId does not leave an un-revoked blob or start playback. |
 | Low | Potential | `public/drive-stream-sw.js` activate handler | `clients.claim()` is called after cache cleanup. A very slow device could theoretically see a brief uncontrolled window on first activation. | Transient “not controlled” state on first load of a new SW. | Acceptable for personal use; optional short post-claim readiness signal already partially mitigated. | Low | Manual check on a slow device or throttled network that shell loads correctly. |
 
@@ -81,7 +80,7 @@ No `dangerouslySetInnerHTML`, `eval`, or equivalent injection surfaces were obse
 
 **Assessment: Strong for personal use.**
 
-- **HLS initialization and recovery:** Stage path has finite retry budget + user-visible error after exhaustion. Audio path fails fast on fatal error. Quick Preview path is the remaining unbounded case (see §2).
+- **HLS initialization and recovery:** Stage and Quick Preview paths have finite retry budgets and user-visible errors after exhaustion. Audio path fails fast on fatal error.
 - **Native fallback:** Present for HLS when `Hls.isSupported()` is false.
 - **CORS audio:** Explicit fallback element that is never connected to the Web Audio graph.
 - **Google Drive progressive streaming:** SW Range proxy + preflight probe + blob fallback with progress reporting and load-id guards.
@@ -169,10 +168,8 @@ No critical accessibility blockers were confirmed by static review. Settings/int
 ## 9. Prioritized Roadmap
 
 ### Phase 1 — Critical security and reliability fixes
-- **Scope:** Apply `HlsRetryController` (or equivalent finite budget + backoff) to the Quick Preview HLS error handler in `QuickPreviewDock.tsx`. Optionally surface a clear failure state.
-- **Expected benefit:** Eliminates unbounded background retries on flaky preview streams.
-- **Risk:** Low.
-- **Validation:** Unit/component test that retries stop after the budget; manual check that a bad m3u8 eventually shows failure instead of looping.
+- **Status:** Complete in the current checkout. Quick Preview uses the shared finite retry controller and displays an error after retry exhaustion.
+- **Remaining coverage:** Component-level checks for HLS event wiring and manual verification with a failing stream remain useful follow-ups.
 
 ### Phase 2 — Playback regression coverage
 - **Scope:** Add focused tests for Drive 401 → blob fallback, loadId cancellation during rapid switches, and Stage HLS fatal-error path.
