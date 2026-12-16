@@ -3,10 +3,14 @@ import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark,
   Film,
+  FileUp,
+  ListMinus,
+  ListPlus,
   Loader2,
   Pause,
   Play,
   Search,
+  ShieldAlert,
   Tv,
 } from 'lucide-react';
 import { PRESET_TV_CHANNELS } from '../utils/tvAndMovies';
@@ -16,6 +20,7 @@ import type {
   ArchiveMusicAlbum,
   ArchiveMusicCategory,
   TvCategory,
+  PresetTvChannel,
 } from '../utils/tvAndMovies';
 import type { StreamProbeKind, StreamProbeStatus } from '../utils/streamStatus';
 import type { QuickPreviewMedia, VideoLoopItem } from '../types/media';
@@ -37,6 +42,12 @@ interface ArchiveDiscoveryTabsProps {
   quickPreview: QuickPreviewMedia | null;
   onQuickPreview: (media: QuickPreviewMedia) => void;
   tvError: string | null;
+  iptvChannels: PresetTvChannel[];
+  curatedTvChannels: PresetTvChannel[];
+  onImportIptv: (file: File) => Promise<void>;
+  onClearIptv: () => void;
+  onIptvVpnCheck: (id: string, suspected: boolean) => void;
+  onToggleCuratedTvChannel: (channel: PresetTvChannel) => void;
   handleCustomTvSubmit: (event: FormEvent<HTMLFormElement>) => void;
   handleCustomTvPreview: () => void;
   pinnedVideoIds: Set<string>;
@@ -53,7 +64,7 @@ interface ArchiveDiscoveryTabsProps {
   }) => void;
   onClose: () => void;
   streamStatuses: Record<string, StreamProbeStatus>;
-  checkStreamStatus: (id: string, url: string, kind: StreamProbeKind) => Promise<void>;
+  checkStreamStatus: (id: string, url: string, kind: StreamProbeKind) => Promise<'online' | 'unavailable'>;
   renderStreamStatus: (id: string) => ReactNode;
   archiveQuery: string;
   setArchiveQuery: Dispatch<SetStateAction<string>>;
@@ -68,6 +79,7 @@ interface ArchiveDiscoveryTabsProps {
   handlePinArchiveMovie: (movie: ArchiveMovieItem) => Promise<void>;
   handleWatchArchiveMovie: (movie: ArchiveMovieItem) => Promise<void>;
   handlePreviewArchiveMovie: (movie: ArchiveMovieItem) => Promise<void>;
+  checkArchiveMovie: (movie: ArchiveMovieItem) => Promise<'online' | 'unavailable'>;
   musicQuery: string;
   setMusicQuery: Dispatch<SetStateAction<string>>;
   musicCategory: ArchiveMusicCategory;
@@ -97,6 +109,12 @@ export default function ArchiveDiscoveryTabs({
   quickPreview,
   onQuickPreview,
   tvError,
+  iptvChannels,
+  curatedTvChannels,
+  onImportIptv,
+  onClearIptv,
+  onIptvVpnCheck,
+  onToggleCuratedTvChannel,
   handleCustomTvSubmit,
   handleCustomTvPreview,
   pinnedVideoIds,
@@ -119,6 +137,7 @@ export default function ArchiveDiscoveryTabs({
   handlePinArchiveMovie,
   handleWatchArchiveMovie,
   handlePreviewArchiveMovie,
+  checkArchiveMovie,
   musicQuery,
   setMusicQuery,
   musicCategory,
@@ -133,15 +152,40 @@ export default function ArchiveDiscoveryTabs({
   handlePreviewMusicAlbum,
 }: ArchiveDiscoveryTabsProps) {
   const [pinnedTvOnly, setPinnedTvOnly] = useState(false);
+  const [tvSearch, setTvSearch] = useState('');
+  const [tvStatusFilter, setTvStatusFilter] = useState<'all' | 'online' | 'unavailable' | 'vpn'>('all');
   const [pinnedArchiveOnly, setPinnedArchiveOnly] = useState(false);
-  const pinnedTvCount = PRESET_TV_CHANNELS.filter(
+  const [archiveStatusFilter, setArchiveStatusFilter] = useState<'all' | 'online' | 'unavailable'>('all');
+  const [selectedTvIds, setSelectedTvIds] = useState<Set<string>>(new Set());
+  const [selectedArchiveIds, setSelectedArchiveIds] = useState<Set<string>>(new Set());
+  const [tvCheckProgress, setTvCheckProgress] = useState<number | null>(null);
+  const [tvCheckTotal, setTvCheckTotal] = useState(0);
+  const [archiveCheckProgress, setArchiveCheckProgress] = useState<number | null>(null);
+  const [archiveCheckTotal, setArchiveCheckTotal] = useState(0);
+  const channelSource = tvCategoryFilter === 'iptv'
+    ? iptvChannels
+    : tvCategoryFilter === 'curated'
+      ? curatedTvChannels
+      : tvCategoryFilter === 'all'
+        ? [...PRESET_TV_CHANNELS, ...curatedTvChannels]
+        : PRESET_TV_CHANNELS;
+  const pinnedTvCount = channelSource.filter(
     (channel) => pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url)
   ).length;
-  const visibleTvChannels = PRESET_TV_CHANNELS.filter(
+  const baseTvChannels = channelSource.filter(
     (channel) =>
       (tvCategoryFilter === 'all' || channel.category === tvCategoryFilter) &&
+      (!tvSearch || `${channel.title} ${channel.genre}`.toLowerCase().includes(tvSearch.toLowerCase())) &&
       (!pinnedTvOnly || pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   );
+  const filteredTvChannels = baseTvChannels.filter((channel) => {
+    const status = streamStatuses[channel.id] || 'unknown';
+    if (tvStatusFilter === 'online') return status === 'online';
+    if (tvStatusFilter === 'unavailable') return status === 'unavailable';
+    if (tvStatusFilter === 'vpn') return channel.requiresVpn === true || channel.vpnSuspected === true;
+    return true;
+  });
+  const visibleTvChannels = filteredTvChannels.slice(0, 200);
   const pinnedArchiveMovies: ArchiveMovieItem[] = pinnedVideos
     .filter((item) => item.id.startsWith('archive:'))
     .map((item) => ({
@@ -149,7 +193,53 @@ export default function ArchiveDiscoveryTabs({
       title: item.title,
       posterUrl: item.posterUrl || '',
     }));
-  const visibleArchiveMovies = pinnedArchiveOnly ? pinnedArchiveMovies : archiveResults;
+  const baseArchiveMovies = pinnedArchiveOnly ? pinnedArchiveMovies : archiveResults;
+  const visibleArchiveMovies = baseArchiveMovies.filter((movie) => {
+    const status = streamStatuses[`archive:${movie.identifier}`] || 'unknown';
+    if (archiveStatusFilter === 'online') return status === 'online';
+    if (archiveStatusFilter === 'unavailable') return status === 'unavailable';
+    return true;
+  });
+  const selectedTvChannels = visibleTvChannels.filter((channel) => selectedTvIds.has(channel.id));
+  const selectedArchiveMovies = visibleArchiveMovies.filter((movie) => selectedArchiveIds.has(movie.identifier));
+
+  const checkTvChannels = async (channels = selectedTvChannels) => {
+    if (channels.length === 0) return;
+    let nextIndex = 0;
+    let completed = 0;
+    setTvCheckTotal(channels.length);
+    setTvCheckProgress(0);
+    await Promise.all(Array.from({ length: Math.min(4, channels.length) }, async () => {
+      while (nextIndex < channels.length) {
+        const channel = channels[nextIndex++];
+        try {
+          const status = await checkStreamStatus(channel.id, channel.url, 'video');
+          onIptvVpnCheck(channel.id, status === 'unavailable');
+        } catch {
+          onIptvVpnCheck(channel.id, true);
+        }
+        completed++;
+        setTvCheckProgress(completed);
+      }
+    }));
+    setTvCheckProgress(null);
+  };
+
+  const checkArchiveMovies = async (movies = selectedArchiveMovies) => {
+    if (movies.length === 0) return;
+    let nextIndex = 0;
+    let completed = 0;
+    setArchiveCheckTotal(movies.length);
+    setArchiveCheckProgress(0);
+    await Promise.all(Array.from({ length: Math.min(3, movies.length) }, async () => {
+      while (nextIndex < movies.length) {
+        await checkArchiveMovie(movies[nextIndex++]);
+        completed++;
+        setArchiveCheckProgress(completed);
+      }
+    }));
+    setArchiveCheckProgress(null);
+  };
 
   return (
     <>
@@ -206,6 +296,8 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'news', label: 'News' },
                         { id: 'sports', label: 'Sports' },
                         { id: 'chill', label: 'Music & Chill' },
+                        ...(iptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `My IPTV (${iptvChannels.length})` }] : []),
+                        ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
                     ).map((opt) => (
                       <button
@@ -242,29 +334,103 @@ export default function ArchiveDiscoveryTabs({
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter channels by stream status">
+                  {([
+                    { id: 'all', label: 'All status', count: baseTvChannels.length },
+                    { id: 'online', label: 'Online', count: baseTvChannels.filter((channel) => streamStatuses[channel.id] === 'online').length },
+                    { id: 'unavailable', label: 'Unavailable', count: baseTvChannels.filter((channel) => streamStatuses[channel.id] === 'unavailable').length },
+                    { id: 'vpn', label: 'VPN', count: baseTvChannels.filter((channel) => channel.requiresVpn || channel.vpnSuspected).length },
+                  ] as const).map((filter) => (
+                    <button key={filter.id} type="button" aria-pressed={tvStatusFilter === filter.id} onClick={() => setTvStatusFilter(filter.id)} className={`rounded-full border px-2.5 py-1 nook-type-caption transition-colors ${tvStatusFilter === filter.id ? 'border-[var(--rose)]/70 bg-[var(--pink)]/10 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}>
+                      {filter.label} ({filter.count})
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => { setTvSearch(''); setTvCategoryFilter('all'); setPinnedTvOnly(false); setTvStatusFilter('all'); }} className="rounded-md px-2 py-1 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear filters</button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">
+                    <FileUp aria-hidden="true" className="h-3.5 w-3.5" />
+                    Import M3U playlist
+                    <input
+                      type="file"
+                      accept=".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl,text/plain"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        if (file) void onImportIptv(file);
+                        event.currentTarget.value = '';
+                      }}
+                    />
+                  </label>
+                  {iptvChannels.length > 0 && (
+                    <>
+                      <label className="sr-only" htmlFor="iptv-channel-search">Search imported channels</label>
+                      <input
+                        id="iptv-channel-search"
+                        type="search"
+                        value={tvSearch}
+                        onChange={(event) => setTvSearch(event.target.value)}
+                        placeholder="Search your channels..."
+                        className="min-w-48 flex-1 rounded-md border border-[var(--border)] bg-[var(--bg)] px-2.5 py-1.5 nook-type-caption text-[var(--text)] placeholder:text-[var(--muted)]"
+                      />
+                      <button type="button" onClick={onClearIptv} className="rounded-md px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear imported channels</button>
+                    </>
+                  )}
+                  <span className="nook-type-caption text-[var(--muted)]">Saved in this browser. Imports merge by stream URL. Check a channel to flag possible VPN or access issues.</span>
+                </div>
+                {filteredTvChannels.length > visibleTvChannels.length && (
+                  <p className="nook-type-caption text-[var(--muted)]">Showing first {visibleTvChannels.length} of {filteredTvChannels.length} channels. Search to narrow the list.</p>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => setSelectedTvIds(new Set(visibleTvChannels.map((channel) => channel.id)))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Select visible ({visibleTvChannels.length})</button>
+                  <button type="button" onClick={() => setSelectedTvIds(new Set())} disabled={selectedTvIds.size === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unselect all</button>
+                  <button type="button" onClick={() => void checkTvChannels(visibleTvChannels)} disabled={visibleTvChannels.length === 0 || tvCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{tvCheckProgress === null ? `Check visible (${visibleTvChannels.length})` : `Checking ${tvCheckProgress}/${tvCheckTotal}…`}</button>
+                  <button type="button" onClick={() => void checkTvChannels()} disabled={selectedTvChannels.length === 0 || tvCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{tvCheckProgress === null ? `Check selected (${selectedTvChannels.length})` : `Checking ${tvCheckProgress}/${tvCheckTotal}…`}</button>
+                  <button type="button" onClick={() => selectedTvChannels.filter((channel) => !pinnedVideoIds.has(channel.id) && !pinnedVideoIds.has(channel.url)).forEach((channel) => onTogglePinnedVideo({ id: channel.id, title: channel.title, kind: 'video', url: channel.url, source: 'url', format: channel.format, isLiveStream: true, videoCategory: 'tv', youtubeChannelId: channel.youtubeChannelId }))} disabled={selectedTvChannels.length === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Pin selected ({selectedTvChannels.filter((channel) => !pinnedVideoIds.has(channel.id) && !pinnedVideoIds.has(channel.url)).length})</button>
+                  <button type="button" onClick={() => selectedTvChannels.filter((channel) => pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url)).forEach((channel) => onTogglePinnedVideo({ id: channel.id, title: channel.title, kind: 'video', url: channel.url, source: 'url', format: channel.format, isLiveStream: true, videoCategory: 'tv', youtubeChannelId: channel.youtubeChannelId }))} disabled={!selectedTvChannels.some((channel) => pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unpin selected</button>
+                  {selectedTvChannels.some((channel) => channel.id.startsWith('iptv:')) && <button type="button" onClick={() => selectedTvChannels.filter((channel) => channel.id.startsWith('iptv:') && !curatedTvChannels.some((curated) => curated.url === channel.url)).forEach(onToggleCuratedTvChannel)} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Add selected to main list</button>}
+                  {selectedTvChannels.some((channel) => curatedTvChannels.some((curated) => curated.url === channel.url)) && <button type="button" onClick={() => selectedTvChannels.filter((channel) => curatedTvChannels.some((curated) => curated.url === channel.url)).forEach(onToggleCuratedTvChannel)} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Remove selected from main list</button>}
+                </div>
+
                 <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
                   {visibleTvChannels.length === 0 ? (
                     <p className="px-3.5 py-5 text-center nook-type-label text-[var(--muted)]">
-                      {pinnedTvOnly
+                      {tvCategoryFilter === 'iptv' && iptvChannels.length === 0
+                        ? 'Import an M3U playlist to see your channels here.'
+                        : pinnedTvOnly
                         ? 'No pinned channels match this category. Pin a channel with the bookmark button.'
                         : 'No channels match this category.'}
                     </p>
                   ) : visibleTvChannels.map((ch) => {
                     const isPinned = pinnedVideoIds.has(ch.id) || pinnedVideoIds.has(ch.url);
                     const isPreviewing = quickPreview?.kind === 'visual' && quickPreview.item.id === ch.id;
+                    const isCurated = curatedTvChannels.some((channel) => channel.url === ch.url);
                     return (
                     <div
                       key={ch.id}
                       className="flex items-center justify-between gap-3 px-3.5 py-2.5"
                     >
                       <div className="flex min-w-0 items-center gap-2.5">
+                        <input type="checkbox" checked={selectedTvIds.has(ch.id)} onChange={(event) => setSelectedTvIds((current) => { const next = new Set(current); if (event.target.checked) next.add(ch.id); else next.delete(ch.id); return next; })} aria-label={`Select ${ch.title}`} className="h-3.5 w-3.5 shrink-0 accent-[var(--pink)]" />
                         <Tv className="h-4 w-4 shrink-0 text-[var(--pink)]" />
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{renderStreamStatus(ch.id)}</div>
+                          <div className="flex min-w-0 items-center gap-2"><p className="truncate text-xs font-medium text-[var(--text)]">{ch.title}</p>{ch.requiresVpn && <span title="May require a VPN in your region" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"><ShieldAlert aria-hidden="true" className="h-3 w-3" />VPN</span>}{ch.vpnSuspected && <span title="Playback failed here. The channel may be geo-blocked, offline, or blocked by the browser." className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300"><ShieldAlert aria-hidden="true" className="h-3 w-3" />VPN?</span>}{renderStreamStatus(ch.id)}</div>
                           <p className="truncate nook-type-label text-[var(--muted)]">{ch.genre} · {ch.format}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
+                      {(ch.id.startsWith('iptv:') || ch.category === 'curated') && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleCuratedTvChannel(ch)}
+                          aria-label={isCurated ? `Remove ${ch.title} from the main TV list` : `Add ${ch.title} to the main TV list`}
+                          title={isCurated ? 'Remove from main TV list' : 'Add to main TV list'}
+                          className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isCurated ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}
+                        >
+                          {isCurated ? <ListMinus className="h-3.5 w-3.5" /> : <ListPlus className="h-3.5 w-3.5" />}
+                        </button>
+                      )}
                       {ch.platform === 'youtube' ? (
                         <>
                           <button
@@ -316,7 +482,7 @@ export default function ArchiveDiscoveryTabs({
                         </>
                       ) : (
                         <>
-                      <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video')} disabled={streamStatuses[ch.id] === 'checking'} className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
+                      <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video').then((status) => onIptvVpnCheck(ch.id, status === 'unavailable'))} disabled={streamStatuses[ch.id] === 'checking'} title="A failed check may mean geo-blocked, offline, or browser-blocked" className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
                       <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
                       <button
                         type="button"
@@ -502,11 +668,34 @@ export default function ArchiveDiscoveryTabs({
                   </button>
                 </div>
 
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter Archive films by playback status">
+                  {([
+                    { id: 'all', label: 'All status', count: baseArchiveMovies.length },
+                    { id: 'online', label: 'Online', count: baseArchiveMovies.filter((movie) => streamStatuses[`archive:${movie.identifier}`] === 'online').length },
+                    { id: 'unavailable', label: 'Unavailable', count: baseArchiveMovies.filter((movie) => streamStatuses[`archive:${movie.identifier}`] === 'unavailable').length },
+                  ] as const).map((filter) => (
+                    <button key={filter.id} type="button" aria-pressed={archiveStatusFilter === filter.id} onClick={() => setArchiveStatusFilter(filter.id)} className={`rounded-full border px-2.5 py-1 nook-type-caption transition-colors ${archiveStatusFilter === filter.id ? 'border-[var(--rose)]/70 bg-[var(--pink)]/10 text-[var(--pink)]' : 'border-[var(--border)] text-[var(--muted)] hover:text-[var(--text)]'}`}>
+                      {filter.label} ({filter.count})
+                    </button>
+                  ))}
+                  <button type="button" onClick={() => { setArchiveQuery(''); setArchiveCategory('all'); setPinnedArchiveOnly(false); setArchiveStatusFilter('all'); setSelectedArchiveIds(new Set()); void runArchiveSearch('', 'all'); }} className="rounded-md px-2 py-1 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Clear filters</button>
+                </div>
+
                 {archiveError && !pinnedArchiveOnly && (
                   <div className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs text-red-300">
                     {archiveError}
                   </div>
                 )}
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" onClick={() => setSelectedArchiveIds(new Set(visibleArchiveMovies.map((movie) => movie.identifier)))} disabled={visibleArchiveMovies.length === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Select visible ({visibleArchiveMovies.length})</button>
+                  <button type="button" onClick={() => setSelectedArchiveIds(new Set())} disabled={selectedArchiveIds.size === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unselect all</button>
+                  <button type="button" onClick={() => void checkArchiveMovies(visibleArchiveMovies)} disabled={visibleArchiveMovies.length === 0 || archiveCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{archiveCheckProgress === null ? `Check visible (${visibleArchiveMovies.length})` : `Checking ${archiveCheckProgress}/${archiveCheckTotal}…`}</button>
+                  <button type="button" onClick={() => void checkArchiveMovies()} disabled={selectedArchiveMovies.length === 0 || archiveCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{archiveCheckProgress === null ? `Check selected (${selectedArchiveMovies.length})` : `Checking ${archiveCheckProgress}/${archiveCheckTotal}…`}</button>
+                  <button type="button" onClick={() => void (async () => { for (const movie of selectedArchiveMovies) { if (!pinnedVideoIds.has(`archive:${movie.identifier}`)) await handlePinArchiveMovie(movie); } })()} disabled={selectedArchiveMovies.length === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Pin selected</button>
+                  <button type="button" onClick={() => void (async () => { for (const movie of selectedArchiveMovies) { if (pinnedVideoIds.has(`archive:${movie.identifier}`)) await handlePinArchiveMovie(movie); } })()} disabled={!selectedArchiveMovies.some((movie) => pinnedVideoIds.has(`archive:${movie.identifier}`))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unpin selected</button>
+                  <span className="nook-type-caption text-[var(--muted)]">Archive checks resolve each film before testing playback.</span>
+                </div>
 
                 <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
                   {!pinnedArchiveOnly && archiveLoading && visibleArchiveMovies.length === 0 ? (
@@ -534,6 +723,7 @@ export default function ArchiveDiscoveryTabs({
                           className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-2.5"
                         >
                           <div className="flex min-w-0 items-center gap-3">
+                            <input type="checkbox" checked={selectedArchiveIds.has(movie.identifier)} onChange={(event) => setSelectedArchiveIds((current) => { const next = new Set(current); if (event.target.checked) next.add(movie.identifier); else next.delete(movie.identifier); return next; })} aria-label={`Select ${movie.title}`} className="h-3.5 w-3.5 shrink-0 accent-[var(--pink)]" />
                             {movie.posterUrl ? (
                               <img
                                 src={movie.posterUrl}
@@ -557,6 +747,7 @@ export default function ArchiveDiscoveryTabs({
                                   ? ` · ${movie.downloads.toLocaleString()} views`
                                   : ''}
                               </p>
+                              {renderStreamStatus(`archive:${movie.identifier}`)}
                               {movie.description && (
                                 <p className="mt-0.5 line-clamp-1 nook-type-label text-[var(--muted)]/80">
                                   {movie.description}

@@ -73,6 +73,7 @@ import {
   ambientSceneToLoopItem,
   isConfiguredAmbientSceneId,
 } from './data/ambientScenes';
+import { CURATED_TV_CHANNELS_STORAGE_KEY, IPTV_CHANNELS_STORAGE_KEY } from './utils/tvAndMovies';
 
 const GitHubModal = lazy(() =>
   import('./components/GitHubModal').then((module) => ({ default: module.GitHubModal }))
@@ -106,6 +107,8 @@ const STORAGE_KEYS = {
   LOCAL_PLACEHOLDERS: 'kurodeck_local_placeholders_v1',
   PREFS: 'kurodeck_prefs_v1',
   STAGE_VIEW: STAGE_VIEW_STORAGE_KEY,
+  IPTV_CHANNELS: IPTV_CHANNELS_STORAGE_KEY,
+  CURATED_TV_CHANNELS: CURATED_TV_CHANNELS_STORAGE_KEY,
 };
 const PREFS_WRITE_DEBOUNCE_MS = 250;
 
