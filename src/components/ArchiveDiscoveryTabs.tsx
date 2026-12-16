@@ -34,6 +34,8 @@ interface ArchiveDiscoveryTabsProps {
   setTvSubTab: Dispatch<SetStateAction<'livetv' | 'movies'>>;
   tvCategoryFilter: 'all' | TvCategory;
   setTvCategoryFilter: Dispatch<SetStateAction<'all' | TvCategory>>;
+  iptvCountryFilter: string;
+  setIptvCountryFilter: Dispatch<SetStateAction<string>>;
   customTvUrl: string;
   setCustomTvUrl: Dispatch<SetStateAction<string>>;
   customTvTitle: string;
@@ -103,6 +105,8 @@ export default function ArchiveDiscoveryTabs({
   setTvSubTab,
   tvCategoryFilter,
   setTvCategoryFilter,
+  iptvCountryFilter,
+  setIptvCountryFilter,
   customTvUrl,
   setCustomTvUrl,
   customTvTitle,
@@ -157,7 +161,6 @@ export default function ArchiveDiscoveryTabs({
 }: ArchiveDiscoveryTabsProps) {
   const [pinnedTvOnly, setPinnedTvOnly] = useState(false);
   const [tvSearch, setTvSearch] = useState('');
-  const [iptvCountryFilter, setIptvCountryFilter] = useState('all');
   const [tvStatusFilter, setTvStatusFilter] = useState<'all' | 'online' | 'unavailable' | 'vpn'>('all');
   const [pinnedArchiveOnly, setPinnedArchiveOnly] = useState(false);
   const [archiveStatusFilter, setArchiveStatusFilter] = useState<'all' | 'online' | 'unavailable'>('all');
