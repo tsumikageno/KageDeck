@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 15111)
-Total output lines: 1012
-
 import { useState } from 'react';
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 import {
@@ -530,7 +527,14 @@ export default function ArchiveDiscoveryTabs({
                                 id: ch.id,
                                 url: ch.url,
                                 title: ch.title,
-                                format: …111 tokens truncated…wrap cursor-pointer"
+                                format: ch.format,
+                                isLiveStream: true,
+                                videoCategory: 'tv',
+                                youtubeChannelId: ch.youtubeChannelId,
+                              });
+                              onClose();
+                            }}
+                            className="rounded-lg bg-[var(--pink)] px-3 py-1.5 text-xs font-semibold text-black hover:bg-[var(--rose)] whitespace-nowrap cursor-pointer"
                           >
                             Watch on Stage
                           </button>
@@ -1005,4 +1009,3 @@ export default function ArchiveDiscoveryTabs({
     </>
   );
 }
-
