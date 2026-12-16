@@ -36,15 +36,19 @@ test('getYouTubeVideoId accepts supported YouTube video URLs but not channel pag
   assert.equal(getYouTubeVideoId('javascript:alert(1)'), null);
 });
 
-test('PRESET_TV_CHANNELS keeps animation, sports, and regional channels in their own categories', () => {
+test('PRESET_TV_CHANNELS keeps channels categorized and excludes broken YouTube anime feeds', () => {
   const categoryFor = (id: string) =>
     PRESET_TV_CHANNELS.find((channel) => channel.id === id)?.category;
 
-  assert.equal(categoryFor('tv:anime-muse-asia'), 'anime');
-  assert.equal(categoryFor('tv:anime-anione-asia'), 'anime');
+  assert.equal(categoryFor('tv:anime-muse-asia'), undefined);
+  assert.equal(categoryFor('tv:anime-anione-asia'), undefined);
+  assert.equal(categoryFor('tv:anime-adn'), 'anime');
+  assert.equal(categoryFor('tv:iptv-aniplus-asia'), 'anime');
   assert.equal(categoryFor('tv:mr-bean-animated'), 'animation');
   assert.equal(categoryFor('tv:cartoon-network-asia'), 'animation');
+  assert.equal(categoryFor('tv:iptv-kuriakos-kids'), 'animation');
   assert.equal(categoryFor('tv:premier-sports'), 'sports');
+  assert.equal(categoryFor('tv:iptv-gong'), 'sports');
   assert.equal(categoryFor('tv:danger-tv'), 'sports');
   assert.equal(categoryFor('tv:ph-bilyonaryo'), 'ph');
 });
@@ -61,8 +65,8 @@ test('validateCustomVideoStreamUrl classifies HLS vs MP4 streams safely', () => 
   assert.throws(() => validateCustomVideoStreamUrl('http://localhost:8080/live.m3u8'));
 });
 
-test('parseIptvM3u extracts only safe HTTPS m3u8 streams and ignores HTTP, non-HLS, and private entries', () => {
-  const sampleM3u = `#EXTM3U
+test('parseIptvM3u accepts supported public HTTP streams and ignores unsupported or unsafe entries', () => {
+  const sampleM3u = `\uFEFF#EXTM3U
 #EXTINF:-1 group-title="Movies",Sample Movie TV
 https://cdn.example.com/movies/playlist.m3u8
 #EXTINF:-1 group-title="Insecure",Plain HTTP Channel
@@ -77,10 +81,16 @@ https://192.168.1.1/live.m3u8
 https://user:pass@cdn.example.com/live.m3u8
 `;
   const channels = parseIptvM3u(sampleM3u);
-  assert.equal(channels.length, 1);
+  assert.equal(channels.length, 2);
   assert.equal(channels[0]?.title, 'Sample Movie TV');
   assert.equal(channels[0]?.genre, 'Movies');
   assert.equal(channels[0]?.url, 'https://cdn.example.com/movies/playlist.m3u8');
+  assert.equal(channels[0]?.category, 'iptv');
+  assert.equal(channels[0]?.format, 'HLS LIVE');
+  assert.equal(channels[1]?.title, 'Plain HTTP Channel');
+  assert.equal(channels[1]?.url, 'http://insecure.example.com/live.m3u8');
+  assert.equal(channels[1]?.format, 'HLS LIVE');
+  assert.ok(channels.every((channel) => channel.id.startsWith('iptv:')));
 });
 
 test('convertSrtToVtt converts SRT timestamps to WebVTT and preserves valid VTT', () => {
