@@ -32,8 +32,8 @@ interface ArchiveDiscoveryTabsProps {
   presentation: MediaDestination | null;
   tvSubTab: 'livetv' | 'movies';
   setTvSubTab: Dispatch<SetStateAction<'livetv' | 'movies'>>;
-  tvCategoryFilter: 'all' | TvCategory;
-  setTvCategoryFilter: Dispatch<SetStateAction<'all' | TvCategory>>;
+  tvCategoryFilter: 'all' | 'imported' | TvCategory;
+  setTvCategoryFilter: Dispatch<SetStateAction<'all' | 'imported' | TvCategory>>;
   iptvCountryFilter: string;
   setIptvCountryFilter: Dispatch<SetStateAction<string>>;
   customTvUrl: string;
@@ -182,7 +182,9 @@ export default function ArchiveDiscoveryTabs({
     }
   }
   const iptvCountries = Array.from(iptvCountryCounts.keys()).sort((a, b) => a.localeCompare(b));
-  const channelSource = tvCategoryFilter === 'iptv'
+  const channelSource = tvCategoryFilter === 'imported'
+    ? iptvChannels
+    : tvCategoryFilter === 'iptv'
     ? allIptvChannels
     : tvCategoryFilter === 'curated'
       ? curatedTvChannels
@@ -191,13 +193,13 @@ export default function ArchiveDiscoveryTabs({
         : PRESET_TV_CHANNELS;
   const pinnedTvCount = channelSource.filter(
     (channel) =>
-      (tvCategoryFilter !== 'iptv' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (!['iptv', 'imported'].includes(tvCategoryFilter) || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
       (pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   ).length;
   const baseTvChannels = channelSource.filter(
     (channel) =>
-      (tvCategoryFilter === 'all' || channel.category === tvCategoryFilter) &&
-      (tvCategoryFilter !== 'iptv' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (tvCategoryFilter === 'all' || tvCategoryFilter === 'imported' || channel.category === tvCategoryFilter) &&
+      (!['iptv', 'imported'].includes(tvCategoryFilter) || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
       (!tvSearch || `${channel.title} ${channel.genre} ${channel.country ?? ''}`.toLowerCase().includes(tvSearch.toLowerCase())) &&
       (!pinnedTvOnly || pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   );
@@ -326,6 +328,7 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'shopping', label: 'Shopping' },
                         { id: 'community', label: 'Community' },
                         { id: 'general', label: 'General' },
+                        ...(iptvChannels.length > 0 ? [{ id: 'imported' as const, label: `Imported (${iptvChannels.length})` }] : []),
                         ...(allIptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `IPTV (${allIptvChannels.length})` }] : []),
                         ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
@@ -406,7 +409,7 @@ export default function ArchiveDiscoveryTabs({
                       />
                     </>
                   )}
-                  {tvCategoryFilter === 'iptv' && iptvCountries.length > 0 && (
+                  {(tvCategoryFilter === 'iptv' || tvCategoryFilter === 'imported') && iptvCountries.length > 0 && (
                     <>
                       <label className="sr-only" htmlFor="iptv-country-filter">Filter IPTV channels by country</label>
                       <select
@@ -445,7 +448,9 @@ export default function ArchiveDiscoveryTabs({
                 <div className="max-h-80 divide-y divide-[var(--border)] overflow-y-auto rounded-lg border border-[var(--border)] bg-[var(--bg)]">
                   {visibleTvChannels.length === 0 ? (
                     <p className="px-3.5 py-5 text-center nook-type-label text-[var(--muted)]">
-                      {tvCategoryFilter === 'iptv' && allIptvChannels.length === 0
+                      {tvCategoryFilter === 'imported' && iptvChannels.length === 0
+                        ? 'Import an M3U playlist to see its channels here.'
+                        : tvCategoryFilter === 'iptv' && allIptvChannels.length === 0
                         ? 'No English IPTV channels are available. Import an M3U playlist to add channels here.'
                         : pinnedTvOnly
                         ? 'No pinned channels match this category. Pin a channel with the bookmark button.'
