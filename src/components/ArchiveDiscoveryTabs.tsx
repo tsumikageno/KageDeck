@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { Dispatch, FormEvent, ReactNode, SetStateAction } from 'react';
 import {
   Bookmark,
+  Download,
   Film,
   FileUp,
   ListMinus,
@@ -228,6 +229,26 @@ export default function ArchiveDiscoveryTabs({
   const selectedTvChannels = visibleTvChannels.filter((channel) => selectedTvIds.has(channel.id));
   const selectedArchiveMovies = visibleArchiveMovies.filter((movie) => selectedArchiveIds.has(movie.identifier));
 
+  const downloadSelectedTvChannels = () => {
+    if (selectedTvChannels.length === 0 || typeof URL.createObjectURL !== 'function') return;
+    const cleanAttribute = (value: string) => value.replace(/["\r\n]/g, ' ').trim();
+    const playlist = [
+      '#EXTM3U',
+      ...selectedTvChannels.flatMap((channel) => {
+        const attributes = [`tvg-name="${cleanAttribute(channel.title)}"`];
+        if (channel.logo) attributes.push(`tvg-logo="${cleanAttribute(channel.logo)}"`);
+        attributes.push(`group-title="${cleanAttribute(channel.genre || 'Live TV')}"`);
+        return [`#EXTINF:-1 ${attributes.join(' ')},${channel.title.replace(/[\r\n]/g, ' ').trim()}`, channel.url];
+      }),
+    ].join('\n');
+    const objectUrl = URL.createObjectURL(new Blob([playlist], { type: 'audio/x-mpegurl;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = 'kagedeck-selected-channels.m3u';
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+  };
+
   const checkTvChannels = async (channels = selectedTvChannels) => {
     if (channels.length === 0) return;
     let nextIndex = 0;
@@ -437,6 +458,7 @@ export default function ArchiveDiscoveryTabs({
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={() => setSelectedTvIds(new Set(visibleTvChannels.map((channel) => channel.id)))} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)]">Select visible ({visibleTvChannels.length})</button>
                   <button type="button" onClick={() => setSelectedTvIds(new Set())} disabled={selectedTvIds.size === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Unselect all</button>
+                  <button type="button" onClick={downloadSelectedTvChannels} disabled={selectedTvChannels.length === 0} className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50"><Download aria-hidden="true" className="h-3.5 w-3.5" />Download selected as M3U ({selectedTvChannels.length})</button>
                   <button type="button" onClick={() => void checkTvChannels(visibleTvChannels)} disabled={visibleTvChannels.length === 0 || tvCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{tvCheckProgress === null ? `Check visible (${visibleTvChannels.length})` : `Checking ${tvCheckProgress}/${tvCheckTotal}…`}</button>
                   <button type="button" onClick={() => void checkTvChannels()} disabled={selectedTvChannels.length === 0 || tvCheckProgress !== null} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">{tvCheckProgress === null ? `Check selected (${selectedTvChannels.length})` : `Checking ${tvCheckProgress}/${tvCheckTotal}…`}</button>
                   <button type="button" onClick={() => selectedTvChannels.filter((channel) => !pinnedVideoIds.has(channel.id) && !pinnedVideoIds.has(channel.url)).forEach((channel) => onTogglePinnedVideo({ id: channel.id, title: channel.title, kind: 'video', url: channel.url, source: 'url', format: channel.format, isLiveStream: true, videoCategory: 'tv', youtubeChannelId: channel.youtubeChannelId }))} disabled={selectedTvChannels.length === 0} className="rounded-md border border-[var(--border)] px-2.5 py-1.5 nook-type-caption text-[var(--muted)] disabled:opacity-50">Pin selected ({selectedTvChannels.filter((channel) => !pinnedVideoIds.has(channel.id) && !pinnedVideoIds.has(channel.url)).length})</button>
