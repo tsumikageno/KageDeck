@@ -289,7 +289,7 @@ export function GitHubModal({
 
   // Live TV & Archive Movies state
   const [tvSubTab, setTvSubTab] = useState<'livetv' | 'movies'>('livetv');
-  const [tvCategoryFilter, setTvCategoryFilter] = useState<'all' | TvCategory>('all');
+  const [tvCategoryFilter, setTvCategoryFilter] = useState<'all' | 'imported' | TvCategory>('all');
   const [iptvCountryFilter, setIptvCountryFilter] = useState('all');
   const [customTvUrl, setCustomTvUrl] = useState('');
   const [customTvTitle, setCustomTvTitle] = useState('');
