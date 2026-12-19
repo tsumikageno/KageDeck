@@ -219,7 +219,7 @@ export function LibraryPanel({
                 disabled={isSyncing}
                 aria-label="Refresh connected GitHub repositories"
                 title="Refresh connected GitHub repositories"
-                className="flex h-9 w-9 items-center justify-center rounded-md border border-[var(--border)] bg-[var(--bg)] text-[var(--muted)] transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] cursor-pointer"
+                className="nook-icon-button"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
               </button>
@@ -227,7 +227,7 @@ export function LibraryPanel({
             <button
               type="button"
               onClick={onOpenConnectModal}
-              className="min-h-9 rounded-md border border-[var(--border)] bg-[var(--bg)] px-3 py-1 text-xs font-medium text-[var(--text)]/85 transition-colors hover:border-[var(--rose)]/60 hover:text-[var(--pink)] whitespace-nowrap cursor-pointer"
+              className="nook-control-btn min-h-9 px-3 text-[var(--text)]"
             >
               All Sources
             </button>
@@ -237,7 +237,7 @@ export function LibraryPanel({
 
       {/* Quick GitHub Connect Bar */}
       <div className="mb-4 border-b border-[var(--border)] pb-4">
-        <form onSubmit={handleQuickSubmit} className="flex gap-2">
+        <form onSubmit={handleQuickSubmit} className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="relative flex-1">
             <FolderGit2 className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--muted)]" />
             <input
@@ -248,13 +248,13 @@ export function LibraryPanel({
               onChange={(e) => setQuickRepoInput(e.target.value)}
               placeholder="owner/repo or github.com/user/music-repo"
               aria-label="GitHub repository path"
-              className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-2 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+              className="nook-field w-full py-2 pr-3 pl-8"
             />
           </div>
           <button
             type="submit"
             disabled={isSyncing || !quickRepoInput.trim()}
-            className="rounded-lg bg-[var(--pink)] px-3 py-2 text-xs font-semibold text-black transition-colors hover:bg-[var(--rose)] disabled:opacity-45 whitespace-nowrap shrink-0 cursor-pointer"
+            className="nook-control-solid shrink-0"
           >
             {isSyncing ? 'Loading' : 'Load'}
           </button>
@@ -284,7 +284,7 @@ export function LibraryPanel({
         <div
           role="group"
           aria-label="Library views"
-          className="flex items-center gap-1 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-1"
+          className="nook-segment"
         >
           {(
             [
@@ -302,11 +302,7 @@ export function LibraryPanel({
               type="button"
               onClick={() => setActiveTab(tab.id)}
               aria-pressed={activeTab === tab.id}
-              className={`flex-1 rounded-md px-2 py-1 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
-                activeTab === tab.id
-                  ? 'bg-[var(--card)] text-[var(--pink)]'
-                  : 'text-[var(--muted)] hover:text-[var(--text)]'
-              }`}
+              className="cursor-pointer"
             >
               {tab.label}
             </button>
@@ -332,7 +328,7 @@ export function LibraryPanel({
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Filter tracks..."
                   aria-label="Filter tracks"
-                  className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] py-1.5 pr-3 pl-8 text-xs text-[var(--text)] placeholder:text-[var(--muted)] focus:border-[var(--rose)] focus:outline-none"
+                  className="nook-field w-full py-1.5 pr-3 pl-8"
                 />
               </div>
 
@@ -343,7 +339,7 @@ export function LibraryPanel({
                   value={selectedSource}
                   onChange={(e) => setSelectedSource(e.target.value as 'all' | TrackSource)}
                   aria-label="Filter by source"
-                  className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+                  className="nook-field max-w-[11rem]"
                 >
                   <option value="all">All Sources</option>
                   {availableSources.map((src) => (
@@ -361,7 +357,7 @@ export function LibraryPanel({
                   value={selectedFolder}
                   onChange={(e) => setSelectedFolder(e.target.value)}
                   aria-label="Filter by folder or album"
-                  className="max-w-[125px] rounded-lg border border-[var(--border)] bg-[var(--bg)] px-2 py-1.5 text-xs text-[var(--text)] focus:border-[var(--rose)] focus:outline-none"
+                  className="nook-field max-w-[11rem]"
                 >
                   <option value="all">All Folders</option>
                   {folders.map((folderName) => (

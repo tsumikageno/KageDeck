@@ -86,7 +86,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-button:not(.nook-control-primary):not([class*="rounded-full"]) {
+button:not(.nook-control-primary):not(.nook-control-chip):not([class*="rounded-full"]) {
   border-radius: var(--control-radius);
 }
 
@@ -157,6 +157,220 @@ button[class~="min-h-12"] {
   height: var(--control-height-primary);
   min-height: var(--control-height-primary);
   border-radius: 9999px;
+}
+
+.nook-control-btn,
+.nook-control-solid,
+.nook-control-chip,
+.nook-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.nook-control-btn,
+.nook-control-solid {
+  min-height: var(--control-height-compact);
+  padding: 0.375rem 0.625rem;
+  border-radius: var(--control-radius);
+  font-size: var(--type-caption);
+}
+
+.nook-control-btn:hover:not(:disabled),
+.nook-icon-button:hover:not(:disabled),
+a.nook-control-btn:hover {
+  color: var(--text);
+  border-color: rgba(255, 255, 255, 0.24);
+  background: var(--surface-2);
+}
+
+.nook-control-btn:disabled,
+.nook-control-solid:disabled,
+.nook-icon-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.nook-control-btn[aria-pressed='true'],
+.nook-control-chip[aria-pressed='true'],
+.nook-icon-button[aria-pressed='true'] {
+  border-color: rgba(242, 198, 212, 0.55);
+  background: rgba(242, 198, 212, 0.12);
+  color: var(--pink);
+}
+
+.nook-control-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.nook-control-ghost:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--text);
+}
+
+.nook-control-solid {
+  border-color: transparent;
+  background: var(--pink);
+  color: #141214;
+  font-weight: 650;
+}
+
+.nook-control-solid:hover:not(:disabled) {
+  background: #f7d6e1;
+  color: #141214;
+}
+
+.nook-control-chip {
+  min-height: 1.75rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  font-size: var(--type-caption);
+}
+
+.nook-icon-button {
+  width: var(--control-height-compact);
+  height: var(--control-height-compact);
+  min-height: var(--control-height-compact);
+  padding: 0;
+  border-radius: var(--control-radius);
+  flex: 0 0 auto;
+}
+
+.nook-icon-button:hover:not(:disabled) {
+  color: var(--pink);
+  border-color: rgba(242, 198, 212, 0.45);
+}
+
+.nook-segment {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  overflow-x: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--control-radius) + 0.125rem);
+  background: var(--bg);
+  scrollbar-width: none;
+}
+
+.nook-segment::-webkit-scrollbar {
+  display: none;
+}
+
+.nook-segment > button {
+  flex: 0 0 auto;
+  min-height: var(--control-height-compact);
+  border-radius: var(--control-radius);
+  padding: 0.25rem 0.625rem;
+  font-size: var(--type-small);
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.nook-segment > button[aria-pressed='true'] {
+  background: var(--card);
+  color: var(--pink);
+}
+
+.nook-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 100%;
+  overflow-x: auto;
+  padding-bottom: 0.125rem;
+  scrollbar-width: thin;
+}
+
+.nook-field {
+  min-height: var(--control-height);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  background: var(--bg);
+  color: var(--text);
+  padding: 0.375rem 0.75rem;
+  font-size: var(--type-small);
+}
+
+.nook-field::placeholder {
+  color: var(--muted);
+}
+
+.nook-field:focus {
+  border-color: var(--pink);
+  outline: none;
+}
+
+.nook-media-row,
+.nook-media-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+}
+
+.nook-media-row {
+  padding: 0.75rem 0.875rem;
+}
+
+.nook-media-card {
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  background: var(--bg);
+  padding: 0.75rem;
+}
+
+.nook-media-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.nook-mobile-navigation a[aria-current='page'],
+.nook-mobile-navigation button[aria-current='page'] {
+  background: rgba(242, 198, 212, 0.1);
+  color: var(--pink);
+}
+
+@media (min-width: 640px) {
+  .nook-segment > button {
+    flex: 1 1 0;
+  }
+
+  .nook-media-row,
+  .nook-media-card {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .nook-media-actions {
+    flex: 0 0 auto;
+    overflow: visible;
+  }
+}
+
+@media (min-width: 768px) {
+  .nook-toolbar {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
 }
 
 .nook-status-badge {

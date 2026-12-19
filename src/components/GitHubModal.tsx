@@ -6,7 +6,6 @@ import {
   Heart,
   FolderGit2,
   FolderSync,
-  Loader2,
   LogOut,
   Pause,
   Play,
@@ -47,7 +46,6 @@ import {
   type PresetTvChannel,
   CURATED_TV_CHANNELS_STORAGE_KEY,
   IPTV_CHANNELS_STORAGE_KEY,
-  parseNookIptvCatalog,
   parseIptvM3u,
   resolveArchiveMovieMp4,
   resolveArchiveMusicAlbum,
@@ -59,6 +57,7 @@ import {
 import { useModalFocusTrap } from '../utils/useModalFocusTrap';
 import { SourceIcon } from './SourceIcon';
 import { PageHeader } from './PageHeader';
+import { PageLoadingShell } from './PageLoadingShell';
 
 const ArchiveDiscoveryTabs = lazy(() => import('./ArchiveDiscoveryTabs'));
 
@@ -131,6 +130,8 @@ interface GitHubModalProps {
   // Live TV & Archive Movie props
   pinnedVideoIds: Set<string>;
   pinnedVideos: VideoLoopItem[];
+  englishIptvChannels: PresetTvChannel[];
+  iptvCatalogError: string | null;
   onTogglePinnedVideo: (item: VideoLoopItem) => void;
   onWatchTvOrMovie: (item: {
     id?: string;
@@ -139,6 +140,7 @@ interface GitHubModalProps {
     format: string;
     isLiveStream: boolean;
     posterUrl?: string;
+    logo?: string;
     videoCategory: 'tv' | 'movie';
     youtubeChannelId?: string;
   }) => void;
@@ -175,6 +177,8 @@ export function GitHubModal({
   onWatchTvOrMovie,
   pinnedVideoIds,
   pinnedVideos,
+  englishIptvChannels,
+  iptvCatalogError,
   onTogglePinnedVideo,
   onAddCloudStorageUrl,
   onImportArchiveMusicTracks,
@@ -302,8 +306,6 @@ export function GitHubModal({
       return [];
     }
   });
-  const [englishIptvChannels, setEnglishIptvChannels] = useState<PresetTvChannel[]>([]);
-  const [iptvCatalogError, setIptvCatalogError] = useState<string | null>(null);
   const [curatedTvChannels, setCuratedTvChannels] = useState<PresetTvChannel[]>(() => {
     try {
       const saved = localStorage.getItem(CURATED_TV_CHANNELS_STORAGE_KEY);
@@ -312,28 +314,6 @@ export function GitHubModal({
       return [];
     }
   });
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void fetch('/nook-english.json', { signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-        return parseNookIptvCatalog(await response.json());
-      })
-      .then(setEnglishIptvChannels)
-      .catch((error: unknown) => {
-        if (controller.signal.aborted) return;
-        setIptvCatalogError(
-          `Could not load the English IPTV catalog: ${
-            error instanceof Error ? error.message : 'Unexpected response.'
-          }`
-        );
-      });
-
-    return () => controller.abort();
-  }, []);
 
   useEffect(() => {
     try {
@@ -1824,10 +1804,11 @@ export function GitHubModal({
         {(activeTab === 'tv' || activeTab === 'music') && (
           <Suspense
             fallback={
-              <div className="flex items-center justify-center gap-2 py-10 text-xs text-[var(--muted)]">
-                <Loader2 className="h-4 w-4 animate-spin text-[var(--pink)]" />
-                <span>Loading media discovery…</span>
-              </div>
+              <PageLoadingShell
+                variant="content"
+                label="Loading media discovery"
+                description="Preparing TV, archive, and music results."
+              />
             }
           >
             <ArchiveDiscoveryTabs

@@ -52,6 +52,7 @@ export interface VideoLoopItem {
   playbackRate?: number;
   isLiveStream?: boolean;
   posterUrl?: string;
+  logo?: string;
   videoCategory?: 'loop' | 'tv' | 'movie';
   youtubeChannelId?: string;
   sizeBytes?: number;
