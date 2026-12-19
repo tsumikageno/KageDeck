@@ -2291,9 +2291,7 @@ function PlayerApp() {
               archiveVideos={pinnedVideos.filter((item) => item.videoCategory === 'movie')}
               tracks={allTracks}
               activity={mediaActivity}
-              radioStations={PRESET_RADIO_STATIONS.filter((station) =>
-                ['radio:ph-monsterrx', 'radio:en-nightride', 'radio:sleep-nature-rain'].includes(station.id)
-              )}
+              radioStations={PRESET_RADIO_STATIONS}
               searchQuery={stageSearchQuery}
               onPlayTv={(channel) => {
                 handleWatchTvOrMovie({
