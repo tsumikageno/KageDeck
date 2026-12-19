@@ -1,10 +1,10 @@
 # NOOK (KageDeck) — Codebase Audit
 
-**Audit date:** 2026-12-16
-**Audited branch:** `feat/settings-local-data-controls`
-**Audited commit:** `983abef88a58fccad1b0104e2ae96e04184816de`
+**Audit date:** 2026-12-19  
+**Audited branch:** `main`  
+**Audited commit:** `77592fe343322c441014a3196bb67366d9e9198b`  
 
-**Audit method:** Static inspection of the repository at the commit above. The typecheck and unit test results below are from the earlier 2026-12-14 audit, not a fresh run on this checkout. No interactive browser runtime testing of the live deployment or full media playback flows was performed. Findings distinguish confirmed code observations from potential residual risks.
+**Audit method:** Static inspection of the repository at the commit above. Typecheck and unit tests were initiated in the audit environment but did not complete within the available window due to dependency installation time; previous audit (2026-12-16) reported all tests passing. No interactive browser runtime testing of the live deployment or full media playback flows was performed. Findings distinguish confirmed code observations from potential residual risks.
 
 ---
 
@@ -14,21 +14,20 @@
 
 **Major strengths**
 - Thoughtful playback resilience: CORS fallback to a non-graph `Audio` element, Drive progressive streaming with blob fallback, load-id cancellation, and playback-intent tracking so late loads do not auto-play after the user has paused.
+- Bounded HLS retry controller (`HlsRetryController`) used by both Stage and Quick Preview with exponential backoff and finite network/media retry budgets.
 - Least-privilege Google Drive integration (`drive.file` scope + Google Picker) with tokens kept in memory and synced only as needed to the Service Worker.
 - Explicit, user-controlled offline downloads limited to built-in media, with a 250 MB cap, pinned-item protection from opportunistic eviction, and range-request support.
 - Solid URL validation that rejects private/local addresses, embedded credentials, and non-HTTPS cloud media.
-- GitHub personal access token stored in `sessionStorage` (tab lifetime) with cleanup of older `localStorage` credentials.
+- GitHub personal access token stored in `sessionStorage` (tab lifetime) with cleanup of older `localStorage` credentials on load.
 - CI workflow that runs typecheck, unit tests, and production build on push/PR to `main`.
 - Reduced-motion support and modal focus management present.
 
 **Major weaknesses**
-- Very large core components increase the cost of safe changes; line counts in earlier audit snapshots are historical and should not be used as current measurements.
+- Very large core components (`StagePanel.tsx` ~2284 lines, `GitHubModal.tsx` ~2037 lines, `App.tsx` substantial) increase the cost of safe changes.
 - Testing is primarily unit-level; higher-risk media, Drive, and Service Worker paths lack integration or component coverage.
 - Several Firebase/Google Cloud project-side checklist items remain open (documented as console work, not code defects).
 
 **Critical risks that could affect normal usage:** None confirmed. The highest practical residual risk is the maintainability cost of large components when future changes touch playback or library logic.
-
-Both Stage and Quick Preview now use `HlsRetryController` with exponential backoff and finite network/media retry budgets.
 
 ---
 
@@ -38,13 +37,13 @@ Both Stage and Quick Preview now use `HlsRetryController` with exponential backo
 
 | Severity | Status | Location | Finding | User impact | Recommended action | Regression risk | Validation |
 |----------|--------|----------|---------|-------------|--------------------|-----------------|------------|
-| Resolved | Confirmed | `src/components/QuickPreviewDock.tsx` | Quick Preview now uses `HlsRetryController` with bounded network and media retries, exponential backoff, teardown cleanup, and a visible failure state. | Prevents indefinite retries for a failed preview stream. | Keep retry budgets bounded and surface an error after exhaustion. | Low | Shared retry-controller unit tests cover both budgets and reset behavior; component-level HLS event testing remains a coverage opportunity. |
+| Resolved | Confirmed | `src/components/QuickPreviewDock.tsx` | Quick Preview uses `HlsRetryController` with bounded network and media retries, exponential backoff, teardown cleanup, and a visible failure state. | Prevents indefinite retries for a failed preview stream. | Keep retry budgets bounded and surface an error after exhaustion. | Low | Shared retry-controller unit tests cover both budgets and reset behavior; component-level HLS event testing remains a coverage opportunity. |
 | Low | Potential | `src/utils/audioEngine.ts` (blob cache + loadId), `src/utils/googleDrive.ts` | Blob URL cache is bounded (20 entries) with revoke helpers and load-id cancellation. Rapid source switches remain a classic residual leak window if a late promise resolves after cancellation. | Occasional extra memory until tab close under very rapid switching. | Keep existing cancellation; add a focused regression test for overlapping Drive blob resolutions. | Low | Test that a superseded loadId does not leave an un-revoked blob or start playback. |
 | Low | Potential | `public/drive-stream-sw.js` activate handler | `clients.claim()` is called after cache cleanup. A very slow device could theoretically see a brief uncontrolled window on first activation. | Transient “not controlled” state on first load of a new SW. | Acceptable for personal use; optional short post-claim readiness signal already partially mitigated. | Low | Manual check on a slow device or throttled network that shell loads correctly. |
 
 No evidence was found of audio/video pin mixing, unexpected Stage returns on media select, or broken offline shell from the reviewed code. Audio favorites and video pins are stored and restored separately (`favoriteIds` vs `pinnedVideos`).
 
-**HLS in Stage (Live TV):** `StagePanel.tsx` ~483–552 now constructs an `HlsRetryController`, resets on `MANIFEST_PARSED`, and applies exponential backoff with finite network (default 3) and media (default 2) retries before surfacing a user-visible error. Native HLS fallback is also present.
+**HLS in Stage (Live TV):** `StagePanel.tsx` constructs an `HlsRetryController`, resets on `MANIFEST_PARSED`, and applies exponential backoff with finite network (default 3) and media (default 2) retries before surfacing a user-visible error. Native HLS fallback is also present.
 
 **Audio engine HLS:** Fatal errors reject the load promise rather than looping; this is acceptable for radio-style streams.
 
@@ -64,10 +63,10 @@ No evidence was found of audio/video pin mixing, unexpected Stage returns on med
 
 | Severity | Status | Location | Finding | User impact | Recommended action | Regression risk | Validation |
 |----------|--------|----------|---------|-------------|--------------------|-----------------|------------|
-| Low | Informational | `src/App.tsx` ~216–224, `STORAGE_KEYS.TOKEN` | GitHub token lives in `sessionStorage` and older `localStorage` values are cleared on load. | Token dies with the tab; no long-lived browser persistence. | Keep current model. | Low | Confirm token is absent from `localStorage` after load and present only in `sessionStorage` while the tab is open. |
+| Low | Informational | `src/App.tsx` (STORAGE_KEYS.TOKEN, init and setter) | GitHub token lives in `sessionStorage` and older `localStorage` values are cleared on load. | Token dies with the tab; no long-lived browser persistence. | Keep current model. | Low | Confirm token is absent from `localStorage` after load and present only in `sessionStorage` while the tab is open. |
 | Low | Informational | `src/utils/googleDrive.ts`, `public/drive-stream-sw.js` | Drive access token is held in memory and posted to the SW via `MessageChannel`. SW clears it on 401. | No durable secret storage. | Keep. Optionally document the postMessage surface. | Low | Confirm SW receives token only from same-origin clients. |
 | Low | Informational (config) | `docs/FIREBASE_SECURITY_CHECKLIST.md`, `firebase-applet-config.json` | Firebase web config is public by design. Several project-side items remain unchecked (API key referrer/API restrictions, App Check, authorized domains, etc.). | Theoretical abuse of an unrestricted key if console restrictions are incomplete. | Complete the remaining checklist items in Firebase / Google Cloud consoles. No code change required for the core model. | Low | Verify restricted keys still allow Picker + Drive on production origin; confirm App Check does not block legitimate traffic. |
-| Low | Confirmed (positive) | `src/utils/securityValidation.ts`, callers in `mediaSources.ts`, `tvAndMovies.ts`, `LibraryPanel.tsx` | `validateHttpUrl` rejects private/local IPs (IPv4 + IPv6), credentials in URLs, and non-HTTPS for cloud media. Backup import uses `isSafeBackupMediaUrl`. | Prevents accidental or malicious local/private network fetches and credential leakage. | Keep and extend test coverage if new URL entry points are added. | Low | Existing unit tests cover the validator. |
+| Low | Confirmed (positive) | `src/utils/securityValidation.ts`, callers in media sources and library | `validateHttpUrl` rejects private/local IPs (IPv4 + IPv6), credentials in URLs, and non-HTTPS for cloud media. Backup import uses `isSafeBackupMediaUrl`. | Prevents accidental or malicious local/private network fetches and credential leakage. | Keep and extend test coverage if new URL entry points are added. | Low | Existing unit tests cover the validator. |
 | Low | Confirmed (positive) | Service Worker message handler | SW accepts only `SET_DRIVE_TOKEN` / `CLEAR_DRIVE_TOKEN` and a token request reply; no arbitrary code execution path observed. | Limited attack surface. | Keep message types narrow. | Low | Review any future message types. |
 
 No `dangerouslySetInnerHTML`, `eval`, or equivalent injection surfaces were observed in the reviewed source. User-controlled content is treated as media URLs or file blobs rather than rendered HTML.
@@ -140,7 +139,7 @@ No critical accessibility blockers were confirmed by static review. Settings/int
 
 ## 8. Automated Testing and CI
 
-**Existing coverage (51 unit tests, all passing in this audit):**
+**Existing coverage (approx. 57 unit tests):**
 - Audio engine loading status and cancellation
 - HLS retry controller
 - Offline media helpers
@@ -151,6 +150,7 @@ No critical accessibility blockers were confirmed by static review. Settings/int
 - Quick preview helpers
 - Error boundary
 - App startup smoke
+- IPTV build helpers
 
 **CI:** `.github/workflows/ci.yml` runs `npm ci`, typecheck, tests, and production build on push/PR to `main` with concurrency cancellation.
 
@@ -161,14 +161,14 @@ No critical accessibility blockers were confirmed by static review. Settings/int
 - Library import/export round-trip with mixed local placeholders and unsafe URL rejection.
 - Rapid track change while a Drive blob is resolving.
 
-**Validation performed in this audit:** `npm run typecheck` succeeded; `npm test` reported 51 passed, 0 failed.
+**Validation performed in this audit:** Typecheck and `npm test` were started; results were not obtained before the audit window closed. Prior audit on a nearby commit reported all tests passing.
 
 ---
 
 ## 9. Prioritized Roadmap
 
 ### Phase 1 — Critical security and reliability fixes
-- **Status:** Complete in the current checkout. Quick Preview uses the shared finite retry controller and displays an error after retry exhaustion.
+- **Status:** Complete in the current checkout. Quick Preview and Stage both use the shared finite retry controller and display an error after retry exhaustion.
 - **Remaining coverage:** Component-level checks for HLS event wiring and manual verification with a failing stream remain useful follow-ups.
 
 ### Phase 2 — Playback regression coverage
@@ -205,12 +205,12 @@ No critical accessibility blockers were confirmed by static review. Settings/int
 
 ## Explicit Limitations of This Audit
 
-- Static code inspection plus local typecheck and unit tests only.
-- No interactive browser testing of the live deployment (`https://kagedeck.vercel.app/`), no real media playback sessions, and no verification of Firebase/Google Cloud console state beyond the documented checklist.
+- Static code inspection only (plus partial attempt to run typecheck/tests).
+- No interactive browser testing of the live deployment, no real media playback sessions, and no verification of Firebase/Google Cloud console state beyond the documented checklist.
 - Line numbers are approximate and may shift with subsequent commits; file paths are exact.
 - No secrets, tokens, or credentials are included in this report.
 - Findings are scoped to the private, single-user purpose of NOOK; multi-tenant or commercial-scale concerns were not evaluated.
 
 ---
 
-**Conclusion:** NOOK remains a solid, dependable personal media lounge. The recent addition of bounded HLS retries in the Stage path closed the most notable reliability gap from the prior audit. Remaining work is incremental: close the Quick Preview retry loop, add a handful of high-value regression tests, finish the project-side Firebase checklist, and extract coherent pieces from the largest components only when changes touch them. No rewrite is warranted.
+**Conclusion:** NOOK remains a solid, dependable personal media lounge. Bounded HLS retries in both Stage and Quick Preview paths address the most notable reliability gaps from earlier reviews. Remaining work is incremental: add a handful of high-value regression tests, finish the project-side Firebase checklist, and extract coherent pieces from the largest components only when changes touch them. No rewrite is warranted.
