@@ -1,5 +1,10 @@
 import { ArrowRight, Film, Music2, Play, Radio, Search, Tv } from 'lucide-react';
 import type { AudioTrack, VideoLoopItem } from '../types/media';
+import {
+  DEFAULT_BROWSE_RADIO_TITLES,
+  DEFAULT_BROWSE_TV_TITLES,
+  rankBrowseRecommendations,
+} from '../utils/browseDefaults';
 import { rankRecommendations, type MediaActivity } from '../utils/mediaRecommendations';
 import type { PresetRadioStation } from '../utils/mediaSources';
 import type { PresetTvChannel } from '../utils/tvAndMovies';
@@ -123,10 +128,13 @@ export function StageBrowseHome({
     query ? filteredMessage.replace('{query}', searchQuery.trim()) : defaultMessage;
   const matches = (...values: Array<string | undefined>) =>
     !query || values.some((value) => value?.toLowerCase().includes(query));
-  const liveTv = rankRecommendations(
+  const liveTv = rankBrowseRecommendations(
     tvChannels.filter((channel) => matches(channel.title, channel.genre, channel.country)),
     activity,
     (channel) => ({ id: channel.id, kind: 'tv', category: channel.genre }),
+    (channel) => channel.title,
+    DEFAULT_BROWSE_TV_TITLES,
+    Boolean(query),
     8
   );
   const continueWatching = rankRecommendations(
@@ -155,10 +163,13 @@ export function StageBrowseHome({
     }),
     8
   );
-  const radio = rankRecommendations(
+  const radio = rankBrowseRecommendations(
     radioStations.filter((station) => matches(station.title, station.genre, station.region)),
     activity,
     (station) => ({ id: station.id, kind: 'radio', category: station.region }),
+    (station) => station.title,
+    DEFAULT_BROWSE_RADIO_TITLES,
+    Boolean(query),
     8
   );
   const searchResults = query
