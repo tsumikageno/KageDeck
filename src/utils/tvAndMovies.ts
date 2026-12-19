@@ -40,6 +40,26 @@ export interface PresetTvChannel {
   youtubeChannelId?: string;
 }
 
+const TV_CATEGORIES: TvCategory[] = [
+  'anime',
+  'animation',
+  'docs',
+  'movies',
+  'ph',
+  'news',
+  'sports',
+  'chill',
+  'kids',
+  'music',
+  'lifestyle',
+  'faith',
+  'shopping',
+  'community',
+  'general',
+  'iptv',
+  'curated',
+];
+
 export function parseNookIptvCatalog(value: unknown): PresetTvChannel[] {
   if (!Array.isArray(value)) {
     throw new Error('The English IPTV catalog must be a JSON array.');
@@ -65,16 +85,29 @@ export function parseNookIptvCatalog(value: unknown): PresetTvChannel[] {
 
     const url = validateHttpUrl(entry.url, { allowHttp: true }).toString();
     const logo = entry.logo ? validateHttpUrl(entry.logo).toString() : undefined;
+    const category = typeof entry.category === 'string' && TV_CATEGORIES.includes(entry.category as TvCategory)
+      ? entry.category as TvCategory
+      : 'iptv';
+    const genre = typeof entry.genre === 'string' && entry.genre.trim()
+      ? entry.genre.trim()
+      : 'English IPTV';
+    const format = typeof entry.format === 'string' && entry.format.trim()
+      ? entry.format.trim()
+      : url.toLowerCase().includes('.m3u8')
+      ? 'HLS LIVE'
+      : 'MP4 STREAM';
 
     return {
       id: `iptv:${url}`,
       title: entry.name.trim(),
-      genre: 'English IPTV',
-      category: 'iptv',
+      genre,
+      category,
       url,
-      format: url.toLowerCase().includes('.m3u8') ? 'HLS LIVE' : 'MP4 STREAM',
+      format,
       country: entry.country.trim(),
       ...(logo ? { logo } : {}),
+      ...(entry.requiresVpn === true ? { requiresVpn: true } : {}),
+      ...(entry.vpnSuspected === true ? { vpnSuspected: true } : {}),
     };
   });
 }

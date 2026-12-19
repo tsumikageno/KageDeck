@@ -1,8 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { LegalPage } from './components/LegalPage';
 import type { User } from 'firebase/auth';
 import type { SourceModalTab } from './components/GitHubModal';
+import { StageBrowseHome } from './components/StageBrowseHome';
+import { StageMiniPlayer } from './components/StageMiniPlayer';
 import { StagePanel, STAGE_VIEW_STORAGE_KEY } from './components/StagePanel';
+import { PageLoadingShell } from './components/PageLoadingShell';
 import { TopBar, type NavTarget } from './components/TopBar';
 import { TransportBar } from './components/TransportBar';
 import { VisualLoopsPanel } from './components/VisualLoopsPanel';
@@ -19,6 +23,14 @@ import type {
 import { audioEngine } from './utils/audioEngine';
 import { OFFLINE_MEDIA_CACHE, OFFLINE_MEDIA_META_CACHE } from './utils/offlineMedia';
 import { useOfflineMedia } from './utils/useOfflineMedia';
+import {
+  markMediaUnavailable,
+  MEDIA_ACTIVITY_STORAGE_KEY,
+  rankRecommendations,
+  recordMediaActivity,
+  readMediaActivity,
+  type MediaActivity,
+} from './utils/mediaRecommendations';
 import { validateHttpUrl } from './utils/securityValidation';
 import {
   fetchGitHubRepoMedia,
@@ -74,6 +86,7 @@ import {
   isConfiguredAmbientSceneId,
 } from './data/ambientScenes';
 import { CURATED_TV_CHANNELS_STORAGE_KEY, IPTV_CHANNELS_STORAGE_KEY } from './utils/tvAndMovies';
+import { useTvCatalog } from './utils/useTvCatalog';
 
 const GitHubModal = lazy(() =>
   import('./components/GitHubModal').then((module) => ({ default: module.GitHubModal }))
@@ -109,6 +122,7 @@ const STORAGE_KEYS = {
   STAGE_VIEW: STAGE_VIEW_STORAGE_KEY,
   IPTV_CHANNELS: IPTV_CHANNELS_STORAGE_KEY,
   CURATED_TV_CHANNELS: CURATED_TV_CHANNELS_STORAGE_KEY,
+  MEDIA_ACTIVITY: MEDIA_ACTIVITY_STORAGE_KEY,
 };
 const PREFS_WRITE_DEBOUNCE_MS = 250;
 
@@ -279,6 +293,8 @@ function PlayerApp() {
     readJson<AudioTrack[]>(STORAGE_KEYS.FAVORITE_TRACKS, [])
   );
   const [pinnedVideos, setPinnedVideos] = useState<VideoLoopItem[]>(() => readJson<VideoLoopItem[]>(STORAGE_KEYS.PINNED_VIDEOS, []));
+  const [mediaActivity, setMediaActivity] = useState<MediaActivity[]>(readMediaActivity);
+  const { channels: englishIptvChannels, error: iptvCatalogError } = useTvCatalog();
   const [localPlaceholders, setLocalPlaceholders] = useState<LocalMediaPlaceholder[]>(() =>
     readJson<LocalMediaPlaceholder[]>(STORAGE_KEYS.LOCAL_PLACEHOLDERS, [])
   );
@@ -384,6 +400,10 @@ function PlayerApp() {
   const [activeTarget, setActiveTarget] = useState<NavTarget>(() =>
     getNavigationTarget(window.location.pathname)
   );
+  const [stageView, setStageView] = useState<'browse' | 'player'>('browse');
+  const [stageSearchQuery, setStageSearchQuery] = useState('');
+  const [hasStagePlayback, setHasStagePlayback] = useState(false);
+  const [stagePlaybackKind, setStagePlaybackKind] = useState<'audio' | 'visual'>('visual');
   const [hasLoadedLibraryPanel, setHasLoadedLibraryPanel] = useState(
     () => getNavigationTarget(window.location.pathname) === 'library'
   );
@@ -485,6 +505,21 @@ function PlayerApp() {
     () => allTracks.find((t) => t.id === currentTrackId) || allTracks[0] || null,
     [allTracks, currentTrackId]
   );
+
+  const recordPlayback = useCallback(
+    (activity: Pick<MediaActivity, 'id' | 'kind' | 'category'>) => {
+      setMediaActivity((previous) => recordMediaActivity(previous, activity));
+    },
+    []
+  );
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MEDIA_ACTIVITY_STORAGE_KEY, JSON.stringify(mediaActivity));
+    } catch {
+      // Ignore storage quota issues.
+    }
+  }, [mediaActivity]);
 
   // Persist user preferences
   useEffect(() => {
@@ -822,6 +857,14 @@ function PlayerApp() {
   // Audio playback actions
   const playSpecificTrack = useCallback(
     async (track: AudioTrack, overrideDriveToken?: string | null) => {
+      setStageView('player');
+      setHasStagePlayback(true);
+      setStagePlaybackKind('audio');
+      recordPlayback({
+        id: track.id,
+        kind: track.source === 'radio' ? 'radio' : 'music',
+        category: track.source === 'radio' ? 'radio' : track.artist,
+      });
       quickPreviewRef.current = null;
       quickPreviewAudioSnapshotRef.current = null;
       setQuickPreview(null);
@@ -841,9 +884,11 @@ function PlayerApp() {
           githubToken,
           overrideDriveToken !== undefined ? overrideDriveToken : driveToken
         );
+        return true;
       } catch (err) {
-        if (requestId !== playbackRequestRef.current) return;
+        if (requestId !== playbackRequestRef.current) return false;
         setIsPlaying(false);
+        setMediaActivity((previous) => markMediaUnavailable(previous, track.id));
         const msg =
           err instanceof Error ? err.message : 'Unable to play this track.';
         const needsDriveReconnect =
@@ -856,9 +901,10 @@ function PlayerApp() {
           setAudioErrorNeedsDriveReconnect(true);
         }
         setAudioError(msg);
+        return false;
       }
     },
-    [githubToken, driveToken]
+    [driveToken, githubToken, recordPlayback]
   );
 
   const handleNext = useCallback(() => {
@@ -1706,6 +1752,14 @@ function PlayerApp() {
 
   // Live TV & Public-Domain Movie watch handler
   const handleWatchPinnedVideo = (item: VideoLoopItem) => {
+    setStageView('player');
+    setHasStagePlayback(true);
+    setStagePlaybackKind('visual');
+    recordPlayback({
+      id: item.id,
+      kind: item.videoCategory === 'movie' ? 'movie' : 'tv',
+      category: item.videoCategory || 'tv',
+    });
     closeQuickPreview();
     const liveMatch = allVisualLoops.find(
       (visual) => visual.id === item.id || (Boolean(item.url) && visual.url === item.url)
@@ -1730,6 +1784,7 @@ function PlayerApp() {
         format: item.format,
         isLiveStream: Boolean(item.isLiveStream),
         posterUrl: item.posterUrl,
+        logo: item.logo,
         videoCategory: item.videoCategory,
         youtubeChannelId: item.youtubeChannelId,
       });
@@ -1760,9 +1815,18 @@ function PlayerApp() {
     format: string;
     isLiveStream: boolean;
     posterUrl?: string;
+    logo?: string;
     videoCategory: 'tv' | 'movie';
     youtubeChannelId?: string;
   }) => {
+    setStageView('player');
+    setHasStagePlayback(true);
+    setStagePlaybackKind('visual');
+    recordPlayback({
+      id: params.id || `${params.videoCategory}:${params.url}`,
+      kind: params.videoCategory,
+      category: params.videoCategory,
+    });
     closeQuickPreview();
     const item: VideoLoopItem = {
       id: params.id || `${params.videoCategory}:${params.url}`,
@@ -1773,6 +1837,7 @@ function PlayerApp() {
       format: params.format,
       isLiveStream: params.isLiveStream,
       posterUrl: params.posterUrl,
+      logo: params.logo,
       videoCategory: params.videoCategory,
       youtubeChannelId: params.youtubeChannelId,
     };
@@ -2112,6 +2177,32 @@ function PlayerApp() {
     handleToggleFavorite(station.id);
   };
 
+  const handlePlayPresetRadio = async (station: PresetRadioStation) => {
+    const orderedStations = [
+      station,
+      ...rankRecommendations(
+        PRESET_RADIO_STATIONS.filter((candidate) => candidate.id !== station.id),
+        mediaActivity,
+        (candidate) => ({ id: candidate.id, kind: 'radio', category: candidate.region }),
+        5
+      ),
+    ];
+    for (const candidate of orderedStations) {
+      const savedTrack = radioTracks.find((track) => track.id === candidate.id);
+      const track: AudioTrack = savedTrack || {
+        id: candidate.id,
+        title: candidate.title,
+        artist: candidate.genre,
+        album: 'Live Radio',
+        url: candidate.url,
+        source: 'radio',
+        format: candidate.format,
+        isLiveStream: true,
+      };
+      if (await playSpecificTrack(track)) return;
+    }
+  };
+
   const handleToggleFavorite = (trackId: string) => {
     setFavoriteIds((prev) => {
       const next = new Set(prev);
@@ -2192,11 +2283,79 @@ function PlayerApp() {
           }
         >
           <div className={activeTarget === 'stage' ? 'w-full lg:col-span-12' : 'hidden'}>
-            <StagePanel
+            {stageView === 'browse' && <StageBrowseHome
+              tvChannels={englishIptvChannels}
+              continueVideos={pinnedVideos.filter(
+                (item) => item.videoCategory === 'tv' || item.videoCategory === 'movie'
+              )}
+              archiveVideos={pinnedVideos.filter((item) => item.videoCategory === 'movie')}
+              tracks={allTracks}
+              activity={mediaActivity}
+              radioStations={PRESET_RADIO_STATIONS.filter((station) =>
+                ['radio:ph-monsterrx', 'radio:en-nightride', 'radio:sleep-nature-rain'].includes(station.id)
+              )}
+              searchQuery={stageSearchQuery}
+              onPlayTv={(channel) => {
+                handleWatchTvOrMovie({
+                  id: channel.id,
+                  url: channel.url,
+                  title: channel.title,
+                  format: channel.format,
+                  isLiveStream: true,
+                  logo: channel.logo,
+                  videoCategory: 'tv',
+                  youtubeChannelId: channel.youtubeChannelId,
+                });
+              }}
+              onPlayVideo={handleWatchPinnedVideo}
+              onPlayTrack={(track) => void playSpecificTrack(track)}
+              onPlayRadio={handlePlayPresetRadio}
+              onOpenTv={() => handleNavigate('tv')}
+              onOpenArchive={() => handleNavigate('archive')}
+              onOpenMusic={() => handleNavigate('library')}
+              onOpenRadio={() => handleNavigate('radio')}
+            />}
+            {stageView === 'player' && (
+              <div className="mb-3 grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-center">
+                <button
+                  type="button"
+                  onClick={() => setStageView('browse')}
+                  className="nook-control-btn px-3 text-[var(--muted)]"
+                >
+                  <ArrowLeft aria-hidden="true" className="h-3.5 w-3.5" />
+                  Back to Browse
+                </button>
+                <div className="flex w-full min-w-0 gap-2 sm:col-start-2 sm:justify-self-center sm:max-w-xl">
+                  <label className="relative min-w-0 flex-1">
+                    <span className="sr-only">Search TV, archive, or music</span>
+                    <input
+                      type="search"
+                      value={stageSearchQuery}
+                      onChange={(event) => setStageSearchQuery(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') setStageView('browse');
+                      }}
+                      placeholder="Search TV, archive, or music…"
+                      className="nook-field w-full py-2 pr-3 pl-3"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setStageView('browse')}
+                    className="nook-control-solid shrink-0"
+                  >
+                    Search browse
+                  </button>
+                </div>
+              </div>
+            )}
+            <div className={stageView === 'player' ? '' : 'hidden'}>
+              <StagePanel
               currentTrack={currentTrack}
               isPlaying={isPlaying}
               onTogglePlay={() => void handleTogglePlay()}
               activeVisual={activeVisual}
+              tvChannels={englishIptvChannels}
               visualizerStyle={visualizerStyle}
               onChangeVisualizerStyle={setVisualizerStyle}
               colorFilter={colorFilter}
@@ -2223,7 +2382,8 @@ function PlayerApp() {
               savedStreamsCount={savedStreamsCount}
               onResetVisualDefaults={handleResetVisualDefaults}
               onClearSavedStreams={handleClearSavedStreams}
-            />
+              />
+            </div>
           </div>
 
           {hasLoadedLibraryPanel && (
@@ -2231,9 +2391,10 @@ function PlayerApp() {
               <Suspense
                 fallback={
                   activeTarget === 'library' ? (
-                    <div role="status" className="py-6 text-center text-sm text-[var(--muted)]">
-                      Loading library…
-                    </div>
+                    <PageLoadingShell
+                      label="Loading library"
+                      description="Preparing your tracks, favorites, and saved media."
+                    />
                   ) : null
                 }
               >
@@ -2340,9 +2501,10 @@ function PlayerApp() {
         {activeTarget === 'settings' && (
           <Suspense
             fallback={
-              <div role="status" className="mx-auto w-full max-w-[1440px] px-3 pt-6 sm:px-6 sm:pt-8">
-                Loading settings…
-              </div>
+              <PageLoadingShell
+                label="Loading settings"
+                description="Preparing your preferences and library controls."
+              />
             }
           >
             <SettingsPage
@@ -2362,9 +2524,10 @@ function PlayerApp() {
           <Suspense
             fallback={
               activeDestination ? (
-                <div role="status" className="mx-auto w-full max-w-[1440px] px-3 pt-6 sm:px-6 sm:pt-8">
-                  Loading media sources…
-                </div>
+                <PageLoadingShell
+                  label="Loading media sources"
+                  description="Preparing the connections and discovery tools."
+                />
               ) : (
                 <div
                   className="fixed inset-0 z-50 flex items-center justify-center nook-modal-backdrop p-3 sm:p-4"
@@ -2374,10 +2537,14 @@ function PlayerApp() {
                     role="dialog"
                     aria-modal="true"
                     aria-label="Media sources"
-                    className="nook-modal-surface flex w-full max-w-md items-center justify-between gap-4 rounded-xl border p-5"
+                    className="w-full max-w-md"
                     onClick={(event) => event.stopPropagation()}
                   >
-                    <span role="status">Loading media sources…</span>
+                    <PageLoadingShell
+                      variant="modal"
+                      label="Loading media sources"
+                      description="Preparing the connection options."
+                    />
                     <button
                       type="button"
                       onClick={() => setIsConnectOpen(false)}
@@ -2433,6 +2600,8 @@ function PlayerApp() {
               onWatchTvOrMovie={handleWatchTvOrMovie}
               pinnedVideoIds={pinnedVideoIds}
               pinnedVideos={pinnedVideos}
+              englishIptvChannels={englishIptvChannels}
+              iptvCatalogError={iptvCatalogError}
               onTogglePinnedVideo={handleTogglePinnedVideo}
               onAddCloudStorageUrl={handleAddCloudStorageUrl}
               onImportArchiveMusicTracks={handleImportArchiveMusicTracks}
@@ -2453,6 +2622,17 @@ function PlayerApp() {
             onPlayInStage={handlePlayPreviewInStage}
           />
         </Suspense>
+      )}
+
+      {activeTarget === 'stage' && stageView === 'browse' && hasStagePlayback && (
+        <StageMiniPlayer
+          activeVisual={activeVisual}
+          currentTrack={currentTrack}
+          mediaKind={stagePlaybackKind}
+          isPlaying={isPlaying}
+          onTogglePlay={() => void handleTogglePlay()}
+          onExpand={() => setStageView('player')}
+        />
       )}
 
       <TransportBar

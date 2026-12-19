@@ -123,7 +123,7 @@ export function TopBar({
         }`}
       >
         <div
-          className={`flex shrink-0 items-center ${
+          className={`group/sidebar-header relative flex shrink-0 items-center ${
             sidebarCollapsed ? 'justify-center gap-1' : 'justify-between gap-2'
           }`}
         >
@@ -151,7 +151,11 @@ export function TopBar({
             aria-controls="desktop-sidebar"
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             onClick={onToggleSidebar}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--pink)] cursor-pointer"
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--muted)] transition-colors hover:bg-[var(--card)] hover:text-[var(--pink)] cursor-pointer ${
+              sidebarCollapsed
+                ? 'absolute inset-0 z-10 h-full w-full rounded-md bg-[var(--bg)]/90 opacity-0 group-hover/sidebar-header:opacity-100 focus-visible:opacity-100'
+                : ''
+            }`}
           >
             {sidebarCollapsed ? (
               <PanelLeftOpen className="h-4 w-4" />
@@ -247,7 +251,7 @@ export function TopBar({
               <span className="block font-display text-lg font-medium tracking-tight text-[var(--text)] group-hover:text-[var(--pink)]">
                 NOOK
               </span>
-              <span className="block nook-type-caption uppercase tracking-[0.2em] text-[var(--muted)]">
+              <span className="hidden nook-type-caption uppercase tracking-[0.2em] text-[var(--muted)] sm:block">
                 NO CAP. JUST CARRY.
               </span>
             </span>

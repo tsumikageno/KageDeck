@@ -64,6 +64,7 @@ interface ArchiveDiscoveryTabsProps {
     format: string;
     isLiveStream: boolean;
     posterUrl?: string;
+    logo?: string;
     videoCategory: 'tv' | 'movie';
     youtubeChannelId?: string;
   }) => void;
@@ -183,6 +184,9 @@ export default function ArchiveDiscoveryTabs({
     }
   }
   const iptvCountries = Array.from(iptvCountryCounts.keys()).sort((a, b) => a.localeCompare(b));
+  const catalogTvChannels = englishIptvChannels.length > 0
+    ? allIptvChannels
+    : [...PRESET_TV_CHANNELS, ...iptvChannels];
   const channelSource = tvCategoryFilter === 'imported'
     ? iptvChannels
     : tvCategoryFilter === 'iptv'
@@ -190,8 +194,8 @@ export default function ArchiveDiscoveryTabs({
     : tvCategoryFilter === 'curated'
       ? curatedTvChannels
       : tvCategoryFilter === 'all'
-        ? [...PRESET_TV_CHANNELS, ...curatedTvChannels]
-        : PRESET_TV_CHANNELS;
+        ? [...catalogTvChannels, ...curatedTvChannels]
+        : catalogTvChannels;
   const pinnedTvCount = channelSource.filter(
     (channel) =>
       (!['iptv', 'imported'].includes(tvCategoryFilter) || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
@@ -529,6 +533,7 @@ export default function ArchiveDiscoveryTabs({
                               source: 'url',
                               format: ch.format,
                               isLiveStream: true,
+                              logo: ch.logo,
                               videoCategory: 'tv',
                               youtubeChannelId: ch.youtubeChannelId,
                             })}
@@ -556,6 +561,7 @@ export default function ArchiveDiscoveryTabs({
                                 title: ch.title,
                                 format: ch.format,
                                 isLiveStream: true,
+                                logo: ch.logo,
                                 videoCategory: 'tv',
                                 youtubeChannelId: ch.youtubeChannelId,
                               });
@@ -569,7 +575,7 @@ export default function ArchiveDiscoveryTabs({
                       ) : (
                         <>
                       <button type="button" onClick={() => void checkStreamStatus(ch.id, ch.url, 'video').then((status) => onIptvVpnCheck(ch.id, status === 'unavailable'))} disabled={streamStatuses[ch.id] === 'checking'} title="A failed check may mean geo-blocked, offline, or browser-blocked" className="rounded-lg border border-[var(--border)] px-2 py-1.5 nook-type-caption text-[var(--muted)] hover:text-[var(--text)] disabled:opacity-50 cursor-pointer">{streamStatuses[ch.id] === 'checking' ? '…' : 'Check'}</button>
-                      <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
+                      <button type="button" onClick={() => onTogglePinnedVideo({ id: ch.id, title: ch.title, kind: 'video', url: ch.url, source: 'url', format: ch.format, isLiveStream: true, logo: ch.logo, videoCategory: 'tv' })} aria-label={isPinned ? `Unpin ${ch.title} from Watch Later` : `Pin ${ch.title} to Watch Later`} aria-pressed={isPinned} title={isPinned ? 'Pinned to Watch Later' : 'Pin to Watch Later'} className={`flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border)] transition-colors cursor-pointer ${isPinned ? 'text-[var(--pink)]' : 'text-[var(--muted)] hover:text-[var(--pink)]'}`}><Bookmark className={`h-3.5 w-3.5 ${isPinned ? 'fill-current' : ''}`} /></button>
                       <button
                         type="button"
                         onClick={() => onQuickPreview({
@@ -582,6 +588,7 @@ export default function ArchiveDiscoveryTabs({
                             source: 'url',
                             format: ch.format,
                             isLiveStream: true,
+                            logo: ch.logo,
                             videoCategory: 'tv',
                           },
                         })}
@@ -600,6 +607,7 @@ export default function ArchiveDiscoveryTabs({
                             title: ch.title,
                             format: ch.format,
                             isLiveStream: true,
+                            logo: ch.logo,
                             videoCategory: 'tv',
                           });
                           onClose();

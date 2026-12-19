@@ -1,6 +1,6 @@
 # Nook Product Roadmap
 
-**Last checked against the codebase:** 2026-12-16
+**Last checked against the codebase:** 2026-12-19
 **Repository:** [tsumikageno/KageDeck](https://github.com/tsumikageno/KageDeck)
 
 This is the single roadmap for shipped work, active follow-ups, and known constraints. Implementation status below was checked against the current `chore/codebase-quick-wins` checkout. It is not, by itself, evidence that a change was merged, deployed, profiled, or manually tested. Owner-reported and device-level validation is labeled separately.
@@ -15,6 +15,7 @@ This is the single roadmap for shipped work, active follow-ups, and known constr
 - **Nook Improvements Phases 3–5 — Visual consistency, management UX, runtime optimization:** implemented.
 - **HLS retry reliability:** Stage and Quick Preview use bounded network/media retry budgets, exponential backoff, final recovery messaging, and shared retry-controller unit coverage.
 - **Open engineering follow-ups:** complete Firebase/Google Cloud console restrictions and App Check review, stabilize remaining app-to-panel callbacks/props, measure rendering with a profiler, consider splitting GitHubModal tab bodies into separate chunks, and complete an authenticated GitHub round-trip.
+- **Stage Browse Home:** implemented with responsive rails/grids, unified local search, Featured Radio, mini-player continuity, reusable loading shells, and local activity-based recommendations. See [Browse Home](./BROWSE_HOME.md).
 
 ## Nook Improvements
 

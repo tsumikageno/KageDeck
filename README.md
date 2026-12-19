@@ -11,6 +11,9 @@ A cozy, installable browser-based personal media lounge for music, live radio, T
 - **Live TV & Public-Domain Cinema**: Legal HLS **Live TV** (`Anime`, `Docs`, `Movies`, `PH`, `News`, `Music`) and searchable **Archive.org MP4** titles with Watch Mode, timeline scrubbing, and `CC` / `.srt` / `.vtt` subtitle support.
 - **Bands & Music Archive**: Search **Archive.org** (`Live Concerts`, `Electronic & Lo-Fi`, `Free Music Archive`, `Vintage Jazz`) and load sorted MP3 tracklists straight into your queue.
 - **Stage & Audio Polish**: Real-time Web Audio visualizers (`Horizon`, `Orbital`, `Grid`, `Particles`, `Clean`), color grading with beat pulse, auto-hiding Stage controls across Standard/Theater/Fullscreen, bass boost, shuffle/loop, favorites, and sleep timer.
+- **Browse Home**: A friendly Stage home with responsive phone rails, tablet/desktop grids, Continue Watching, Live TV, Archive, Featured Radio, Music, a unified local search rail, and logo/poster fallbacks.
+- **Personalized Recommendations**: Browse ordering learns from recent and frequent playback locally, favors familiar categories, and temporarily skips streams that recently failed.
+- **Mini Player & Loading Shells**: Return to Browse without losing playback through the lower-right mini player, while lazy pages use reusable nook-style loading layouts instead of blank screens.
 - **Ambient Scenes & Visual Loops**: A dedicated visual library for atmospheric scenes and looping backgrounds.
 - **Installable PWA**: Install Nook on supported desktop and mobile browsers for an app-like experience.
 - **Offline Support**: The app shell is cached for offline reopening, and supported built-in media can be explicitly downloaded and managed from the library.
@@ -45,6 +48,14 @@ npm run build
 
 - **In the app**: Open **Integrations** (top bar) or **All Sources** (Library) to connect cloud sources or browse live streams and archives.
 - **Local repo folders**: Drop files into `media/audio/` (`.mp3`, `.wav`, `.ogg`, `.flac`, `.m4a`, `.aac`, `.opus`, `.weba`) or `media/video/` (`.mp4`, `.webm`, `.mov`, `.m4v`, `.gif`) for automatic discovery.
+
+## Browse Home
+
+Open **Stage** to start at the Browse home. Cards are keyboard accessible and adapt between horizontal phone rails and tablet/desktop grids. The search field appears in the player header and returns a unified rail across the loaded TV catalog, Featured Radio, loaded music, and saved media. Use the detailed TV, Radio, Archive, and Library destinations for deeper filters and remote discovery.
+
+Browse recommendations are local-only. Nook records bounded playback activity in the browser, using recency, play frequency, and category affinity to order cards. A stream that fails is temporarily omitted and radio playback tries the next recommended station. Clearing local Nook data also clears this activity history.
+
+See [docs/BROWSE_HOME.md](docs/BROWSE_HOME.md) for the component and data-flow notes.
 
 ## English IPTV Catalog
 
