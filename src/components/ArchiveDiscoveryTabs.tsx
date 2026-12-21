@@ -202,7 +202,7 @@ export default function ArchiveDiscoveryTabs({
   const baseTvChannels = channelSource.filter(
     (channel) =>
       (tvCategoryFilter === 'all' || tvCategoryFilter === 'imported' || channel.category === tvCategoryFilter) &&
-      (!['iptv', 'imported'].includes(tvCategoryFilter) || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (tvCategoryFilter !== 'imported' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
       (!tvSearch || `${channel.title} ${channel.genre} ${channel.country ?? ''}`.toLowerCase().includes(tvSearch.toLowerCase())) &&
       (!pinnedTvOnly || pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   );
@@ -352,7 +352,7 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'community', label: 'Community' },
                         { id: 'general', label: 'General' },
                         ...(iptvChannels.length > 0 ? [{ id: 'imported' as const, label: `Imported (${iptvChannels.length})` }] : []),
-                                                ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
+                        ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
                     ).map((opt) => (
                       <button
