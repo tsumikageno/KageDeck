@@ -19,7 +19,6 @@ export type TvCategory =
   | 'shopping'
   | 'community'
   | 'general'
-  | 'iptv'
   | 'curated';
 
 export const IPTV_CHANNELS_STORAGE_KEY = 'kagedeck.iptvChannels.v1';
@@ -56,7 +55,6 @@ const TV_CATEGORIES: TvCategory[] = [
   'shopping',
   'community',
   'general',
-  'iptv',
   'curated',
 ];
 
@@ -87,10 +85,10 @@ export function parseNookIptvCatalog(value: unknown): PresetTvChannel[] {
     const logo = entry.logo ? validateHttpUrl(entry.logo).toString() : undefined;
     const category = typeof entry.category === 'string' && TV_CATEGORIES.includes(entry.category as TvCategory)
       ? entry.category as TvCategory
-      : 'iptv';
+      : 'general';
     const genre = typeof entry.genre === 'string' && entry.genre.trim()
       ? entry.genre.trim()
-      : 'English IPTV';
+      : 'General';
     const format = typeof entry.format === 'string' && entry.format.trim()
       ? entry.format.trim()
       : url.toLowerCase().includes('.m3u8')
