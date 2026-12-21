@@ -1073,7 +1073,7 @@ export function parseIptvM3u(text: string): PresetTvChannel[] {
       id: `iptv:${validatedUrl}`,
       title: rawName || 'Live TV Channel',
       genre: groupMatch?.[1] || 'Live TV',
-      category: 'iptv',
+      category: 'general',
       url: validatedUrl,
       format: formatMatch[1] === 'm3u8' ? 'HLS LIVE' : formatMatch[1] === 'webm' ? 'WEBM' : 'MP4 STREAM',
     });
