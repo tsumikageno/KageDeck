@@ -292,7 +292,16 @@ async function main() {
     fetchJson('logos'),
     fetchJson('streams'),
   ]);
-  const catalog = buildNookEnglishCatalog({ channels, countries, feeds, logos, streams });
+  const generatedCatalog = buildNookEnglishCatalog({ channels, countries, feeds, logos, streams });
+  const metadata = JSON.parse(await readFile(METADATA_PATH, 'utf8'));
+  const catalog = mergeNookChannelMetadata(generatedCatalog, metadata);
+  const metadataMatches = catalog.filter((channel) =>
+    channel.category || channel.genre || channel.format || channel.requiresVpn === true
+  ).length;
+  if (metadataMatches === 0) {
+    throw new Error('No curated channel metadata matched the generated catalog; refusing to overwrite the catalog.');
+  }
+  console.log(`Applied curated metadata to ${metadataMatches} of ${catalog.length} channels.`);
   if (catalog.length === 0) {
     throw new Error('No English channels with matching feeds and streams were found.');
   }
