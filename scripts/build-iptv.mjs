@@ -302,6 +302,10 @@ async function main() {
     throw new Error('No curated channel metadata matched the generated catalog; refusing to overwrite the catalog.');
   }
   console.log(`Applied curated metadata to ${metadataMatches} of ${catalog.length} channels.`);
+  const unmatchedMetadata = Object.keys(metadata.channels).length - metadataMatches;
+  if (unmatchedMetadata > 0) {
+    console.warn(`${unmatchedMetadata} curated metadata entries did not match the current catalog; they remain stored for possible channel reappearance.`);
+  }
   if (catalog.length === 0) {
     throw new Error('No English channels with matching feeds and streams were found.');
   }
