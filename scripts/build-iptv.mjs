@@ -22,7 +22,7 @@ function isRecord(value) {
 const NOOK_TV_CATEGORIES = new Set([
   'anime', 'animation', 'docs', 'movies', 'ph', 'news', 'sports', 'chill',
   'kids', 'music', 'lifestyle', 'faith', 'shopping', 'community', 'general',
-  'iptv', 'curated',
+  'curated',
 ]);
 
 export function normalizeNookStreamUrl(value) {
