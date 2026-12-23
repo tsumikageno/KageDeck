@@ -189,8 +189,6 @@ export default function ArchiveDiscoveryTabs({
     : [...PRESET_TV_CHANNELS, ...iptvChannels];
   const channelSource = tvCategoryFilter === 'imported'
     ? iptvChannels
-    : tvCategoryFilter === 'iptv'
-    ? allIptvChannels
     : tvCategoryFilter === 'curated'
       ? curatedTvChannels
       : tvCategoryFilter === 'all'
@@ -198,13 +196,13 @@ export default function ArchiveDiscoveryTabs({
         : catalogTvChannels;
   const pinnedTvCount = channelSource.filter(
     (channel) =>
-      (!['iptv', 'imported'].includes(tvCategoryFilter) || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (tvCategoryFilter !== 'imported' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
       (pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   ).length;
   const baseTvChannels = channelSource.filter(
     (channel) =>
       (tvCategoryFilter === 'all' || tvCategoryFilter === 'imported' || channel.category === tvCategoryFilter) &&
-      (!['iptv', 'imported'].includes(tvCategoryFilter) || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
+      (tvCategoryFilter !== 'imported' || iptvCountryFilter === 'all' || channel.country === iptvCountryFilter) &&
       (!tvSearch || `${channel.title} ${channel.genre} ${channel.country ?? ''}`.toLowerCase().includes(tvSearch.toLowerCase())) &&
       (!pinnedTvOnly || pinnedVideoIds.has(channel.id) || pinnedVideoIds.has(channel.url))
   );
@@ -248,7 +246,7 @@ export default function ArchiveDiscoveryTabs({
     const objectUrl = URL.createObjectURL(new Blob([playlist], { type: 'audio/x-mpegurl;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = objectUrl;
-    link.download = 'kagedeck-selected-channels.m3u';
+    link.download = 'nook-selected-channels.m3u';
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
   };
@@ -354,7 +352,6 @@ export default function ArchiveDiscoveryTabs({
                         { id: 'community', label: 'Community' },
                         { id: 'general', label: 'General' },
                         ...(iptvChannels.length > 0 ? [{ id: 'imported' as const, label: `Imported (${iptvChannels.length})` }] : []),
-                        ...(allIptvChannels.length > 0 ? [{ id: 'iptv' as const, label: `IPTV (${allIptvChannels.length})` }] : []),
                         ...(curatedTvChannels.length > 0 ? [{ id: 'curated' as const, label: `Curated (${curatedTvChannels.length})` }] : []),
                       ] as const
                     ).map((opt) => (
@@ -434,7 +431,7 @@ export default function ArchiveDiscoveryTabs({
                       />
                     </>
                   )}
-                  {(tvCategoryFilter === 'iptv' || tvCategoryFilter === 'imported') && iptvCountries.length > 0 && (
+                  {tvCategoryFilter === 'imported' && iptvCountries.length > 0 && (
                     <>
                       <label className="sr-only" htmlFor="iptv-country-filter">Filter IPTV channels by country</label>
                       <select
@@ -476,8 +473,6 @@ export default function ArchiveDiscoveryTabs({
                     <p className="px-3.5 py-5 text-center nook-type-label text-[var(--muted)]">
                       {tvCategoryFilter === 'imported' && iptvChannels.length === 0
                         ? 'Import an M3U playlist to see its channels here.'
-                        : tvCategoryFilter === 'iptv' && allIptvChannels.length === 0
-                        ? 'No English IPTV channels are available. Import an M3U playlist to add channels here.'
                         : pinnedTvOnly
                         ? 'No pinned channels match this category. Pin a channel with the bookmark button.'
                         : 'No channels match this category.'}

@@ -1,9 +1,10 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 
 const API_BASE_URL = 'https://iptv-org.github.io/api';
 const OUTPUT_PATH = new URL('../public/nook-english.json', import.meta.url);
+const METADATA_PATH = new URL('../public/nook-channel-metadata.json', import.meta.url);
 // Keep the generated catalog focused on English-speaking countries.
 const ENGLISH_SPEAKING_COUNTRY_CODES = new Set([
   'AG', 'AU', 'BB', 'BS', 'BW', 'BZ', 'CA', 'CM', 'FJ', 'FM', 'GB', 'GH', 'GM',
@@ -15,6 +16,82 @@ const ENGLISH_SPEAKING_COUNTRY_CODES = new Set([
 
 function isRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+
+const NOOK_TV_CATEGORIES = new Set([
+  'anime', 'animation', 'docs', 'movies', 'ph', 'news', 'sports', 'chill',
+  'kids', 'music', 'lifestyle', 'faith', 'shopping', 'community', 'general',
+  'curated',
+]);
+
+export function normalizeNookStreamUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('A stream URL must be a non-empty string.');
+  }
+
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`Invalid stream URL in curated metadata: ${value}`);
+  }
+
+  url.hash = '';
+  url.hostname = url.hostname.toLowerCase();
+  return url.toString();
+}
+
+export function mergeNookChannelMetadata(catalog, metadata) {
+  if (
+    !Array.isArray(catalog) ||
+    !isRecord(metadata) ||
+    metadata.schemaVersion !== 1 ||
+    !isRecord(metadata.channels)
+  ) {
+    throw new Error('The NOOK channel metadata file has an unsupported or invalid schema.');
+  }
+
+  const metadataByUrl = new Map();
+  for (const [streamUrl, entry] of Object.entries(metadata.channels)) {
+    const key = normalizeNookStreamUrl(streamUrl);
+    if (metadataByUrl.has(key)) {
+      throw new Error(`Duplicate normalized stream URL in curated metadata: ${key}`);
+    }
+    if (!isRecord(entry)) {
+      throw new Error(`Curated metadata for ${key} must be an object.`);
+    }
+
+    const curated = {};
+    for (const field of ['category', 'genre', 'format']) {
+      if (Object.hasOwn(entry, field)) {
+        if (typeof entry[field] !== 'string' || !entry[field].trim()) {
+          throw new Error(`Curated metadata field "${field}" for ${key} must be a non-empty string.`);
+        }
+        if (field === 'category' && !NOOK_TV_CATEGORIES.has(entry[field])) {
+          throw new Error(`Unknown NOOK TV category "${entry[field]}" for ${key}.`);
+        }
+        curated[field] = entry[field].trim();
+      }
+    }
+
+    if (Object.hasOwn(entry, 'requiresVpn')) {
+      if (typeof entry.requiresVpn !== 'boolean') {
+        throw new Error(`Curated metadata field "requiresVpn" for ${key} must be a boolean.`);
+      }
+      if (entry.requiresVpn) curated.requiresVpn = true;
+    }
+
+    if (Object.keys(curated).length === 0) {
+      throw new Error(`Curated metadata for ${key} does not contain any supported fields.`);
+    }
+    metadataByUrl.set(key, curated);
+  }
+
+  return catalog.map((channel) => {
+    const curated = metadataByUrl.get(normalizeNookStreamUrl(channel.url));
+    return curated ? { ...channel, ...curated } : channel;
+  });
 }
 
 function isPrivateIpv4(hostname) {
@@ -215,7 +292,20 @@ async function main() {
     fetchJson('logos'),
     fetchJson('streams'),
   ]);
-  const catalog = buildNookEnglishCatalog({ channels, countries, feeds, logos, streams });
+  const generatedCatalog = buildNookEnglishCatalog({ channels, countries, feeds, logos, streams });
+  const metadata = JSON.parse(await readFile(METADATA_PATH, 'utf8'));
+  const catalog = mergeNookChannelMetadata(generatedCatalog, metadata);
+  const metadataMatches = catalog.filter((channel) =>
+    channel.category || channel.genre || channel.format || channel.requiresVpn === true
+  ).length;
+  if (metadataMatches === 0) {
+    throw new Error('No curated channel metadata matched the generated catalog; refusing to overwrite the catalog.');
+  }
+  console.log(`Applied curated metadata to ${metadataMatches} of ${catalog.length} channels.`);
+  const unmatchedMetadata = Object.keys(metadata.channels).length - metadataMatches;
+  if (unmatchedMetadata > 0) {
+    console.warn(`${unmatchedMetadata} curated metadata entries did not match the current catalog; they remain stored for possible channel reappearance.`);
+  }
   if (catalog.length === 0) {
     throw new Error('No English channels with matching feeds and streams were found.');
   }

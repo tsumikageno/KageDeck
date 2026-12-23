@@ -344,7 +344,7 @@ export function GitHubModal({
         for (const channel of parsedChannels) byUrl.set(channel.url, channel);
         return Array.from(byUrl.values());
       });
-      setTvCategoryFilter('iptv');
+      setTvCategoryFilter('imported');
     } catch {
       setTvError('Could not read that playlist file. Choose a valid M3U or M3U8 file.');
     }

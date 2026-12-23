@@ -86,7 +86,7 @@ https://user:pass@cdn.example.com/live.m3u8
   assert.equal(channels[0]?.title, 'Sample Movie TV');
   assert.equal(channels[0]?.genre, 'Movies');
   assert.equal(channels[0]?.url, 'https://cdn.example.com/movies/playlist.m3u8');
-  assert.equal(channels[0]?.category, 'iptv');
+  assert.equal(channels[0]?.category, 'general');
   assert.equal(channels[0]?.format, 'HLS LIVE');
   assert.equal(channels[1]?.title, 'Plain HTTP Channel');
   assert.equal(channels[1]?.url, 'http://insecure.example.com/live.m3u8');
@@ -106,7 +106,7 @@ test('parseNookIptvCatalog maps generated entries and rejects unsafe stream or l
   assert.equal(channel?.title, 'Example News');
   assert.equal(channel?.logo, 'https://images.example.com/news.png');
   assert.equal(channel?.country, 'United States');
-  assert.equal(channel?.category, 'iptv');
+  assert.equal(channel?.category, 'general');
   assert.equal(channel?.format, 'HLS LIVE');
 
   assert.throws(() =>

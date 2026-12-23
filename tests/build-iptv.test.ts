@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildNookEnglishCatalog } from '../scripts/build-iptv.mjs';
+import {
+  buildNookEnglishCatalog,
+  mergeNookChannelMetadata,
+  normalizeNookStreamUrl,
+} from '../scripts/build-iptv.mjs';
 
 test('buildNookEnglishCatalog emits one stream per channel from a matching English feed', () => {
   const catalog = buildNookEnglishCatalog({
@@ -96,4 +100,103 @@ test('buildNookEnglishCatalog includes English-speaking countries and excludes o
   });
 
   assert.deepEqual(catalog.map((channel) => channel.name), ['Alpha TV']);
+});
+
+
+test('normalizeNookStreamUrl removes fragments and normalizes URL hosts without changing queries', () => {
+  assert.equal(
+    normalizeNookStreamUrl('HTTPS://Streams.Example/live.m3u8?token=abc#player'),
+    'https://streams.example/live.m3u8?token=abc'
+  );
+});
+
+test('mergeNookChannelMetadata restores curated fields by normalized stream URL', () => {
+  const catalog = [{
+    name: 'Alpha TV',
+    logo: '',
+    country: 'United States',
+    url: 'https://STREAMS.example/alpha.m3u8#player',
+  }];
+  const metadata = {
+    schemaVersion: 1,
+    channels: {
+      'https://streams.example/alpha.m3u8': {
+        category: 'sports',
+        genre: 'Live Sports',
+        format: 'HLS LIVE',
+        requiresVpn: true,
+      },
+    },
+  };
+
+  assert.deepEqual(mergeNookChannelMetadata(catalog, metadata), [{
+    ...catalog[0],
+    category: 'sports',
+    genre: 'Live Sports',
+    format: 'HLS LIVE',
+    requiresVpn: true,
+  }]);
+});
+
+test('mergeNookChannelMetadata leaves channels without curated metadata unchanged', () => {
+  const catalog = [{
+    name: 'New TV',
+    logo: '',
+    country: 'United States',
+    url: 'https://streams.example/new.m3u8',
+  }];
+
+  assert.deepEqual(
+    mergeNookChannelMetadata(catalog, { schemaVersion: 1, channels: {} }),
+    catalog
+  );
+});
+
+test('mergeNookChannelMetadata retains metadata for temporarily absent channels', () => {
+  const metadata = {
+    schemaVersion: 1,
+    channels: {
+      'https://streams.example/returning.m3u8': { category: 'docs', genre: 'Documentary' },
+    },
+  };
+
+  assert.deepEqual(mergeNookChannelMetadata([], metadata), []);
+  assert.deepEqual(
+    mergeNookChannelMetadata([{
+      name: 'Returning TV',
+      logo: '',
+      country: 'United States',
+      url: 'https://streams.example/returning.m3u8',
+    }], metadata)[0],
+    {
+      name: 'Returning TV',
+      logo: '',
+      country: 'United States',
+      url: 'https://streams.example/returning.m3u8',
+      category: 'docs',
+      genre: 'Documentary',
+    }
+  );
+  assert.equal(metadata.channels['https://streams.example/returning.m3u8'].category, 'docs');
+});
+
+test('mergeNookChannelMetadata rejects invalid schemas and malformed curated fields', () => {
+  assert.throws(
+    () => mergeNookChannelMetadata([], { schemaVersion: 2, channels: {} }),
+    /unsupported or invalid schema/
+  );
+  assert.throws(
+    () => mergeNookChannelMetadata([], {
+      schemaVersion: 1,
+      channels: { 'https://streams.example/bad.m3u8': { category: 'unknown' } },
+    }),
+    /Unknown NOOK TV category/
+  );
+  assert.throws(
+    () => mergeNookChannelMetadata([], {
+      schemaVersion: 1,
+      channels: { 'https://streams.example/bad.m3u8': { requiresVpn: 'yes' } },
+    }),
+    /must be a boolean/
+  );
 });

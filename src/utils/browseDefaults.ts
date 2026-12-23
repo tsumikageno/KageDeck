@@ -8,7 +8,7 @@ export const DEFAULT_BROWSE_TV_TITLES = [
   'History Asia',
   'Court TV',
   'Undercover Boss Global',
-  'MovieSphere UK',
+  'MovieSphere',
   'Just for Laughs Gags',
   'Cartoon Network Asia',
   'Vevo Pop',
